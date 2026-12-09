@@ -24,6 +24,7 @@ import { convertPath } from '../../platform'
 import { ATTACK, Avatar, LABEL, PassiveLine, rollContextOf, StatGrid } from './CharacterSheet'
 import { HpPanel } from './HpPanel'
 import { Rollable, InterventionPrompt } from '../../dice/host'
+import { ReactionPrompt } from '../../spellEffects/host'
 import { XpAward } from './XpProgressBar'
 
 /**
@@ -145,9 +146,9 @@ export function PlayStrip({
               </button>
               <Avatar sheet={sheet} size={compact ? 'h-7 w-7' : 'h-10 w-10'} />
               <div className="min-w-0 flex-1">
-                <div className={`truncate font-bold text-normal ${compact ? '' : 'text-ui-medium'}`}>
+                <h1 className={`m-0 truncate font-bold text-normal ${compact ? 'text-ui-small' : 'text-ui-medium'}`}>
                   {sheet.name || 'Unnamed'}
-                </div>
+                </h1>
                 {!compact && sub ? <div className="truncate text-smaller text-muted">{sub}</div> : null}
               </div>
             </>
@@ -253,6 +254,7 @@ export function PlayStrip({
       </div>
 
       <InterventionPrompt />
+      <ReactionPrompt />
     </div>
   )
 }

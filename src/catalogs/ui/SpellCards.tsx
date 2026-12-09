@@ -17,7 +17,7 @@ import { SCHOOL_ART, SCHOOL_CLIP, SCHOOL_SPLATTER, type SchoolIconName } from '.
  * The spell catalog's list shapes (MYDND-66): a card on a shelf when the pane is
  * wide (design A), a row in a group when it is narrow (design C). Both are
  * `<button>`s, announced as something to open, and both are drawn in the
- * canvas's own palette — `.bst-*` in `styles/index.css` — inside the page's
+ * canvas's own palette — `.bst-*` in `styles/` — inside the page's
  * `.bst` root, as the Bestiary and Feats are.
  */
 

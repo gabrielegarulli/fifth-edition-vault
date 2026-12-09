@@ -40,7 +40,12 @@ const IMAGE_EMBED = /^!\[\[[^\]]+\.(?:webp|png|jpe?g|gif|avif|svg)(?:\|[^\]]*)?\
 const WHOLLY_ITALIC = /^\*[^*].*\*$/
 const PROPERTY_ITEM = /^[-*]\s+\*\*[^*]+:\*\*/
 
-export function stripPreamble(prose: string): string {
+/**
+ * `keepProperties` stops after rule 3 and leaves the property list in place.
+ * A background's list is not a restatement: its tools and its equipment are in
+ * no frontmatter key, so the detail pane has nowhere else to show them (MYDND-306).
+ */
+export function stripPreamble(prose: string, { keepProperties = false }: { keepProperties?: boolean } = {}): string {
   const lines = prose.split(/\r?\n/)
   let i = 0
 
@@ -57,6 +62,8 @@ export function stripPreamble(prose: string): string {
 
   skipBlank()
   if (i < lines.length && WHOLLY_ITALIC.test(lines[i].trim())) i += 1
+
+  if (keepProperties) return lines.slice(i).join('\n').trim()
 
   // The property run, with blank lines between items tolerated — but only while
   // items keep coming. A blank line followed by prose ends the preamble, and `i`

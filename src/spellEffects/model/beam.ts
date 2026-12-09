@@ -14,12 +14,15 @@
  * Effects plugin, which called itself a bridge until Atlas drew effects of its
  * own; the plugin is no longer needed.
  *
- * ## Which spells have a bolt
+ * ## Which spells have a bolt by default
  *
  * The nine that had ranged art on JB2A's free pack, written out with the look
  * each takes, because no note says whether a spell is aimed at a creature: that
  * is prose. **The name has to match whole**, which is what keeps an area spell
  * out: Fireball is cast at a point, not a creature, and has no bolt.
+ *
+ * Since MYDND-319 this is only the default: a character can give any spell or
+ * attack an effect of its own (`sceneEffect.ts`), drawn by `effectArea`.
  */
 
 export interface Point {
@@ -43,7 +46,7 @@ export interface RawToken {
   isHidden?: unknown
   offMap?: unknown
   instanceNumber?: unknown
-  /** Atlas' footprint: 1, 1.5, 2 for 1×1, 2×2, 3×3. */
+  /** Atlas' footprint multiplier: 0.75 Tiny, 0.875 Small, 1 Medium, 1.5 Large, 2 Huge, 2.5 Gargantuan (2n − 1 cells). */
   size?: unknown
   /** The floor it stands on, in a scene with floors. */
   level?: unknown
@@ -51,7 +54,44 @@ export interface RawToken {
   resources?: Record<string, unknown>
   x?: unknown
   y?: unknown
+  /** Atlas' token tags; ours mark a clip's token (`CLIP_TAG`). */
+  tags?: unknown
 }
+
+/** Atlas' token ring stroke width in pixels for a grid square of `cell` px (`computeTokenStrokeWidth`). */
+export function tokenStrokeWidth(cell: number): number {
+  return Math.max(1, Math.round((cell * 4) / 70))
+}
+
+/**
+ * Drawn outer diameter of an Atlas token of size multiplier `size` on a `cell`-px
+ * grid (MYDND-327). Atlas draws both a token's ring outer edge and ringless art
+ * to `(cell − 2s)(2n − 1) + 2s`, where `s` is `tokenStrokeWidth(cell)`.
+ * Non-finite or non-positive sizes default to Medium (`1`); the cell span is
+ * floored at Tiny's `0.5` (`size = 0.75`), matching `clipTokenSize`'s floor.
+ */
+export function tokenDiameter(size: unknown, cell: number): number {
+  const n = typeof size === 'number' && Number.isFinite(size) && size > 0 ? size : 1
+  const stroke = tokenStrokeWidth(cell)
+  const inner = Math.max(1, cell - 2 * stroke)
+  const cells = Math.max(0.5, 2 * n - 1)
+  return inner * cells + 2 * stroke
+}
+
+/** Drawn outer radius of an Atlas token, in world pixels (`tokenDiameter(size, cell) / 2`). */
+export function tokenRadius(size: unknown, cell: number): number {
+  return tokenDiameter(size, cell) / 2
+}
+
+/** The tag on the token a clip plays as (MYDND-325): never a caster, a target or in the way. */
+export const CLIP_TAG = 'my-dnd-vault-clip'
+
+/** Whether this token is a clip of ours, played for a moment and gone (MYDND-325). */
+export const isClipToken = (token: RawToken | null | undefined): boolean =>
+  Array.isArray(token?.tags) && (token.tags as unknown[]).includes(CLIP_TAG)
+
+/** A token that stands on the map: not one kept beside it, and not a clip passing over it. */
+export const standsOnMap = (token: RawToken): boolean => token.offMap !== true && !isClipToken(token)
 
 export interface SceneTarget extends Point {
   id: string
@@ -170,6 +210,77 @@ export function boltLine({
   }
 }
 
+/**
+ * A burst on the target (MYDND-319): a kept `circle`, which Atlas takes as its
+ * centre and a point on its edge.
+ */
+export interface BoltCircle extends Omit<BoltLine, 'shape' | 'width'> {
+  shape: 'circle'
+}
+
+/** What an effect draws: a line for a beam or a strike, a circle for a burst. */
+export type EffectArea = BoltLine | BoltCircle
+
+/**
+ * The area an effect is drawn as, by its delivery (MYDND-319).
+ *
+ * - **beam**: `boltLine`, from the caster's edge to `to`.
+ * - **melee**: a slash across `to`, square to the line from the caster, as wide
+ *   as the target's token. A weapon has no flight to draw; its blow lands there.
+ * - **on-target**: a circle on `to`, the size of the target's token.
+ *
+ * `to` is already the miss point on a miss, so each goes wide the same way.
+ */
+export function effectArea({
+  delivery,
+  bolt,
+  from,
+  fromRadius,
+  to,
+  toRadius,
+  scale,
+  level,
+  hidden = false,
+}: {
+  delivery: 'beam' | 'melee' | 'on-target'
+  bolt: Bolt
+  from: Point
+  fromRadius: number
+  to: Point
+  /** How far the target's token reaches from its centre, in pixels. */
+  toRadius: number
+  scale: SceneScale
+  level?: unknown
+  hidden?: boolean
+}): EffectArea | null {
+  if (delivery === 'beam') return boltLine({ bolt, from, fromRadius, to, scale, level, hidden })
+  const reach = toRadius > 0 ? toRadius : scale.cell / 2
+  const extra = {
+    color: bolt.color,
+    effect: bolt.look,
+    walls: false as const,
+    ...(typeof level === 'string' && level !== '' && { level }),
+    ...(hidden && { hidden: true as const }),
+  }
+  if (delivery === 'on-target') {
+    return { shape: 'circle', points: [{ x: to.x, y: to.y }, { x: to.x + reach, y: to.y }], ...extra }
+  }
+  const length = Math.hypot(to.x - from.x, to.y - from.y)
+  if (!(length > 0)) return null
+  // Square to the line of the blow: (-dy, dx), normalised.
+  const nx = -(to.y - from.y) / length
+  const ny = (to.x - from.x) / length
+  return {
+    shape: 'line',
+    points: [
+      { x: to.x - nx * reach, y: to.y - ny * reach },
+      { x: to.x + nx * reach, y: to.y + ny * reach },
+    ],
+    width: scale.cell * BOLT_WIDTH_CELLS,
+    ...extra,
+  }
+}
+
 export function distanceFeet(a: Point, b: Point, scale: SceneScale): number {
   return (Math.hypot(b.x - a.x, b.y - a.y) / scale.cell) * scale.feetPerCell
 }
@@ -198,7 +309,7 @@ export function casterId(
   character: { name?: string; notePath?: string } | null | undefined,
 ): string | null {
   if (!character) return null
-  const onMap = Object.entries(tokens).filter(([, token]) => token.offMap !== true)
+  const onMap = Object.entries(tokens).filter(([, token]) => standsOnMap(token))
   const path = character.notePath
   const name = compact(character.name ?? '')
   const linked = path ? onMap.find(([, t]) => t.notePath === path || t.statblockPath === path) : undefined
@@ -219,7 +330,7 @@ export function targetsFrom(
   scale: SceneScale,
 ): SceneTarget[] {
   const entries = Object.entries(tokens).filter(
-    ([id, t]) => id !== casterToken && t.offMap !== true && Number.isFinite(t.x) && Number.isFinite(t.y),
+    ([id, t]) => id !== casterToken && standsOnMap(t) && Number.isFinite(t.x) && Number.isFinite(t.y),
   )
   const seen = new Map<string, number>()
   for (const [, token] of entries) {

@@ -1,9 +1,8 @@
 import { ABILITY_FULL } from '@vault/derive/speciesChoices.js'
 
-import type { LevelItem } from '../../model/choices'
 import { Markdown } from '../../../platform/host'
 
-// What several pickers use: the ability names, a note's text, a choice's options.
+// What several pickers use: the ability names, a note's text, a named option.
 // One file of the Features step (MYDND-197); index.ts says what the step is.
 
 export const ABILITY = ABILITY_FULL
@@ -24,9 +23,4 @@ export interface NamedOption {
   requires?: string
   repeatable?: boolean
   cost?: number
-}
-
-export const optionsOf = (item: LevelItem): NamedOption[] => {
-  const raw = item.feature.choices?.options
-  return Array.isArray(raw) ? (raw as NamedOption[]).filter(o => typeof o?.name === 'string') : []
 }

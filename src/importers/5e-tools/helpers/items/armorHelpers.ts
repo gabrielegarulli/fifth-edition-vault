@@ -128,6 +128,22 @@ export interface ArmorMarkdownData {
   weight: number | null
   /** Numeric Armor Class. */
   ac: number | null
+  /** Heavy armor's Strength requirement (`record.strength`, `"15"` in 5etools). */
+  strength: number | null
+  /** Disadvantage on Stealth checks while worn (`record.stealth`). */
+  stealthDisadvantage: boolean
+}
+
+/**
+ * Heavy armor's Strength requirement. 5etools writes it as a string, `"15"`;
+ * the items reader and the sheet compare it as a number (MYDND-292).
+ *
+ * @param record Raw armor record.
+ * @returns The requirement, or null when the armor has none.
+ */
+export function armorStrength(record: Record<string, unknown>): number | null {
+  const value = typeof record.strength === 'number' ? record.strength : Number(String(record.strength ?? '').trim())
+  return Number.isInteger(value) && value > 0 ? value : null
 }
 
 /**

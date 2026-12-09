@@ -101,7 +101,7 @@ function Tile({ label, value }: { label: string; value: string | null }) {
 function Ladder({ title, steps, note }: { title: string; steps: LadderStep[]; note: string }) {
   return (
     <section aria-label={title}>
-      <h4 className="bst-section-title bst-ladder-title">{title}</h4>
+      <h3 className="bst-section-title bst-ladder-title">{title}</h3>
       <div className="bst-ladder" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>
         {steps.map(s => (
           <div key={s.label} className={s.base ? 'bst-rung bst-rung--base' : 'bst-rung'}>

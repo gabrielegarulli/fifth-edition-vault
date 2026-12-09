@@ -30,7 +30,7 @@ export function FilterGroup({
   const body = useId()
   return (
     <section className={`bst-group ${className}`.trimEnd()}>
-      <h3 className="bst-label">
+      <h2 className="bst-label">
         <button
           type="button"
           aria-expanded={open}
@@ -42,7 +42,7 @@ export function FilterGroup({
           {!open && active > 0 ? <span className="bst-fold-on">{`${active} on`}</span> : null}
           <Icon name="chevron-down" className="bst-fold-icon" />
         </button>
-      </h3>
+      </h2>
       {open ? (
         <div id={body} className="bst-fold-body">
           {children}

@@ -1,17 +1,18 @@
 import type { DdbItemDefinition, DdbPayload } from '../../characterModel'
 import type { ItemRow, MagicItemRow } from '../../compendium'
-import type { ConversionCatalog, ConversionPlan } from '../../choices'
+import { planHoles, type ConversionCatalog, type ConversionPlan, type Hole } from '../../choices'
 
 /**
  * What a conversion found no note for and a note builder can write
- * (MYDND-257): a feat, a spell, an item or a magic item. Class, species,
- * subclass and background have no builder, so they keep the review's picker.
+ * (MYDND-257): a feat, a spell, an item or a magic item; and since MYDND-308 a
+ * species, a background or a subclass, as a stub with its name (and a
+ * subclass's class). Class has no builder, so it keeps the review's picker.
  *
  * Each carries the fields D&D Beyond states plainly, for the builder's form,
  * and never the description: that is the GM's to write, and D&D Beyond's text
  * of a book the vault does not hold is not ours to copy into a note.
  */
-export type NewNoteKind = 'feat' | 'spell' | 'item' | 'magic-item'
+export type NewNoteKind = 'feat' | 'spell' | 'item' | 'magic-item' | 'species' | 'background' | 'subclass'
 
 export interface NewNote {
   kind: NewNoteKind
@@ -56,6 +57,18 @@ export function notesToCreate(plan: ConversionPlan, payload: DdbPayload): NewNot
     if (!note.name || seen.has(key)) return
     seen.add(key)
     out.push(note)
+  }
+
+  // Stubs (MYDND-308): the name, and a subclass's class, which must be matched
+  // first. A species stub unblocks Convert; the GM fills each in with Edit.
+  if (!plan.race.chosen && plan.race.ddbName) add({ kind: 'species', name: plan.race.ddbName, prefill: { name: plan.race.ddbName } })
+  if (plan.background && !plan.background.chosen && plan.background.ddbName) {
+    add({ kind: 'background', name: plan.background.ddbName, prefill: { name: plan.background.ddbName } })
+  }
+  for (const c of plan.classes) {
+    const sub = c.subclass
+    if (!c.chosen || !sub?.ddbName || sub.chosen) continue
+    add({ kind: 'subclass', name: sub.ddbName, prefill: { name: sub.ddbName, class: c.chosen.name, classSource: c.chosen.source ?? '' } })
   }
 
   for (const f of plan.feats) {
@@ -103,7 +116,23 @@ export const NEW_NOTE_CATALOG = {
   spell: 'spells',
   item: 'items',
   'magic-item': 'magicItems',
+  species: 'species',
+  background: 'backgrounds',
+  subclass: 'subclasses',
 } as const satisfies Record<NewNoteKind, keyof ConversionCatalog>
+
+/**
+ * The plan's holes once the ticked stubs are counted (MYDND-308): a missing
+ * species whose stub will be written no longer blocks Convert.
+ */
+export function holesAfterStubs(plan: ConversionPlan, ticked: readonly NewNote[]): Hole[] {
+  const speciesStub = ticked.some(n => n.kind === 'species')
+  return planHoles(plan).map(h => (h.kind === 'species' && speciesStub ? { ...h, blocking: false } : h))
+}
+
+/** `planIsConvertible`, with the ticked stubs counted. */
+export const convertibleWithStubs = (plan: ConversionPlan, ticked: readonly NewNote[]): boolean =>
+  plan.classes.length > 0 && !holesAfterStubs(plan, ticked).some(h => h.blocking)
 
 type RowOf<K extends NewNoteKind> = ConversionCatalog[(typeof NEW_NOTE_CATALOG)[K]][number]
 
@@ -152,6 +181,9 @@ export function withCreatedNotes(plan: ConversionPlan, outcomes: readonly NoteOu
   }
   return {
     ...plan,
+    race: fill(plan.race, 'species'),
+    background: plan.background ? fill(plan.background, 'background') : null,
+    classes: plan.classes.map(c => (c.subclass ? { ...c, subclass: fill(c.subclass, 'subclass') } : c)),
     feats: plan.feats.map(f => fill(f, 'feat')),
     spells: plan.spells.map(s => fill(s, 'spell')),
     items: plan.items.map(i => {

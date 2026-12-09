@@ -121,7 +121,7 @@ export default function GmNotesPage() {
     <div ref={paneRef} className="bst">
       <header className={narrow ? 'bst-header bst-header--narrow' : 'bst-header'}>
         <div className="bst-titles">
-          <h2 className="bst-title">Session notes</h2>
+          <h1 className="bst-title">Session notes</h1>
           <span className="bst-count">
             {sessions.length} {sessions.length === 1 ? 'note' : 'notes'}
           </span>
@@ -131,7 +131,7 @@ export default function GmNotesPage() {
       </header>
 
       <div className="bst-body">
-        <main className={narrow ? 'my-dnd-vault__scroll' : 'my-dnd-vault__scroll bst-notes-main'}>
+        <div className={narrow ? 'my-dnd-vault__scroll' : 'my-dnd-vault__scroll bst-notes-main'}>
           {sessions.length === 0 ? (
             <p className="bst-empty">
               <strong>No session notes yet</strong>
@@ -154,7 +154,7 @@ export default function GmNotesPage() {
           ) : (
             months.map(m => (
               <section key={m.label} aria-label={m.label} className="bst-col bst-col--gap">
-                <h3 className="bst-label">{m.label}</h3>
+                <h2 className="bst-label">{m.label}</h2>
                 <div className="bst-notes-grid">
                   {m.rows.map(s => (
                     <button
@@ -177,13 +177,13 @@ export default function GmNotesPage() {
               </section>
             ))
           )}
-        </main>
+        </div>
 
         {!narrow && selected && (
           <aside aria-label={`${selected.title} preview`} className="bst-detail bst-notes-aside">
             <div className="bst-detail-head">
               <span className="bst-mono bst-notes-path">{selected.path}</span>
-              <h3 className="bst-detail-name">{selected.title}</h3>
+              <h2 className="bst-detail-name">{selected.title}</h2>
               <span className="bst-detail-sub">
                 {[selected.date ? longDate(selected.date) : 'Undated', selected.session !== null ? `session ${selected.session}` : null, selected.campaignId === null ? 'no campaign' : null]
                   .filter(Boolean)
@@ -198,7 +198,7 @@ export default function GmNotesPage() {
               )}
               {linksOf(body(selected.path)).length > 0 && (
                 <section aria-label="Links in this note">
-                  <h4 className="bst-section-title">Links in this note</h4>
+                  <h3 className="bst-section-title">Links in this note</h3>
                   <div className="bst-notes-links">
                     {linksOf(body(selected.path)).map(l => (
                       <button key={l} type="button" className="bst-plain bst-pill" onClick={() => void app.workspace.openLinkText(l, selected.path)}>

@@ -1,12 +1,23 @@
 import type { CatalogKey, NoteKind } from '../../compendium'
 
 /**
- * The kinds of rules note a builder writes (MYDND-233), in the order the card
- * ships them: the four flat notes, then the feat, the first with effects.
- * Species, subclass and class are their own cards; a monster is Fantasy
- * Statblocks' or Atlas VTT's editor, not ours.
+ * The kinds of rules note a builder writes (MYDND-233), in the order the cards
+ * shipped them: the four flat notes, then the feat, the first with effects;
+ * then species, background and subclass (MYDND-308); then the language
+ * (MYDND-332), which the character builder's pickers offer once saved. Class is its own card; a
+ * monster is Fantasy Statblocks' or Atlas VTT's editor, not ours.
  */
-export const BUILDER_KINDS = ['spell', 'condition', 'item', 'magic-item', 'feat'] as const satisfies readonly NoteKind[]
+export const BUILDER_KINDS = [
+  'spell',
+  'condition',
+  'item',
+  'magic-item',
+  'feat',
+  'species',
+  'background',
+  'subclass',
+  'language',
+] as const satisfies readonly NoteKind[]
 
 export type BuilderKind = (typeof BUILDER_KINDS)[number]
 
@@ -19,6 +30,10 @@ export const BUILDER_LABEL: Readonly<Record<BuilderKind, string>> = {
   item: 'item',
   'magic-item': 'magic item',
   feat: 'feat',
+  species: 'species',
+  background: 'background',
+  subclass: 'subclass',
+  language: 'language',
 }
 
 /** The catalog each kind lists in: where the read-back and the name check look. */
@@ -28,6 +43,10 @@ export const BUILDER_CATALOG: Readonly<Record<BuilderKind, CatalogKey>> = {
   item: 'items',
   'magic-item': 'magicItems',
   feat: 'feats',
+  species: 'species',
+  background: 'backgrounds',
+  subclass: 'subclasses',
+  language: 'languages',
 }
 
 /**
@@ -40,6 +59,10 @@ export const DEFAULT_SUBFOLDER: Readonly<Record<BuilderKind, string>> = {
   item: 'Items',
   'magic-item': 'Magic Items',
   feat: 'Feats',
+  species: 'Species',
+  background: 'Backgrounds',
+  subclass: 'Subclasses',
+  language: 'Languages',
 }
 
 /** The source a builder offers before the GM has saved one (MYDND-232's convention). */

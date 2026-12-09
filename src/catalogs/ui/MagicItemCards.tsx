@@ -17,7 +17,7 @@ import { Chevron } from './BestiaryCards'
  * The magic-item catalog's list shapes (MYDND-76): a card on a shelf when the
  * pane is wide (design A), a row in a group when it is narrow (design C). Both
  * are `<button>`s, announced as something to open, drawn in the canvas's own
- * palette — `.bst-*` in `styles/index.css` — inside the page's `.bst` root, as
+ * palette — `.bst-*` in `styles/` — inside the page's `.bst` root, as
  * the Bestiary, Feats and Spells are.
  */
 

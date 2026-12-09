@@ -1,0 +1,692 @@
+/* search.css: the vault search (MYDND-334), Home's spotlight and the bar's
+   box. Imported, in order, by index.css. The canvas is "Home search — three
+   layouts", boards A and B; its numbers and its animations are kept as drawn. */
+
+/* --- tokens ---------------------------------------------------------------- */
+/* The `.bst` canvas palette, dark and its measured light twin, on the search's
+   own root: the bar's box sits outside any `.bst` page and must look the same
+   as Home's. The glow, the caret and the active chip are Obsidian's accent, as
+   the canvas says; the ink on it is `--text-on-accent`, chosen from it. */
+
+.my-dnd-vault .vs {
+  --vs-bg: #17171a;
+  --vs-surface: #1f1f23;
+  --vs-raised: #26262b;
+  --vs-sunken: #1b1b1f;
+  --vs-selected: #24212e;
+  --vs-line: #34343a;
+  --vs-line-strong: #45454d;
+  --vs-text: #e6e6e8;
+  --vs-muted: #a4a4ab;
+  --vs-pill-bg: #2e2742;
+  --vs-pill-fg: #ddd6fe;
+  --vs-scrim: rgba(10, 10, 12, 0.62);
+  --vs-shadow: 0 24px 60px -12px rgba(0, 0, 0, 0.6);
+  --vs-tone-violet: #a78bfa;
+  --vs-tone-rose: #f08a9a;
+  --vs-tone-gold: #e8c35a;
+  --vs-tone-orange: #f0a35e;
+  --vs-tone-teal: #5ec8b4;
+  --vs-tone-blue: #8fb8ff;
+  --vs-tone-grey: #c9c9cf;
+  --a: var(--interactive-accent, #a78bfa);
+  --a2: color-mix(in srgb, var(--a) 55%, #ffffff);
+  --a2: oklch(from var(--a) calc(l + 0.08) c calc(h + 45));
+  --vs-on-accent: var(--text-on-accent, #17171a);
+  /* What a pressed chip and the primary button are filled with: the accent,
+     darkened in light (below) so its ink keeps 4.5:1 on Obsidian's own. */
+  --vs-fill: var(--a);
+
+  color: var(--vs-text);
+  font-family: 'IBM Plex Sans', system-ui, sans-serif;
+  color-scheme: dark;
+}
+
+.my-dnd-vault:is(.theme-light *) .vs {
+  --vs-bg: #f7f7f9;
+  --vs-surface: #ffffff;
+  --vs-raised: #efeff3;
+  --vs-sunken: #f2f2f5;
+  --vs-selected: #f3effe;
+  --vs-line: #dcdce2;
+  --vs-line-strong: #c4c4cc;
+  --vs-text: #1c1c21;
+  --vs-muted: #5f5f68;
+  --vs-pill-bg: #ece6fd;
+  --vs-pill-fg: #4c2fb8;
+  --vs-scrim: rgba(28, 28, 33, 0.38);
+  --vs-shadow: 0 24px 60px -12px rgba(28, 28, 33, 0.35);
+  --vs-tone-violet: #7c5ce6;
+  --vs-tone-rose: #ae4257;
+  --vs-tone-gold: #866913;
+  --vs-tone-orange: #a35a1f;
+  --vs-tone-teal: #187a69;
+  --vs-tone-blue: #2f5fb3;
+  --vs-tone-grey: #5f5f68;
+  --a2: color-mix(in srgb, var(--a) 70%, #000000);
+  --a2: oklch(from var(--a) calc(l - 0.06) c calc(h + 45));
+  --vs-fill: color-mix(in oklab, var(--a) 78%, #000000);
+  color-scheme: light;
+}
+
+/* A kind's tone: the dot beside a result, the chip's dot, the preview's badge. */
+.my-dnd-vault .vs-tone--spell { --vs-tone: var(--vs-tone-violet); }
+.my-dnd-vault .vs-tone--monster { --vs-tone: var(--vs-tone-rose); }
+.my-dnd-vault .vs-tone--magicItem { --vs-tone: var(--vs-tone-gold); }
+.my-dnd-vault .vs-tone--item { --vs-tone: var(--vs-tone-gold); }
+.my-dnd-vault .vs-tone--feat { --vs-tone: var(--vs-tone-orange); }
+.my-dnd-vault .vs-tone--class { --vs-tone: var(--vs-tone-teal); }
+.my-dnd-vault .vs-tone--subclass { --vs-tone: var(--vs-tone-teal); }
+.my-dnd-vault .vs-tone--species { --vs-tone: var(--vs-tone-teal); }
+.my-dnd-vault .vs-tone--background { --vs-tone: var(--vs-tone-orange); }
+.my-dnd-vault .vs-tone--condition { --vs-tone: var(--vs-tone-orange); }
+.my-dnd-vault .vs-tone--disease { --vs-tone: var(--vs-tone-rose); }
+.my-dnd-vault .vs-tone--optionalFeature { --vs-tone: var(--vs-tone-violet); }
+.my-dnd-vault .vs-tone--language { --vs-tone: var(--vs-tone-blue); }
+.my-dnd-vault .vs-tone--character { --vs-tone: var(--vs-tone-teal); }
+.my-dnd-vault .vs-tone--session { --vs-tone: var(--vs-tone-grey); }
+.my-dnd-vault .vs-tone--page { --vs-tone: var(--vs-tone-blue); }
+.my-dnd-vault .vs-tone--builder { --vs-tone: var(--vs-tone-grey); }
+.my-dnd-vault .vs-tone--all { --vs-tone: var(--vs-muted); }
+
+/* --- the animations, as the canvas has them --------------------------------- */
+
+@keyframes vs-glow {
+  0%, 100% {
+    box-shadow: inset 0 0 0 1px var(--a), inset 0 0 16px -6px var(--a), 0 0 10px -2px var(--a), 0 0 34px -8px var(--a2), 0 0 72px -14px var(--a2);
+  }
+  50% {
+    box-shadow: inset 0 0 0 1px var(--a2), inset 0 0 22px -6px var(--a2), 0 0 14px -2px var(--a2), 0 0 46px -8px var(--a), 0 0 92px -14px var(--a);
+  }
+}
+@keyframes vs-rise { from { opacity: 0; transform: translateY(16px) scale(0.985); } to { opacity: 1; transform: none; } }
+@keyframes vs-pop { from { opacity: 0; transform: translateY(-12px) scale(0.965); } to { opacity: 1; transform: none; } }
+@keyframes vs-chip { from { opacity: 0; transform: translateY(8px) scale(0.94); } to { opacity: 1; transform: none; } }
+@keyframes vs-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes vs-panel { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+
+.my-dnd-vault .vs-in-rise { animation: vs-rise 0.48s cubic-bezier(0.16, 1, 0.3, 1) 0.06s both; }
+.my-dnd-vault .vs-in-pop { transform-origin: 50% 0; animation: vs-pop 0.42s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.my-dnd-vault .vs-in-scrim { animation: vs-fade 0.28s ease-out both; }
+.my-dnd-vault .vs-in-fade { animation: vs-fade 0.32s ease-out 0.08s both; }
+.my-dnd-vault .vs-in-foot { animation: vs-fade 0.3s ease-out 0.22s both; }
+.my-dnd-vault .vs-in-late { animation: vs-fade 0.4s ease-out 0.16s both; }
+.my-dnd-vault .vs-in-esc { animation: vs-chip 0.26s cubic-bezier(0.34, 1.4, 0.64, 1) both; }
+.my-dnd-vault .vs-chips > .vs-chip { animation: vs-chip 0.34s cubic-bezier(0.34, 1.4, 0.64, 1) both; }
+.my-dnd-vault .vs-chips > .vs-chip:nth-child(1) { animation-delay: 0.05s; }
+.my-dnd-vault .vs-chips > .vs-chip:nth-child(2) { animation-delay: 0.09s; }
+.my-dnd-vault .vs-chips > .vs-chip:nth-child(3) { animation-delay: 0.13s; }
+.my-dnd-vault .vs-chips > .vs-chip:nth-child(4) { animation-delay: 0.17s; }
+.my-dnd-vault .vs-chips > .vs-chip:nth-child(5) { animation-delay: 0.21s; }
+.my-dnd-vault .vs-chips > .vs-chip:nth-child(n + 6) { animation-delay: 0.25s; }
+.my-dnd-vault .vs-in-panel { animation: vs-panel 0.5s cubic-bezier(0.16, 1, 0.3, 1) 0.08s both; }
+.my-dnd-vault .vs-in-panel > * { animation: vs-rise 0.45s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.my-dnd-vault .vs-in-panel > :nth-child(2) { animation-delay: 0.14s; }
+.my-dnd-vault .vs-in-panel > :nth-child(3) { animation-delay: 0.18s; }
+.my-dnd-vault .vs-in-panel > :nth-child(4) { animation-delay: 0.22s; }
+.my-dnd-vault .vs-in-panel > :nth-child(5) { animation-delay: 0.26s; }
+.my-dnd-vault .vs-in-panel > :nth-child(n + 6) { animation-delay: 0.3s; }
+
+/* --- the box ------------------------------------------------------------------ */
+
+.my-dnd-vault .vs-glow {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 0 18px;
+  min-height: 58px;
+  border-radius: 12px;
+  background: var(--vs-surface);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--a) 55%, transparent), 0 0 24px -12px var(--a);
+  transition: box-shadow 0.3s ease, translate 0.3s ease;
+}
+.my-dnd-vault .vs-glow:focus-within {
+  translate: 0 -1px;
+  animation: vs-glow 3.2s ease-in-out infinite;
+}
+.my-dnd-vault .vs-glow--bar {
+  gap: 10px;
+  padding: 0 8px 0 14px;
+  min-height: 44px;
+  border-radius: 10px;
+  background: var(--vs-bg);
+}
+.my-dnd-vault .vs-glass {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--a);
+}
+.my-dnd-vault .vs-glow--bar .vs-glass { width: 18px; height: 18px; }
+.my-dnd-vault .vs-prefix {
+  flex: none;
+  padding: 2px 10px;
+  border-radius: 6px;
+  background: var(--vs-pill-bg);
+  color: var(--vs-pill-fg);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+/* Obsidian styles every input; this one is the box's, so its chrome goes.
+   Keep a crisp 2px outline on :focus-visible so keyboard focus still reads at
+   3:1 directly on the combobox (WCAG 2.4.7 / 1.4.11, MYDND-312), while mouse
+   focus keeps only the outer `.vs-glow:focus-within` glow. */
+.my-dnd-vault .vs-input,
+.my-dnd-vault .vs-input:hover,
+.my-dnd-vault .vs-input:focus {
+  flex: 1;
+  min-width: 0;
+  height: auto;
+  padding: 8px 0;
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  background: none;
+  color: var(--vs-text);
+  caret-color: var(--a);
+  font: 500 18px 'IBM Plex Sans', system-ui, sans-serif;
+}
+.my-dnd-vault .vs-input:focus-visible {
+  outline: 2px solid var(--vs-text);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.my-dnd-vault .vs-glow--bar .vs-input { font-size: 16px; }
+.my-dnd-vault .vs-input::placeholder { color: var(--vs-muted); opacity: 1; }
+.my-dnd-vault .vs-input::-webkit-search-cancel-button { display: none; }
+.my-dnd-vault .vs-kbd {
+  flex: none;
+  padding: 1px 6px;
+  border: 1px solid var(--vs-line);
+  border-radius: 4px;
+  color: var(--vs-muted);
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 13px;
+}
+
+/* Every button in the search zeroes Obsidian's chrome, as `.bst-plain` does. */
+.my-dnd-vault .vs-btn {
+  box-sizing: border-box;
+  height: auto;
+  margin: 0;
+  box-shadow: none;
+  font: inherit;
+  cursor: pointer;
+}
+.my-dnd-vault .vs-btn:focus-visible,
+.my-dnd-vault .vs-option:focus-visible {
+  outline: 2px solid var(--vs-text);
+  outline-offset: 2px;
+}
+.my-dnd-vault .vs-esc {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 3px 9px;
+  border: 1px solid var(--vs-line);
+  border-radius: 6px;
+  background: var(--vs-raised);
+  color: var(--vs-muted);
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 14px;
+}
+
+/* --- the chips, the list, the footer --------------------------------------------- */
+
+.my-dnd-vault .vs-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.my-dnd-vault .vs-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 4px 12px;
+  border: 1px solid var(--vs-line);
+  border-radius: 999px;
+  background: var(--vs-surface);
+  color: var(--vs-text);
+  font-size: 14px;
+  font-weight: 500;
+}
+.my-dnd-vault .vs-chip:hover { background: var(--vs-raised); }
+.my-dnd-vault .vs-chip[aria-pressed='true'] {
+  border-color: var(--vs-fill);
+  background: var(--vs-fill);
+  color: var(--vs-on-accent);
+  --vs-tone: var(--vs-on-accent);
+}
+.my-dnd-vault .vs-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 99px;
+  background: var(--vs-tone);
+}
+.my-dnd-vault .vs-count { font-family: 'IBM Plex Mono', ui-monospace, monospace; }
+
+/* Positioned: the rows' `offsetTop`, which keeps the highlight in view, is
+   measured from here and not from some ancestor. */
+.my-dnd-vault .vs-list {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.my-dnd-vault .vs-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 16px 11px 13px;
+  border-left: 3px solid transparent;
+  cursor: pointer;
+}
+.my-dnd-vault .vs-option:hover { background: var(--vs-raised); }
+.my-dnd-vault .vs-option[aria-selected='true'] {
+  border-left-color: var(--a);
+  background: var(--vs-selected);
+}
+.my-dnd-vault .vs-option-text {
+  flex: 1;
+  min-width: 0;
+}
+.my-dnd-vault .vs-option-name,
+.my-dnd-vault .vs-option-sub {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.my-dnd-vault .vs-option-name { font-weight: 500; }
+.my-dnd-vault .vs-option-sub { color: var(--vs-muted); font-size: 14px; }
+/* The match: bold and underlined in the accent, and the text stays the text's
+   colour, so the highlight never rests on a hue alone (1.4.1) or on contrast
+   an accent may not have. */
+.my-dnd-vault .vs-mark {
+  background: none;
+  color: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-color: var(--a);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+.my-dnd-vault .vs-badge {
+  flex: none;
+  padding: 2px 8px;
+  border: 1px solid var(--vs-tone);
+  border-radius: 6px;
+  color: var(--vs-tone);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.my-dnd-vault .vs-square {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--vs-tone);
+}
+.my-dnd-vault .vs-empty,
+.my-dnd-vault .vs-more {
+  margin: 0;
+  padding: 28px;
+  color: var(--vs-muted);
+  text-align: center;
+}
+.my-dnd-vault .vs-more { padding: 12px 16px; font-size: 14px; }
+/* The link index is read on first need: a spinner says it is coming. */
+.my-dnd-vault .vs-pending {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.my-dnd-vault .vs-spinner {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--vs-line-strong);
+  border-top-color: var(--a);
+  border-radius: 50%;
+  animation: vs-spin 0.8s linear infinite;
+}
+@keyframes vs-spin { to { transform: rotate(360deg); } }
+/* While the keys have not paused (SEARCH_DELAY_MS): rows the shape of a
+   result, shimmering. Decorative; the list says "Searching…" to a reader. */
+.my-dnd-vault .vs-skeleton {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+}
+.my-dnd-vault .vs-skeleton-text { display: flex; flex: 1; flex-direction: column; gap: 8px; }
+.my-dnd-vault .vs-skeleton-bar {
+  display: block;
+  height: 14px;
+  width: 48%;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--vs-raised) 0%, var(--vs-line-strong) 50%, var(--vs-raised) 100%);
+  background-size: 200% 100%;
+  animation: vs-shimmer 1.2s ease-in-out infinite;
+}
+.my-dnd-vault .vs-skeleton-sub { height: 10px; width: 32%; }
+.my-dnd-vault .vs-skeleton-square { flex: none; width: 10px; height: 10px; border-radius: 3px; }
+.my-dnd-vault .vs-skeleton:nth-child(3n) .vs-skeleton-bar { width: 62%; }
+.my-dnd-vault .vs-skeleton:nth-child(3n) .vs-skeleton-sub { width: 40%; }
+.my-dnd-vault .vs-skeleton:nth-child(3n + 1) .vs-skeleton-bar { width: 38%; }
+.my-dnd-vault .vs-skeleton:nth-child(3n + 1) .vs-skeleton-sub { width: 26%; }
+.my-dnd-vault .vs-skeleton .vs-skeleton-bar.vs-skeleton-square { width: 10px; }
+@keyframes vs-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+
+.my-dnd-vault .vs-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  color: var(--vs-muted);
+  font-size: 14px;
+}
+.my-dnd-vault .vs-foot kbd,
+.my-dnd-vault .vs-foot .vs-key {
+  padding: 1px 6px;
+  border: 1px solid var(--vs-line);
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 13px;
+  box-shadow: none;
+}
+.my-dnd-vault .vs-foot-count { margin-left: auto; font-family: 'IBM Plex Mono', ui-monospace, monospace; }
+
+/* --- the preview ------------------------------------------------------------------- */
+
+.my-dnd-vault .vs-side {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--vs-sunken);
+  border-left: 1px solid transparent;
+}
+.my-dnd-vault .vs-side--open { border-left-color: var(--vs-line); }
+.my-dnd-vault .vs-panel {
+  box-sizing: border-box;
+  height: 100%;
+  min-width: min(480px, 100%);
+  overflow-y: auto;
+  padding: 22px 26px;
+}
+.my-dnd-vault .vs-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.my-dnd-vault .vs-close {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--vs-line);
+  border-radius: 8px;
+  background: var(--vs-raised);
+  color: var(--vs-muted);
+}
+.my-dnd-vault .vs-panel-title {
+  margin: 10px 0 2px;
+  color: var(--vs-text);
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.my-dnd-vault .vs-panel-sub { margin: 0; color: var(--vs-muted); }
+.my-dnd-vault .vs-panel-prose {
+  margin-top: 16px;
+  padding: 2px 16px;
+  border-radius: 8px;
+  background: var(--vs-surface);
+  line-height: 1.6;
+}
+.my-dnd-vault .vs-panel-note { margin: 16px 0 0; color: var(--vs-muted); line-height: 1.6; }
+/* The rows after the names when the query names a condition (MYDND-334):
+   a heading per relation, "Applies Stunned 82". */
+.my-dnd-vault .vs-group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--vs-line);
+  border-bottom: 1px solid var(--vs-line);
+  background: var(--vs-raised);
+  color: var(--vs-text);
+  font-size: 15px;
+  font-weight: 700;
+}
+.my-dnd-vault .vs-group-count {
+  color: var(--vs-muted);
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-weight: 500;
+}
+.my-dnd-vault .vs-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 20px;
+}
+.my-dnd-vault .vs-where {
+  flex: 1 1 160px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--vs-muted);
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 14px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.my-dnd-vault .vs-secondary {
+  min-height: 32px;
+  padding: 7px 12px;
+  border: 1px solid var(--vs-line);
+  border-radius: 8px;
+  background: var(--vs-raised);
+  color: var(--vs-text);
+  font-size: 15px;
+}
+.my-dnd-vault .vs-primary {
+  min-height: 32px;
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--vs-fill);
+  color: var(--vs-on-accent);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* --- A · the spotlight: Home ---------------------------------------------------------- */
+
+.my-dnd-vault .vs-spot {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--vs-bg);
+  font-size: 16px;
+}
+.my-dnd-vault .vs-hero {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 0 28px 96px;
+  transition: flex-grow 0.5s cubic-bezier(0.16, 1, 0.3, 1), padding 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.my-dnd-vault .vs-spot--typed .vs-hero {
+  flex: 0 1 auto;
+  padding: 20px 28px 14px;
+}
+.my-dnd-vault .vs-hero > .vs-glow { max-width: 760px; }
+.my-dnd-vault .vs-hero-extra {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 760px;
+}
+.my-dnd-vault .vs-spot-body {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  align-self: center;
+  width: 100%;
+  max-width: 1120px;
+  min-height: 0;
+  padding: 0 28px 24px;
+}
+.my-dnd-vault .vs-split {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 1fr 0fr;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--vs-line);
+  border-radius: 12px;
+  background: var(--vs-surface);
+  transition: grid-template-columns 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.my-dnd-vault .vs-split--open { grid-template-columns: 5fr 7fr; }
+/* A narrow pane: the preview covers the list rather than squeezing beside it. */
+.my-dnd-vault .vs-split--narrow.vs-split--open { grid-template-columns: 0fr 1fr; }
+.my-dnd-vault .vs-split--narrow .vs-panel { min-width: 0; }
+
+/* --- B · the bar's box --------------------------------------------------------------- */
+
+.my-dnd-vault .vs-bar {
+  flex: 0 1 420px;
+  min-width: 200px;
+}
+.my-dnd-vault .vs-bar-open {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--a);
+}
+.my-dnd-vault .vs-bar-open:hover { background: var(--background-modifier-hover); }
+/* Narrow, open: the box covers the bar from the name to the menu. */
+.my-dnd-vault .vs-bar--cover {
+  position: absolute;
+  inset: 6px 8px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: none;
+  background: var(--background-secondary);
+}
+.my-dnd-vault .vs-bar--cover .vs-glow { flex: 1; }
+.my-dnd-vault .vs-pop {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 16px;
+  z-index: 2;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: min(var(--vs-pop-w, 560px), calc(100% - 32px));
+  height: min(600px, var(--vs-pop-h, 600px));
+  overflow: hidden;
+  border: 1px solid var(--vs-line-strong);
+  border-radius: 14px;
+  background: var(--vs-surface);
+  box-shadow: var(--vs-shadow);
+  font-size: 16px;
+  transition: width 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.my-dnd-vault .vs-pop--wide { --vs-pop-w: 1100px; }
+.my-dnd-vault .vs-pop--narrow { right: 8px; width: calc(100% - 16px); }
+.my-dnd-vault .vs-pop .vs-chips {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--vs-line);
+  background: var(--vs-sunken);
+}
+.my-dnd-vault .vs-pop .vs-chip { padding: 4px 11px; }
+.my-dnd-vault .vs-pop-body {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0fr);
+  min-height: 0;
+}
+.my-dnd-vault .vs-pop--wide .vs-pop-body { grid-template-columns: minmax(0, 558px) minmax(0, 1fr); }
+.my-dnd-vault .vs-pop--narrow.vs-pop--wide .vs-pop-body { grid-template-columns: 0fr 1fr; }
+.my-dnd-vault .vs-pop .vs-option { gap: 10px; padding: 10px 14px 10px 11px; }
+.my-dnd-vault .vs-pop .vs-panel { padding: 20px 22px; }
+.my-dnd-vault .vs-pop .vs-panel-title { font-size: 24px; }
+.my-dnd-vault .vs-pop .vs-foot {
+  flex-wrap: nowrap;
+  gap: 14px;
+  padding: 9px 16px;
+  border-top: 1px solid var(--vs-line);
+  background: var(--vs-sunken);
+  white-space: nowrap;
+  overflow: hidden;
+}
+/* Under the open popover, the page dims. In `<main>`, so the bar stays lit. */
+.my-dnd-vault .vs-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 19;
+  background: var(--vs-scrim);
+}
+.my-dnd-vault .my-dnd-vault__main--searching { position: relative; }
+
+/* --- reduced motion ---------------------------------------------------------- */
+/* Every entrance becomes a 0.15s fade, the glow stops and holds a ring, and
+   nothing slides or grows: as the canvas does it. */
+
+@media (prefers-reduced-motion: reduce) {
+  .my-dnd-vault .vs-glow:focus-within {
+    animation: none;
+    translate: none;
+    box-shadow: inset 0 0 0 2px var(--a), 0 0 18px -6px var(--a);
+  }
+  .my-dnd-vault .vs-in-panel,
+  .my-dnd-vault .vs-in-panel > *,
+  .my-dnd-vault .vs-in-rise,
+  .my-dnd-vault .vs-in-pop,
+  .my-dnd-vault .vs-in-scrim,
+  .my-dnd-vault .vs-in-fade,
+  .my-dnd-vault .vs-in-foot,
+  .my-dnd-vault .vs-in-late,
+  .my-dnd-vault .vs-in-esc,
+  .my-dnd-vault .vs-chips > .vs-chip {
+    animation: vs-fade 0.15s ease-out both;
+  }
+  /* A slower turn, not none: the spinner is the only sign of loading. */
+  .my-dnd-vault .vs-spinner { animation-duration: 2.4s; }
+  .my-dnd-vault .vs-skeleton-bar { animation: none; }
+  .my-dnd-vault .vs-hero,
+  .my-dnd-vault .vs-split,
+  .my-dnd-vault .vs-pop {
+    transition: none;
+  }
+}

@@ -1,0 +1,105 @@
+/* catalog-narrow.css: The catalogs in a narrow pane. Imported, in order, by index.css. */
+
+/* --- the narrow pane ------------------------------------------------------ */
+
+.my-dnd-vault .bst-chipnav {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  /* Room for `.bst-plain:focus-visible`'s 2px outline + 2px offset, which
+     `overflow-x: auto` (implying `overflow-y: auto`) would otherwise clip. */
+  padding: 4px;
+}
+.my-dnd-vault .bst-navchip {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border-color: var(--bst-line);
+  background: var(--bst-surface);
+  color: var(--bst-text);
+  font-size: 12px;
+}
+.my-dnd-vault .bst-navchip[aria-pressed='true'] {
+  border-color: var(--bst-accent);
+  background: var(--bst-accent-tint);
+  color: var(--bst-accent-text);
+}
+.my-dnd-vault .bst-group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--bst-line-soft);
+  background: var(--bst-sunken);
+  color: var(--bst-text-2);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.my-dnd-vault .bst-group-count {
+  margin-left: auto;
+  font-family: var(--bst-mono);
+  font-weight: 500;
+  color: var(--bst-muted);
+}
+.my-dnd-vault .bst-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 16px;
+  border: none;
+  border-bottom: 1px solid var(--bst-raised);
+  border-radius: 0;
+  color: var(--bst-text);
+}
+.my-dnd-vault .bst-row:hover {
+  background: var(--bst-surface);
+}
+.my-dnd-vault .bst-row[aria-pressed='true'] {
+  background: var(--bst-selected);
+}
+.my-dnd-vault .bst-row-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.my-dnd-vault .bst-row-name {
+  font-size: 14px;
+  font-weight: 600;
+}
+.my-dnd-vault .bst-row-kind {
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--bst-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.my-dnd-vault .bst-row-cr {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  font-family: var(--bst-mono);
+}
+.my-dnd-vault .bst-row-crv {
+  font-size: 12px;
+  color: var(--bst-text);
+}
+.my-dnd-vault .bst-row-moves {
+  font-size: 10px;
+  color: var(--bst-link);
+}
+.my-dnd-vault .bst-chevron {
+  flex-shrink: 0;
+  color: var(--bst-faint);
+}

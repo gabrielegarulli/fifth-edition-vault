@@ -14,7 +14,7 @@ import type { StateVault } from '../../../platform'
  *
  * Obsidian installs `main.js`, `styles.css` and `manifest.json` from a plugin
  * and nothing else (ADR 0001, Decision 2), and the edition reaches no server
- * (MYDND-133). So the 1,441 SRD 5.2.1 notes and 12 bases ride in the bundle
+ * (MYDND-133). So the SRD 5.2.1 notes and their bases ride in the bundle
  * (`scripts/srd-pack.mjs`), and this writes them where the settings put each
  * folder (MYDND-184).
  *
@@ -22,7 +22,7 @@ import type { StateVault } from '../../../platform'
  * Node like the rest of the write layer, and each file is one `write`.
  *
  * **A note the user edited is never overwritten.** Every exported note carries
- * `export_hash`, the hash of its body: the contract of the mcp-server's
+ * `export_hash`, the hash of its body: the contract of the dnd-rules-engine's
  * `scripts/lib/noteGuard.ts`, ported to the Web Crypto API. Only the body is
  * guarded, as there: Obsidian's Properties UI rewrites frontmatter just by
  * having the vault open.
@@ -120,15 +120,29 @@ export async function bodyHash(body: string): Promise<string> {
   return `sha256-${hex.slice(0, 12)}`
 }
 
-/** The note's recorded stamp, or `null` when it has none or its frontmatter cannot be read. */
-function recordedStamp(yaml: string | null): string | null {
+/** The frontmatter's fields, or `null` when there is none or it cannot be read. */
+function fieldsOf(yaml: string | null): Record<string, unknown> | null {
   if (yaml === null) return null
   try {
-    const value = (parse(yaml) as Record<string, unknown> | null)?.[STAMP_KEY]
-    return typeof value === 'string' ? value : null
+    const value: unknown = parse(yaml)
+    return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null
   } catch {
     return null
   }
+}
+
+/**
+ * A note's frontmatter fields, read the way the stamp is: `null` when it has
+ * none or it cannot be read. The 5etools importer reads `source` with it.
+ */
+export function noteFields(text: string): Record<string, unknown> | null {
+  return fieldsOf(split(text).yaml)
+}
+
+/** The note's recorded stamp, or `null` when it has none or its frontmatter cannot be read. */
+function recordedStamp(yaml: string | null): string | null {
+  const value = fieldsOf(yaml)?.[STAMP_KEY]
+  return typeof value === 'string' ? value : null
 }
 
 /** The note with its stamp recomputed for the body it now has. */
@@ -184,17 +198,33 @@ export async function planSrdNotes(archive: SrdArchive, folders: NoteFoldersSett
   return out
 }
 
-type Outcome = 'created' | 'updated' | 'unchanged' | 'preserved'
+export type StampedOutcome = 'created' | 'updated' | 'unchanged' | 'preserved'
 
 /** What to do with one planned file, given what is at its path. Pure, for the tests. */
-export async function decideSrdWrite(existing: string | null, file: PlannedFile): Promise<Outcome> {
-  if (existing === null || existing === '') return 'created'
-  if (file.kind === 'base') return normal(existing) === normal(file.text) ? 'unchanged' : 'preserved'
+export async function decideSrdWrite(existing: string | null, file: PlannedFile): Promise<StampedOutcome> {
+  if (file.kind === 'base') {
+    if (existing === null || existing === '') return 'created'
+    return normal(existing) === normal(file.text) ? 'unchanged' : 'preserved'
+  }
+  return decideStampedWrite(existing, file.text)
+}
 
+/**
+ * What writing a stamped note over what is at its path would do, by the table
+ * above: `created` over nothing, `preserved` over a note with no stamp or an
+ * edited body, `unchanged` when the bodies agree, `updated` otherwise. The SRD
+ * seed and the 5etools importer (MYDND-294) both decide with it.
+ *
+ * @param existing The text at the path, or `null` when there is none.
+ * @param text The note about to be written.
+ * @returns The outcome.
+ */
+export async function decideStampedWrite(existing: string | null, text: string): Promise<StampedOutcome> {
+  if (existing === null || existing === '') return 'created'
   const { yaml, body } = split(existing)
   const recorded = recordedStamp(yaml)
   if (recorded === null || recorded !== (await bodyHash(body))) return 'preserved'
-  return normal(body) === normal(split(file.text).body) ? 'unchanged' : 'updated'
+  return normal(body) === normal(split(text).body) ? 'unchanged' : 'updated'
 }
 
 /**

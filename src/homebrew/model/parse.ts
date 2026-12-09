@@ -1,8 +1,13 @@
+// A saved homebrew note back into its builder's form, and what a save would lose
+// (Edit, MYDND-272): the inverse of emit.ts, for every builder kind.
+
+import { toolName } from '@vault/derive/tools.js'
+
 import { parseNote } from '../../platform'
 import { noteCompendium } from './check'
 import { ABILITIES, emptyEffect, EFFECT_LABEL, type Ability, type EffectForm, type EffectType } from './effects'
-import { buildNote } from './emit'
-import { emptyForm, type BenefitForm, type BuilderForm, type FeatForm } from './forms'
+import { buildNote, tailOf } from './emit'
+import { emptyForm, LANGUAGE_TYPES, type LanguageForm, type BackgroundForm, type BenefitForm, type BuilderForm, type FeatForm, type SubclassForm } from './forms'
 import { BUILDER_CATALOG, BUILDER_LABEL, type BuilderKind } from './kinds'
 
 /**
@@ -74,6 +79,9 @@ export function fenceToEffect(raw: unknown): EffectForm | null {
     case 'skill_proficiency':
       out.skill = str(e.skill)
       break
+    case 'language_proficiency':
+      out.language = str(e.language)
+      break
     case 'saving_throw_proficiency':
       if (isAbility(e.ability)) out.ability = e.ability
       break
@@ -105,6 +113,7 @@ export function fenceToEffect(raw: unknown): EffectForm | null {
     case 'ac_bonus':
     case 'spell_attack_bonus':
     case 'spell_save_dc_bonus':
+    case 'hp_bonus_per_level':
       out.amount = num(e.amount)
       break
   }
@@ -141,6 +150,18 @@ export function formOf(kind: BuilderKind, fm: Record<string, unknown>, fence: un
     }
     case 'condition':
       return { ...emptyForm('condition', ''), ...base }
+    case 'language': {
+      const type = str(fm.language_type)
+      return {
+        ...emptyForm('language', ''),
+        ...base,
+        // A table the form does not offer is kept as written, so the rebuild differs and Edit names it.
+        languageType: (LANGUAGE_TYPES as readonly string[]).includes(type) ? (type as LanguageForm['languageType']) : (type as never),
+        script: str(fm.script),
+        typicalSpeakers: strings(fm.typical_speakers).join(', '),
+        origin: str(fm.origin),
+      }
+    }
     case 'item': {
       const blank = emptyForm('item', '')
       const cp = fm.cost_cp
@@ -196,7 +217,73 @@ export function formOf(kind: BuilderKind, fm: Record<string, unknown>, fence: un
         benefits: benefits.length > 0 ? benefits : [{ name: '', text: '', effects: [] }],
       }
     }
+    case 'species': {
+      const traits = records(f.traits)
+      const overview = traits.find(t => t.key === 'overview')
+      const proficiencies = records(f.proficiencies)
+      const fixed = proficiencies.find(p => p.kind === 'language' && Array.isArray(p.fixed))
+      const choice = proficiencies.find(p => p.kind === 'language' && p.count !== undefined)
+      const size = str(fm.size)
+      // The species' introduction is the overview trait; the prose repeats it, as a feat's does.
+      return {
+        ...emptyForm('species', ''),
+        ...base,
+        description: overview ? str(overview.text) : '',
+        creatureType: str(fm.creature_type),
+        sizes: size ? size.split(/\s+or\s+/) : [],
+        speed: num(fm.speed),
+        darkvision: num(fm.darkvision),
+        traits: traits.filter(t => t.key !== 'overview').map(t => ({ name: str(t.name), text: str(t.text), effects: effectsOf(t.effects) })),
+        languages: fixed ? strings(fixed.fixed) : [],
+        languageChoices: choice ? num(choice.count) : '',
+      }
+    }
+    case 'background': {
+      const skills = strings(fm.skill_proficiencies).map(s => s.replace(/\s+/g, '_'))
+      const tools = records(f.tool_proficiencies).flatMap(entry => Object.keys(entry).filter(k => entry[k] === true))
+      const form: BackgroundForm = {
+        ...emptyForm('background', ''),
+        ...base,
+        originFeat: str(fm.origin_feat),
+        abilities: strings(fm.abilities),
+        skills,
+        tools: tools.map(t => String(toolName(t))),
+      }
+      return { ...form, description: withoutTail(base.description, tailOf(form)) }
+    }
+    case 'subclass': {
+      const features = records(f.features).map(feature => {
+        const data = feature.data && typeof feature.data === 'object' ? (feature.data as Record<string, unknown>) : {}
+        return { name: str(feature.name), level: num(feature.level), text: str(feature.description), effects: effectsOf(data.effects) }
+      })
+      const form: SubclassForm = {
+        ...emptyForm('subclass', ''),
+        ...base,
+        className: str(fm.class),
+        classSource: str(f.class_source),
+        subclassTitle: str(fm.subclass_title),
+        features,
+      }
+      return { ...form, description: withoutTail(base.description, tailOf(form)) }
+    }
   }
+}
+
+const records = (list: unknown): Array<Record<string, unknown>> =>
+  (Array.isArray(list) ? list : []).filter((x): x is Record<string, unknown> => !!x && typeof x === 'object')
+
+/**
+ * The description, once the prose the form writes after it is taken off
+ * (MYDND-308): a background's list, a subclass's features. Prose that does not
+ * end with that tail is left whole, so the rebuilt note differs and Edit
+ * names it, rather than a hand edit being cut off.
+ */
+function withoutTail(prose: string, tail: string): string {
+  const text = normalised(prose)
+  const end = normalised(tail)
+  if (!end) return text
+  if (text === end) return ''
+  return text.endsWith(`\n\n${end}`) ? text.slice(0, -end.length).trim() : text
 }
 
 /** A value with its keys sorted, so `{a, b}` and `{b, a}` compare equal. */

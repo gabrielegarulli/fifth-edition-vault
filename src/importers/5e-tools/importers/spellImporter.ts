@@ -1,8 +1,8 @@
 import type { NoteFoldersSettings } from '../../../platform'
 import { mapSpell } from '../mappers/spellMapper'
-import { fiveEToolsFolderFor } from '../index'
+import type { FiveEToolsEntityKind } from '../entityFolders'
 import type { FiveEToolsRecord, MappedNote } from '../types'
-import { EntityImporter, type ImportCounts, type WritableVault } from './entityImporter'
+import { EntityImporter, type ImportContext, type ImportCounts, type WritableVault } from './entityImporter'
 
 export type SpellVault = WritableVault
 export type SpellImportReport = ImportCounts
@@ -18,13 +18,10 @@ export class SpellImporter extends EntityImporter {
     return mapSpell(record)
   }
 
-  /**
-   * Resolves the configured spells folder.
-   *
-   * @returns Vault folder path for spells.
-   */
-  protected folderFor(): string {
-    return fiveEToolsFolderFor('spell', this.folders)
+  protected readonly kinds = ['spell'] as const
+
+  protected kindFor(): FiveEToolsEntityKind {
+    return 'spell'
   }
 }
 
@@ -41,6 +38,7 @@ export async function importSpells(
   source: string | Record<string, unknown> | FiveEToolsRecord[],
   folders: NoteFoldersSettings,
   onRecord?: (done: number, total: number) => void,
+  context?: ImportContext,
 ): Promise<SpellImportReport> {
-  return new SpellImporter(vault, folders).import(source, onRecord)
+  return new SpellImporter(vault, folders, context).import(source, onRecord)
 }

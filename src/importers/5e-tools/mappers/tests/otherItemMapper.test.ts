@@ -105,12 +105,13 @@ describe('other item fallback mapper', () => {
           { ...generic, srd52: undefined },
         ],
       }),
+      process: async () => { throw new Error('no update expected') },
       create: async path => {
         created.push(path)
       },
     }
 
-    await expect(importItems(vault, 'items.json', DEFAULT_NOTE_FOLDERS)).resolves.toEqual({ imported: 3, skipped: 0 })
+    await expect(importItems(vault, 'items.json', DEFAULT_NOTE_FOLDERS)).resolves.toEqual({ imported: 3, updated: 0, skipped: 0, reprinted: 0 })
     expect(created).toEqual([
       'Homebrew/5etools/items/camel.md',
       'Homebrew/5etools/items/stabling-per-day.md',

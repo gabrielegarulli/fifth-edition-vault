@@ -1,0 +1,389 @@
+/* bst.css: The `.bst` canvas: its fonts, the WCAG 2.2 AA block (MYDND-165), its tokens and shared atoms. Imported, in order, by index.css. */
+
+/* ==========================================================================
+ * The Bestiary (MYDND-64) — the "Bestiary Layout Proposal" canvas, as drawn —
+ * and the Feats catalog (MYDND-65), whose "Feats Layout Proposal" canvas is
+ * the same palette.
+ *
+ * **The two pages that do not take Obsidian's theme**, by Gabriele's call on
+ * 2026-10-16: the canvas's exact colours, IBM Plex, and its 11–15px sizes. So
+ * they are a deliberate exception to three rules everywhere else in this file —
+ * colours from Obsidian's variables, the accent only on rolls, and the 16px
+ * floor. Everything below is scoped under `.bst`, the page's root, and nothing
+ * outside it changes. `docs/lessons/styling.md` has the reasoning.
+ *
+ * - **Fonts are bundled, not fetched.** The canvas loads IBM Plex from Google
+ *   Fonts; the plugin makes no network call for anything but a D&D Beyond
+ *   import (ADR 0001), so the woff2 files from @fontsource (OFL-1.1) are inlined
+ *   into this sheet by Vite's library mode.
+ * - **Dark is the canvas; light is its twin.** Obsidian puts `.theme-light` or
+ *   `.theme-dark` on `body`. The light block's selector *starts* with
+ *   `.my-dnd-vault` so the scoping post-pass leaves it alone — written
+ *   `.theme-light .bst` it would come out `.my-dnd-vault .theme-light .bst`,
+ *   which matches nothing.
+ * - **Unlayered**, like the component classes above, so Obsidian's own
+ *   `button` and `input` rules do not win.
+ * ======================================================================== */
+
+@font-face {
+  font-family: 'IBM Plex Sans';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-400-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'IBM Plex Sans';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-ext-400-normal.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'IBM Plex Sans';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('../node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-500-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'IBM Plex Sans';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('../node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-ext-500-normal.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'IBM Plex Sans';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-600-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'IBM Plex Sans';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-ext-600-normal.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* Mono carries numbers, CRs and ability labels only, so Latin is enough. */
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('../node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* --- WCAG 2.2 AA (MYDND-165): the focus ring and the host's colours ---------
+   Why each is this way is `docs/lessons/styling.md`, "WCAG 2.2 AA". */
+
+/*
+ * Every control's focus ring. Obsidian sets `:focus { outline: none }` and draws
+ * its ring as a `box-shadow`, which the `shadow-none` utilities delete, so most
+ * of the plugin's controls had none at all. An outline survives them. It is the
+ * text colour, not the accent: the accent means "this rolls", and text is the
+ * one colour every theme keeps legible on its own surfaces.
+ *
+ * Before `.bst`, so `.bst-plain:focus-visible` still draws the canvas's accent.
+ */
+.my-dnd-vault :is(a, button, summary, select, input, textarea, [tabindex], [role='button'], [role='tab']):focus-visible,
+.my-dnd-vault .my-dnd-vault__scroll:focus-visible {
+  outline: 2px solid var(--text-normal);
+  outline-offset: 2px;
+}
+
+.my-dnd-vault ::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+.my-dnd-vault .bst ::placeholder {
+  color: var(--bst-muted);
+}
+
+/*
+ * The host's colours, over Obsidian's. Nothing here names a colour of its own:
+ * each hue is mixed toward the text colour, which is the direction of more
+ * contrast in both schemes and follows a theme. The percentages are the most of
+ * the hue that still reaches 4.5:1 on the default theme's surfaces.
+ *
+ * `--text-faint` is 2.1–3.1:1 in Obsidian's default theme, so it reads as muted.
+ * Set on the root, it reaches the `--color-faint` declared there too.
+ *
+ * `--text-on-accent` is whichever of black and white reads on the accent, from
+ * its luminance: 0.179 is where the two tie at 4.58:1, so one always passes.
+ * The user's accent stays theirs. Obsidian's default gives white 4.26:1.
+ */
+.my-dnd-vault {
+  --text-faint: var(--text-muted);
+  /* Obsidian resolves this one on `body`, so `--text-faint` above never reaches it. */
+  --input-placeholder-color: var(--text-muted);
+  --text-on-accent: color(
+    from var(--interactive-accent) srgb-linear
+    clamp(0, calc((0.179 - (0.2126 * r + 0.7152 * g + 0.0722 * b)) * 1000), 1)
+    clamp(0, calc((0.179 - (0.2126 * r + 0.7152 * g + 0.0722 * b)) * 1000), 1)
+    clamp(0, calc((0.179 - (0.2126 * r + 0.7152 * g + 0.0722 * b)) * 1000), 1)
+  );
+  --color-accent: color-mix(in oklab, var(--text-accent) 70%, var(--text-normal));
+  --link-color: var(--color-accent);
+  --link-external-color: var(--color-accent);
+  --link-unresolved-color: var(--color-accent);
+  --color-error: color-mix(in oklab, var(--text-error) 70%, var(--text-normal));
+  --color-obs-red: color-mix(in oklab, var(--color-red) 70%, var(--text-normal));
+  --color-obs-blue: color-mix(in oklab, var(--color-blue) 65%, var(--text-normal));
+  --color-obs-purple: color-mix(in oklab, var(--color-purple) 90%, var(--text-normal));
+}
+
+.my-dnd-vault:is(.theme-light *) {
+  --color-error: color-mix(in oklab, var(--text-error) 75%, var(--text-normal));
+  --color-warning: color-mix(in oklab, var(--text-warning) 55%, var(--text-normal));
+  --color-success: color-mix(in oklab, var(--text-success) 55%, var(--text-normal));
+  --color-obs-red: color-mix(in oklab, var(--color-red) 75%, var(--text-normal));
+  --color-obs-orange: color-mix(in oklab, var(--color-orange) 55%, var(--text-normal));
+  --color-obs-yellow: color-mix(in oklab, var(--color-yellow) 45%, var(--text-normal));
+  --color-obs-green: color-mix(in oklab, var(--color-green) 55%, var(--text-normal));
+  --color-obs-cyan: color-mix(in oklab, var(--color-cyan) 50%, var(--text-normal));
+  --color-obs-blue: color-mix(in oklab, var(--color-blue) 85%, var(--text-normal));
+  --color-obs-purple: color-mix(in oklab, var(--color-purple) 85%, var(--text-normal));
+  --color-obs-pink: color-mix(in oklab, var(--color-pink) 75%, var(--text-normal));
+}
+
+/* --- tokens: the canvas, then its light twin ------------------------------ */
+
+.my-dnd-vault .bst {
+  --bst-bg: #17171a;
+  --bst-surface: #1f1f23;
+  --bst-raised: #26262b;
+  --bst-sunken: #1b1b1f;
+  --bst-selected: #24212e;
+  --bst-line: #34343a;
+  --bst-line-soft: #2c2c32;
+  --bst-line-strong: #45454d;
+  /* Control and track boundary: >= 3:1 against every `--bst-*` surface (WCAG 1.4.11, MYDND-312). */
+  --bst-control-line: #74747c;
+  --bst-text: #e6e6e8;
+  --bst-text-2: #c9c9ce;
+  --bst-muted: #a4a4ab;
+  --bst-dim: #8c8c94;
+  --bst-faint: #8c8c92;
+  --bst-accent: #a78bfa;
+  --bst-accent-2: #8b74d6;
+  --bst-on-accent: #17171a;
+  --bst-accent-tint: #2e2742;
+  --bst-accent-text: #ddd6fe;
+  --bst-link: #c4b5fd;
+  --bst-link-hover: #ddd6fe;
+  --bst-teal: #5ec8b4;
+  --bst-violet: #a78bfa;
+  --bst-orange: #f0a35e;
+  --bst-gold: #e8c35a;
+  --bst-rose: #f08a9a;
+  --bst-fits-bg: #1f3a35;
+  --bst-fits-fg: #9ee6d6;
+  --bst-over-bg: #3d2a1c;
+  --bst-over-fg: #f5c08f;
+  /* The builder's errors and warnings (MYDND-216): each a colour, its tint, and
+     the ink of the mark inside its icon. */
+  --bst-err: #ff7b72;
+  --bst-err-bg: #3a1f1f;
+  --bst-on-err: #17171a;
+  --bst-warn: #f0a35e;
+  --bst-warn-bg: #3d2a1c;
+  --bst-on-warn: #17171a;
+  --bst-avatar-1: #3a3346;
+  --bst-avatar-2: #2f3d3a;
+  --bst-avatar-3: #3f3226;
+  --bst-avatar-4: #3d3a26;
+  /* The character card's banners (MYDND-132): six tints a name picks from. */
+  --bst-banner-1: #3a3150;
+  --bst-banner-2: #4a2c2c;
+  --bst-banner-3: #223d36;
+  --bst-banner-4: #4a3a22;
+  --bst-banner-5: #2c3850;
+  --bst-banner-6: #3d283d;
+  --bst-sans: 'IBM Plex Sans', system-ui, sans-serif;
+  --bst-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  /* The narrowest a box may be drawn; below it, content lays out badly. Read by .bst-fit. */
+  --bst-box-min: 320px;
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bst-bg);
+  color: var(--bst-text);
+  font-family: var(--bst-sans);
+  font-size: 14px;
+  line-height: normal;
+  color-scheme: dark;
+}
+
+.my-dnd-vault:is(.theme-light *) .bst {
+  --bst-bg: #f7f7f9;
+  --bst-surface: #ffffff;
+  --bst-raised: #efeff3;
+  --bst-sunken: #f2f2f5;
+  --bst-selected: #f3effe;
+  --bst-line: #dcdce2;
+  --bst-line-soft: #e7e7ec;
+  --bst-line-strong: #c4c4cc;
+  --bst-control-line: #82828b;
+  --bst-text: #1c1c21;
+  --bst-text-2: #3d3d45;
+  --bst-muted: #5f5f68;
+  --bst-dim: #6c6c75;
+  --bst-faint: #6c6c72;
+  --bst-accent: #7c5ce6;
+  --bst-accent-2: #a48ef0;
+  --bst-on-accent: #ffffff;
+  --bst-accent-tint: #ece6fd;
+  --bst-accent-text: #4c2fb8;
+  --bst-link: #6544d6;
+  --bst-link-hover: #4c2fb8;
+  --bst-teal: #187a69;
+  --bst-violet: #7c5ce6;
+  --bst-orange: #a35a1f;
+  --bst-gold: #866913;
+  --bst-rose: #ae4257;
+  --bst-fits-bg: #dff5ef;
+  --bst-fits-fg: #146b5b;
+  --bst-over-bg: #fdebdc;
+  --bst-over-fg: #8a4a12;
+  --bst-err: #b42318;
+  --bst-err-bg: #fdecea;
+  --bst-on-err: #ffffff;
+  --bst-warn: #9a4600;
+  --bst-warn-bg: #fff2e6;
+  --bst-on-warn: #ffffff;
+  --bst-avatar-1: #e4dcf7;
+  --bst-avatar-2: #d7ece6;
+  --bst-avatar-3: #f3e2d2;
+  --bst-avatar-4: #f1ecd0;
+  --bst-banner-1: #ddd4f2;
+  --bst-banner-2: #f0d6d3;
+  --bst-banner-3: #cfe8e0;
+  --bst-banner-4: #f1e1c6;
+  --bst-banner-5: #d3dcef;
+  --bst-banner-6: #ead5ea;
+  color-scheme: light;
+}
+
+/* --- shared atoms --------------------------------------------------------- */
+
+.my-dnd-vault .bst-mono {
+  font-family: var(--bst-mono);
+}
+
+.my-dnd-vault .bst-muted {
+  color: var(--bst-muted);
+}
+
+.my-dnd-vault .bst-spacer {
+  flex: 1;
+}
+
+/* Boxes side by side for as long as each keeps --bst-box-min, one per row after
+   that. The container's own width decides, so there is no breakpoint to keep in
+   step; min(…, 100%) lets a lone box fill a container narrower than the floor. */
+.my-dnd-vault .bst-fit {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(var(--bst-box-min), 100%), 1fr));
+}
+
+/* Every control on the page starts from nothing, so Obsidian's button and
+   input chrome cannot show through. Each class below then draws its own. */
+.my-dnd-vault .bst-plain {
+  box-sizing: border-box;
+  margin: 0;
+  border: 1px solid transparent;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  height: auto;
+  padding: 0;
+  text-align: left;
+}
+
+/* The layout half of Obsidian's bare `button` rule: `display: inline-flex`,
+   `align-items` and `justify-content: center`, `white-space: nowrap`. Left alone
+   it centres anything wider than its content, and only in Obsidian, because the
+   web build's theme.css has no such rule. `:where` keeps this below every class
+   that sets its own, wherever that class sits in this file, and above Obsidian's. */
+.my-dnd-vault :where(button.bst-plain) {
+  display: inline-block;
+  align-items: normal;
+  justify-content: normal;
+  white-space: normal;
+}
+
+.my-dnd-vault .bst-plain:focus-visible {
+  outline: 2px solid var(--bst-accent);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+.my-dnd-vault .bst-label {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--bst-muted);
+}
+
+.my-dnd-vault .bst-dot {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  align-self: center;
+}
+.my-dnd-vault .bst-dot--lg { width: 10px; height: 10px; }
+.my-dnd-vault .bst-dot--sm { width: 7px; height: 7px; }
+.my-dnd-vault .bst-dot--teal { background: var(--bst-teal); }
+.my-dnd-vault .bst-dot--violet { background: var(--bst-violet); }
+.my-dnd-vault .bst-dot--orange { background: var(--bst-orange); }
+.my-dnd-vault .bst-dot--gold { background: var(--bst-gold); }
+.my-dnd-vault .bst-dot--rose { background: var(--bst-rose); }
+.my-dnd-vault .bst-dot--none {
+  box-sizing: border-box;
+  border: 1px solid var(--bst-faint);
+  background: transparent;
+}
+
+/* A token: the note's art in a circle, or its initial where there is none. */
+.my-dnd-vault .bst-token {
+  box-sizing: border-box;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  overflow: hidden;
+  border-radius: 50%;
+  border: 1px solid var(--bst-line);
+  background: var(--bst-raised);
+  color: var(--bst-text-2);
+  font-weight: 600;
+}
+.my-dnd-vault .bst-token img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.my-dnd-vault .bst-token--sm { width: 32px; height: 32px; font-size: 13px; }
+.my-dnd-vault .bst-token--lg { width: 56px; height: 56px; font-size: 20px; }

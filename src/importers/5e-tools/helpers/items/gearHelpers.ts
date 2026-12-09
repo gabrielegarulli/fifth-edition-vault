@@ -14,6 +14,7 @@ import {
   itemWeight,
   cleanItemTags,
 } from '../itemHelpers'
+import { isRecord } from '../mapperHelpers'
 
 /**
  * Normalized gear values consumed by the Markdown builder.
@@ -33,6 +34,49 @@ export interface GearMarkdownData {
   consumable: boolean
   /** Clean rendered description text. */
   bodyText: string
+  /** Spellcasting focus kind (`arcane`, `druid`, `holy`); the builder's focus picks read it. */
+  scfType: string | null
+  /** A pack's manifest, `"<quantity> <name>"` lines; the builder's kits read it. */
+  packContents: string[]
+}
+
+const SCF_TYPES: ReadonlySet<string> = new Set(['arcane', 'druid', 'holy'])
+
+/**
+ * The spellcasting focus kind, as dnd-rules-engine's `scfTypeOf` (MYDND-292).
+ *
+ * @param record Raw gear record.
+ * @returns `arcane`, `druid` or `holy`, or null.
+ */
+export function scfTypeOf(record: Record<string, unknown>): string | null {
+  return typeof record.scfType === 'string' && SCF_TYPES.has(record.scfType) ? record.scfType : null
+}
+
+/**
+ * A pack's contents as `"<quantity> <name>"` lines, as dnd-rules-engine's
+ * `packContentsOf` (MYDND-292): a bare `name|source` is one, an
+ * `{ item, quantity }` its quantity, the name lower-case as 5etools writes it,
+ * and a `{ special }` entry dropped because it names no item.
+ *
+ * @param record Raw gear record.
+ * @returns The manifest lines, empty for anything but a pack.
+ */
+export function packContentsOf(record: Record<string, unknown>): string[] {
+  if (!Array.isArray(record.packContents)) return []
+  const refName = (ref: unknown): string => (typeof ref === 'string' ? ref.split('|')[0]?.trim() ?? '' : '')
+  const out: string[] = []
+  const contents: unknown[] = record.packContents
+  for (const entry of contents) {
+    if (typeof entry === 'string') {
+      const name = refName(entry)
+      if (name) out.push(`1 ${name}`)
+    } else if (isRecord(entry)) {
+      const name = refName(entry.item)
+      const quantity = typeof entry.quantity === 'number' && Number.isFinite(entry.quantity) ? entry.quantity : 1
+      if (name) out.push(`${quantity} ${name}`)
+    }
+  }
+  return out
 }
 
 /**

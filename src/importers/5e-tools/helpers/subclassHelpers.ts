@@ -4,7 +4,9 @@
  * No helper in this module performs I/O.
  */
 import type { FiveEToolsRecord } from '../types'
-import { firstNumber, normalizeCasterProgression, preprocessTags, slug, stringValue } from './mapperHelpers'
+import { firstNumber, normalizeCasterProgression, slug, stringValue } from './mapperHelpers'
+import { renderEntries } from './entries'
+import { renderTags } from './tags'
 
 export interface SubclassFeatureRef {
   name: string
@@ -172,113 +174,22 @@ function collectNestedFeatureRefs(value: unknown, queue: string[]): void {
 }
 
 /**
- * Cleans 5etools inline tags into readable Markdown prose.
+ * Converts 5etools inline tags through the shared converter (MYDND-333).
+ * The body links conditions, as the exporter's class and subclass notes do;
+ * a fence's text links nothing.
  *
  * @param value Raw 5etools prose string.
- * @param linkConditions When true, formats `{@condition ...}` as Obsidian `[[Condition]]` links.
+ * @param linkConditions When true, links `{@condition …}`.
  */
 export function cleanSubclassTags(value: string, linkConditions = false): string {
-  return preprocessTags(value, { links: false, linkConditions, normalizeWhitespace: 'spaces' })
+  return renderTags(value, { links: linkConditions ? ['condition'] : false }).replace(/[ \t]+/g, ' ').trim()
 }
 
 /**
- * Recursively renders 5etools feature `entries` into clean Markdown prose.
+ * Renders a feature's `entries` through the shared renderer.
  */
 export function renderSubclassEntries(entries: unknown, linkConditions = false): string {
-  return renderNode(entries, linkConditions).replace(/\n{3,}/g, '\n\n').trim()
-}
-
-function renderNode(value: unknown, linkConditions: boolean): string {
-  if (typeof value === 'string') return cleanSubclassTags(value, linkConditions)
-  if (Array.isArray(value)) {
-    return value.map(item => renderNode(item, linkConditions)).filter(Boolean).join('\n\n')
-  }
-  if (!value || typeof value !== 'object') return ''
-
-  const entry = value as Record<string, unknown>
-  const type = stringValue(entry.type)
-
-  if (type === 'refSubclassFeature' && typeof entry.subclassFeature === 'string') {
-    const ref = parseSubclassFeatureRef(entry.subclassFeature)
-    return ref ? `*See Subclass Feature: **${ref.name}***` : ''
-  }
-
-  if (type === 'refClassFeature' && typeof entry.classFeature === 'string') {
-    const name = entry.classFeature.split('|')[0]?.trim()
-    return name ? `*See Class Feature: **${name}***` : ''
-  }
-
-  if (type === 'refOptionalfeature' && typeof entry.optionalfeature === 'string') {
-    const refName = stringValue(entry.name) ?? entry.optionalfeature.split('|')[0]?.trim() ?? ''
-    return refName ? `- ${cleanSubclassTags(refName, linkConditions)}` : ''
-  }
-
-  if (type === 'table') {
-    return renderTable(entry, linkConditions)
-  }
-
-  if (type === 'list' && Array.isArray(entry.items)) {
-    return entry.items
-      .map(item => {
-        if (typeof item === 'string') return `- ${cleanSubclassTags(item, linkConditions)}`
-        if (item && typeof item === 'object') {
-          const itemObj = item as Record<string, unknown>
-          const itemName = stringValue(itemObj.name)
-          const itemText = typeof itemObj.entry === 'string'
-            ? cleanSubclassTags(itemObj.entry, linkConditions)
-            : renderNode(itemObj.entries, linkConditions)
-          if (itemName && itemText) return `**${cleanSubclassTags(itemName, linkConditions)}.** ${itemText}`
-          if (itemText) return `- ${itemText}`
-        }
-        return ''
-      })
-      .filter(Boolean)
-      .join(entry.style === 'list-hang-notitle' ? '\n\n' : '\n')
-  }
-
-  if (typeof entry.entry === 'string') {
-    const name = stringValue(entry.name)
-    const text = cleanSubclassTags(entry.entry, linkConditions)
-    return name ? `**${cleanSubclassTags(name, linkConditions)}.** ${text}` : text
-  }
-
-  if (Array.isArray(entry.entries)) {
-    const name = stringValue(entry.name)
-    const text = renderNode(entry.entries, linkConditions)
-    if (!text) return ''
-    return name ? `**${cleanSubclassTags(name, linkConditions)}.** ${text}` : text
-  }
-
-  return ''
-}
-
-function renderTable(entry: Record<string, unknown>, linkConditions: boolean): string {
-  const colLabels = Array.isArray(entry.colLabels)
-    ? entry.colLabels.map(col => cleanSubclassTags(String(col), linkConditions))
-    : []
-  const rows = Array.isArray(entry.rows) ? entry.rows : []
-  if (colLabels.length === 0 || rows.length === 0) return ''
-
-  const lines: string[] = []
-  const caption = stringValue(entry.caption)
-  if (caption) {
-    lines.push(`**${cleanSubclassTags(caption, linkConditions)}**`, '')
-  }
-
-  lines.push(`| ${colLabels.join(' | ')} |`)
-  lines.push(`| ${colLabels.map(() => '---').join(' | ')} |`)
-
-  for (const row of rows) {
-    if (!Array.isArray(row)) continue
-    const cells = row.map(cell =>
-      typeof cell === 'string' || typeof cell === 'number'
-        ? cleanSubclassTags(String(cell), linkConditions).replace(/\|/g, '\\|')
-        : '',
-    )
-    lines.push(`| ${cells.join(' | ')} |`)
-  }
-
-  return lines.join('\n')
+  return renderEntries(entries, { tags: value => cleanSubclassTags(value, linkConditions), names: 'bold' })
 }
 
 /**

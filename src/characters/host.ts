@@ -12,7 +12,7 @@ export {
   rebuildVaultCharacter,
   saveVaultCharacter,
 } from './obsidian/vaultCharacterActions'
-export { CharacterCard, CharacterLines } from './ui/CharacterCard'
+export { CharacterCard } from './ui/CharacterCard'
 export { CharacterSheet } from './ui/CharacterSheet'
 export { default as CharacterSheetPage, CharacterSheetView } from './ui/CharacterSheetPage'
 export { default as CharactersPage } from './ui/CharactersPage'

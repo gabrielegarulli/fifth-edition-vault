@@ -1,10 +1,13 @@
-import type { Point, RawToken, SceneScale } from './beam'
+import { standsOnMap, type Point, type RawToken, type SceneScale } from './beam'
 
 /**
  * Where a pushed token lands (MYDND-179).
  *
  * Pure, so a wall, a crowd and a diagonal run in plain Node. `bridge.ts` is the
  * half that reads the scene and writes the move.
+ *
+ * Pull is the same walk turned around (MYDND-319): toward the caster, and no
+ * further than beside it.
  *
  * Repelling Blast and the Push mastery say the same thing: *up to* 10 feet,
  * *straight away* from you, *if it is Large or smaller*. "Up to" is what lets a
@@ -25,6 +28,7 @@ import type { Point, RawToken, SceneScale } from './beam'
  *
  * Every wall but an open door, which is what stops a player's token in Atlas
  * (`movementWalls`): a window stops a body while it lets the light through.
+ * A wall Atlas marks `blocks: 'sight'` or `'light'` stops only that, not a body.
  * Another token stops it too, on the same floor. Only the line through the
  * token's centre is tested against walls, so a Large token can clip a corner.
  */
@@ -33,6 +37,8 @@ import type { Point, RawToken, SceneScale } from './beam'
 export interface RawWall {
   type?: unknown
   closed?: unknown
+  /** What alone the wall stops, where it stops only one thing: `sight`, `light` or `movement`. */
+  blocks?: unknown
   p1?: Point
   p2?: Point
   level?: unknown
@@ -50,9 +56,13 @@ export interface Pushed {
 
 const isPoint = (p: Point | undefined): p is Point => Number.isFinite(p?.x) && Number.isFinite(p?.y)
 
-/** An open door lets a body through, and so does a wall shrunk to a point. */
-const stopsMovement = ({ type, closed, p1, p2 }: RawWall): boolean => {
+/**
+ * An open door lets a body through, and so does a wall shrunk to a point, and
+ * so does a wall Atlas draws to stop only sight or only light (`blocks`).
+ */
+export const stopsMovement = ({ type, closed, blocks, p1, p2 }: RawWall): boolean => {
   if (!isPoint(p1) || !isPoint(p2)) return false
+  if (blocks === 'sight' || blocks === 'light') return false
   const door = type === 'door' || type === 'secret-door'
   return !(door && closed === false) && !(p1.x === p2.x && p1.y === p2.y)
 }
@@ -61,7 +71,7 @@ const stopsMovement = ({ type, closed, p1, p2 }: RawWall): boolean => {
  * Whether an object stands on this floor. A scene with no floors has one, and
  * the first floor is where anything with no floor of its own stands.
  */
-function onFloor(object: { level?: unknown; levels?: unknown }, floor: string | null, first: string | null): boolean {
+export function onFloor(object: { level?: unknown; levels?: unknown }, floor: string | null, first: string | null): boolean {
   if (first === null || object.levels === 'all') return true
   if (Array.isArray(object.levels) && object.levels.length > 0) return object.levels.includes(floor)
   return (typeof object.level === 'string' ? object.level : first) === floor
@@ -81,7 +91,7 @@ export function crosses(a: Point, b: Point, p: Point, q: Point): boolean {
 }
 
 /** A token's width in squares: Atlas stores 1, 1.5, 2 for 1×1, 2×2, 3×3. */
-const widthOf = (token: RawToken): number => {
+export const widthOf = (token: RawToken): number => {
   const size = typeof token.size === 'number' && token.size > 0 ? token.size : 1
   return Math.max(1, 2 * size - 1)
 }
@@ -117,6 +127,8 @@ export function planPush({
   scale,
   onSquares,
   snap,
+  pull = false,
+  casterId = null,
 }: {
   tokens: Readonly<Record<string, RawToken>>
   walls?: Readonly<Record<string, RawWall>>
@@ -129,24 +141,36 @@ export function planPush({
   onSquares: boolean
   /** Where a drag would settle a token of this size. */
   snap: (point: Point, size: number) => Point
+  /**
+   * Straight toward `from` instead of away (MYDND-319): Thorn Whip, Lightning
+   * Lure, Grasp of Hadar. It stops beside the caster, never on it.
+   */
+  pull?: boolean
+  /** The caster's token, whose footprint a pull stops beside. */
+  casterId?: string | null
 }): Pushed & { at: Point } {
   const token = tokens[targetId]
   const start = { x: token?.x as number, y: token?.y as number }
-  const dx = start.x - from.x
-  const dy = start.y - from.y
+  const sign = pull ? -1 : 1
+  const dx = (start.x - from.x) * sign
+  const dy = (start.y - from.y) * sign
   const length = onSquares ? Math.max(Math.abs(dx), Math.abs(dy)) : Math.hypot(dx, dy)
-  // Standing on the caster there is no "away".
+  // Standing on the caster there is no "away", and no "toward" either.
   if (!token || !(length > 0)) return { at: start, feet: 0, stop: null }
 
   const first = typeof floors[0]?.id === 'string' ? floors[0].id : null
   const floor = typeof token.level === 'string' ? token.level : first
   const standing = Object.entries(tokens)
-    .filter(([id, other]) => id !== targetId && other.offMap !== true && onFloor(other, floor, first))
+    .filter(([id, other]) => id !== targetId && standsOnMap(other) && onFloor(other, floor, first))
     .map(([, other]) => other)
   const blocking = Object.values(walls).filter(wall => stopsMovement(wall) && onFloor(wall, floor, first))
 
   const size = typeof token.size === 'number' ? token.size : 1
-  const cells = feet / scale.feetPerCell
+  // A pull ends with the two footprints touching: the gap between them is as
+  // far as it can go, whatever the feet say.
+  const caster = casterId ? tokens[casterId] : undefined
+  const gap = pull ? Math.max(0, length / scale.cell - (widthOf(token) + (caster ? widthOf(caster) : 1)) / 2) : Infinity
+  const cells = Math.min(feet / scale.feetPerCell, gap)
   // Whole squares only on a grid, so 10 feet on a 15-foot square goes nowhere.
   const steps = onSquares ? Math.floor(cells) : Math.ceil(cells)
 
@@ -168,10 +192,27 @@ export function planPush({
   return { at, feet: went * scale.feetPerCell, stop: null }
 }
 
-/** What a push did, in the words a Notice or a volley's summary ends on. */
-export function pushLine(label: string, { feet, stop }: Pushed): string {
-  if (stop === 'too-big') return `${label} is too big to push`
+/** What a push (or a pull) did, in the words a Notice or a volley's summary ends on. */
+export function pushLine(label: string, { feet, stop }: Pushed, pull = false): string {
+  const verb = pull ? 'pull' : 'push'
+  if (stop === 'too-big') return `${label} is too big to ${verb}`
   const reason = stop === 'wall' ? 'a wall' : stop === 'token' ? 'another creature' : null
-  if (feet > 0) return `${label} pushed ${Math.round(feet)} ft${reason ? `, stopped by ${reason}` : ''}`
-  return reason ? `${label} cannot be pushed: ${reason} is in the way` : `${label} did not move`
+  if (feet > 0) return `${label} ${verb}ed ${Math.round(feet)} ft${reason ? `, stopped by ${reason}` : ''}`
+  return reason ? `${label} cannot be ${verb}ed: ${reason} is in the way` : `${label} did not move`
+}
+
+/** By compacted name: how far a spell pulls, and whether it is on a hit or a failed save. */
+const PULLS: Record<string, { feet: number; on: 'hit' | 'save' }> = {
+  thornwhip: { feet: 10, on: 'hit' },
+  lightninglure: { feet: 10, on: 'save' },
+  graspofhadar: { feet: 10, on: 'save' },
+}
+
+/**
+ * A spell's pull (MYDND-319), or null. A table, as `attackCount`'s is: no note
+ * has a key for it, and the prose differs per spell. A pull on a failed save
+ * is the GM's switch on the cast, since saves are not rolled here yet.
+ */
+export function spellPull(spell: string): { feet: number; on: 'hit' | 'save' } | null {
+  return PULLS[spell.toLowerCase().replace(/[^a-z0-9]/g, '')] ?? null
 }

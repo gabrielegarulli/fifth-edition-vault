@@ -6,10 +6,12 @@
  */
 import type { FiveEToolsRecord, MappedNote } from '../../types'
 import { buildMagicItemMarkdown } from '../../mdBuilders/items/magicItemMarkdownBuilder'
+import { magicItemEffects } from '../../helpers/items/magicItemEffects'
+import { ITEM_GROUP_MARK } from '../../types'
 import {
   magicItemAttunement,
+  magicItemBaseItem,
   magicItemCasts,
-  magicItemEffects,
   magicItemEntriesMarkdown,
   magicItemIsCursed,
   magicItemMetrics,
@@ -43,8 +45,6 @@ export async function mapMagicItem(record: FiveEToolsRecord): Promise<MappedNote
     attunementRestriction: attunement.restriction,
     cursed: magicItemIsCursed(record),
     wondrous: record.wondrous === true,
-    staff: record.staff === true,
-    sentient: record.sentient === true,
     weight: magicItemWeight(record),
     summary: magicItemSummary(record),
     charges: metrics.charges,
@@ -56,10 +56,15 @@ export async function mapMagicItem(record: FiveEToolsRecord): Promise<MappedNote
     bonusSpellAttack: metrics.bonusSpellAttack,
     description: magicItemEntriesMarkdown(record.entries, record),
     spellCharges: magicItemSpellCharges(record),
-    casts: magicItemCasts(record),
-    effects: magicItemEffects(record, itemType),
     tables: magicItemTables(record.entries),
     variants: magicItemVariants(record),
+    staff: record.staff === true,
+    sentient: record.sentient === true,
+    valueCp: typeof record.value === 'number' && Number.isFinite(record.value) ? record.value : null,
+    casts: magicItemCasts(record.attachedSpells),
+    baseItem: magicItemBaseItem(record),
+    effects: magicItemEffects(record),
+    itemGroup: record[ITEM_GROUP_MARK] === true,
   }
   return {
     kind: 'magicItem',

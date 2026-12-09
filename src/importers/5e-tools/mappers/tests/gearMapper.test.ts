@@ -8,7 +8,7 @@ import {
   type ItemVault,
   importItems,
 } from '../../'
-import { DEFAULT_NOTE_FOLDERS } from '../../../../platform'
+import { DEFAULT_NOTE_FOLDERS, parseNote } from '../../../../platform'
 
 const ale = {
   name: 'Ale (mug)',
@@ -84,7 +84,7 @@ describe('gear mapper', () => {
   it('imports gear through the item importer and skips existing notes', async () => {
     const created: string[] = []
     const vault: ItemVault = {
-      exists: async path => path.endsWith('ale-mug.md'),
+      exists: async path => path === 'Homebrew/5etools/items/ale-mug.md',
       list: async () => ({ files: [], folders: [] }),
       read: async () => JSON.stringify({
         item: [
@@ -92,12 +92,48 @@ describe('gear mapper', () => {
           { ...alchemistFire, srd52: undefined },
         ],
       }),
+      process: async () => { throw new Error('no update expected') },
       create: async path => {
         created.push(path)
       },
     }
 
-    await expect(importItems(vault, 'items.json', DEFAULT_NOTE_FOLDERS)).resolves.toEqual({ imported: 1, skipped: 1 })
+    await expect(importItems(vault, 'items.json', DEFAULT_NOTE_FOLDERS)).resolves.toEqual({ imported: 1, updated: 0, skipped: 1, reprinted: 0 })
     expect(created).toEqual(['Homebrew/5etools/items/alchemists-fire.md'])
+  })
+})
+
+// MYDND-292: the character builder's two kit keys.
+describe('gear mapper: kits', () => {
+  it('writes a focus kind as scf_type', async () => {
+    const note = parseNote((await mapItem({
+      name: 'Holy Symbol Amulet',
+      source: 'XPHB',
+      rarity: 'none',
+      type: 'SCF|XPHB',
+      scfType: 'holy',
+      weight: 1,
+      value: 500,
+    })).markdown)
+
+    expect(note.frontmatter.scf_type).toBe('holy')
+  })
+
+  it("writes a pack's contents as quantity-first lines, both 5etools shapes", async () => {
+    const note = parseNote((await mapItem({
+      name: "Explorer's Pack",
+      source: 'XPHB',
+      rarity: 'none',
+      type: 'G|XPHB',
+      value: 1000,
+      packContents: [
+        'backpack|xphb',
+        { item: 'torch|xphb', quantity: 10 },
+        { special: 'a set of fine clothes' },
+      ],
+    })).markdown)
+
+    expect(note.frontmatter.pack_contents).toEqual(['1 backpack', '10 torch'])
+    expect(note.frontmatter.scf_type).toBeUndefined()
   })
 })

@@ -20,9 +20,7 @@ export async function buildToolMarkdown(data: ToolMarkdownData): Promise<string>
       ...data.utilizes.map((value: string) => `- Utilize: ${value}`),
       ...data.crafts.map((value: string) => `- Craft: ${value}`),
     ],
-    vaultItemLines: [
-      ...(data.weight !== null ? [`weight: ${data.weight}`] : []),
-    ],
+    vaultItemData: { weight: data.weight ?? undefined },
   })
 
   return assembleItemNote(

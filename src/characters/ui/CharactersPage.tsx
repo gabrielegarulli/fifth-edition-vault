@@ -64,7 +64,7 @@ export default function CharactersPage() {
     <div ref={paneRef} className="bst">
       <header className={narrow ? 'bst-header bst-header--narrow' : 'bst-header'}>
         <div className="bst-titles">
-          <h2 className="bst-title">Characters</h2>
+          <h1 className="bst-title">Characters</h1>
           <span className="bst-count">
             {entries.length > 0
               ? `${entries.length} character${entries.length === 1 ? '' : 's'} in the party.`

@@ -4,3 +4,14 @@
 
 export { budgets, type Difficulty, encounterGroups, partyLabel, spentXp } from './model/bestiary'
 export { initiativeMod } from './model/statblockRolls'
+export {
+  type ArtTarget,
+  CREATURE_TYPES,
+  type CreatureType,
+  type TokenArtHost,
+  type TypeArtReport,
+  TYPE_TOKEN_KEYS,
+  type TypeTokenImages,
+  type TypeTokenKey,
+} from './model/tokenArt'
+export { type ArtOutcome, setMonsterImage } from './store/monsterArt'

@@ -73,45 +73,22 @@ function buildBody(data: BackgroundMarkdownData): string {
     lines.push('')
   }
 
-  // Fence
+  // The fence, written by the `yaml` package (state-layer rule 3): the
+  // traits, then 5etools' own grant arrays verbatim, skills normalised.
   lines.push('```vault-background')
-  lines.push('traits:')
-
-  for (const trait of data.traits) {
-    lines.push(`  - key: ${JSON.stringify(trait.key)}`)
-    if (trait.name) lines.push(`    name: ${JSON.stringify(trait.name)}`)
-    // Multiline text uses YAML block scalar
-    const textLines = trait.text.split('\n')
-    if (textLines.length > 1) {
-      lines.push('    text: |-')
-      for (const textLine of textLines) {
-        lines.push(`      ${textLine}`)
-      }
-    } else {
-      lines.push(`    text: ${JSON.stringify(trait.text)}`)
-    }
-  }
-
-  // ability_options — raw pass-through
-  if (data.rawAbility != null) {
-    lines.push(renderFenceField('ability_options', data.rawAbility))
-  }
-
-  // skill_proficiencies — raw pass-through
-  if (data.rawSkillProficiencies != null) {
-    lines.push(renderFenceField('skill_proficiencies', normalizeVaultSkillProficiencies(data.rawSkillProficiencies)))
-  }
-
-  // tool_proficiencies — raw pass-through
-  if (data.rawToolProficiencies != null) {
-    lines.push(renderFenceField('tool_proficiencies', data.rawToolProficiencies))
-  }
-
-  // starting_equipment — raw pass-through
-  if (data.rawStartingEquipment != null) {
-    lines.push(renderFenceField('starting_equipment', data.rawStartingEquipment))
-  }
-
+  lines.push(toYaml({
+    traits: data.traits.map(trait => ({
+      key: trait.key,
+      ...(trait.name ? { name: trait.name } : {}),
+      text: trait.text,
+    })),
+    ...(data.rawAbility != null ? { ability_options: data.rawAbility } : {}),
+    ...(data.rawSkillProficiencies != null
+      ? { skill_proficiencies: normalizeVaultSkillProficiencies(data.rawSkillProficiencies) }
+      : {}),
+    ...(data.rawToolProficiencies != null ? { tool_proficiencies: data.rawToolProficiencies } : {}),
+    ...(data.rawStartingEquipment != null ? { starting_equipment: data.rawStartingEquipment } : {}),
+  }).trimEnd())
   lines.push('```')
 
   // Additional named sections (feature, characteristics, etc.) after the fence
@@ -128,15 +105,6 @@ function buildBody(data: BackgroundMarkdownData): string {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-/**
- * Serialises a fence field (key: yamlValue) using the shared `toYaml` writer
- * and indents each line by two spaces so it sits inside the fence block.
- */
-function renderFenceField(key: string, value: unknown): string {
-  const yaml = toYaml({ [key]: value }).trimEnd()
-  return yaml
-}
 
 function normalizeVaultSkillProficiencies(value: unknown): unknown {
   if (!isUnknownArray(value)) return value

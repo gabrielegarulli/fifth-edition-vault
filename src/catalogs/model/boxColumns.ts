@@ -3,7 +3,7 @@
  *
  * Under it a card's content lays out badly, so a grid of boxes drops a column
  * rather than squeeze one below it. **It is `--bst-box-min` in
- * `styles/index.css`**, which CSS-only grids (`.bst-fit`, the roster) read;
+ * `styles/bst.css`**, which CSS-only grids (`.bst-fit`, the roster) read;
  * this is the same number for the grids whose column count JS needs, because a
  * closed shelf shows `previewCount(columns)` cards. `styles.test.ts` keeps the
  * two equal.

@@ -83,7 +83,7 @@ export function XpProgressBar({
       </div>
 
       <div
-        className="h-1.5 w-full overflow-hidden rounded-obs-s bg-background-modifier-border"
+        className="h-1.5 w-full overflow-hidden rounded-obs-s bg-background-primary shadow-[inset_0_0_0_1px_var(--text-muted)]"
         role="progressbar"
         aria-valuenow={Math.round(progress * 100)}
         aria-valuemin={0}

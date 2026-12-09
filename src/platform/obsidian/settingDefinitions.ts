@@ -1,4 +1,4 @@
-import type { SettingDefinitionEmpty, SettingDefinitionGroup, SettingDefinitionRender } from 'obsidian'
+import type { SettingDefinitionGroup, SettingDefinitionRender } from 'obsidian'
 
 /**
  * The slice of Obsidian's declarative settings API (1.13) the settings tab
@@ -12,12 +12,16 @@ import type { SettingDefinitionEmpty, SettingDefinitionGroup, SettingDefinitionR
  * compile error rather than a missing row on 1.11.
  *
  * - **A row** is `render`, which gets the `Setting` with its name and
- *   description already set and adds the controls, or **empty**, a line of
- *   text. Its `name`, `desc` and `aliases` are what settings search matches.
+ *   description already set and adds the controls. Its `name`, `desc` and
+ *   `aliases` are what settings search matches. A line of text is a `render`
+ *   that adds nothing, never Obsidian's `SettingDefinitionEmpty`: 1.13+ drops a
+ *   row with no name, `render`, `control` or `action` before drawing it, so an
+ *   unnamed empty row is never seen (MYDND-298). Leaving that type out of the
+ *   union makes such a row a compile error.
  * - **A group** is a heading and its rows: no header search, no extra
  *   buttons, which the fallback would have to draw too.
  */
-export type SettingRow = SettingDefinitionRender | SettingDefinitionEmpty
+export type SettingRow = SettingDefinitionRender
 
 export interface SettingsGroup extends Pick<SettingDefinitionGroup, 'heading' | 'cls' | 'visible'> {
   type: 'group'

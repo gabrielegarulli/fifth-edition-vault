@@ -1,8 +1,8 @@
 import type { NoteFoldersSettings } from '../../../platform'
 import { mapMonster } from '../mappers/monsterMapper'
-import { fiveEToolsFolderFor } from '../index'
+import type { FiveEToolsEntityKind } from '../entityFolders'
 import type { FiveEToolsRecord, MappedNote } from '../types'
-import { EntityImporter, type ImportCounts, type WritableVault } from './entityImporter'
+import { EntityImporter, type ImportContext, type ImportCounts, type WritableVault } from './entityImporter'
 
 export type MonsterVault = WritableVault
 
@@ -19,13 +19,10 @@ export class MonsterImporter extends EntityImporter {
     return mapMonster(record)
   }
 
-  /**
-   * Resolves the configured bestiary folder.
-   *
-   * @returns Vault folder path for monsters.
-   */
-  protected folderFor(): string {
-    return fiveEToolsFolderFor('monster', this.folders)
+  protected readonly kinds = ['monster'] as const
+
+  protected kindFor(): FiveEToolsEntityKind {
+    return 'monster'
   }
 }
 
@@ -42,6 +39,7 @@ export async function importMonsters(
   source: string | Record<string, unknown> | FiveEToolsRecord[],
   folders: NoteFoldersSettings,
   onRecord?: (done: number, total: number) => void,
+  context?: ImportContext,
 ): Promise<MonsterImportReport> {
-  return new MonsterImporter(vault, folders).import(source, onRecord)
+  return new MonsterImporter(vault, folders, context).import(source, onRecord)
 }

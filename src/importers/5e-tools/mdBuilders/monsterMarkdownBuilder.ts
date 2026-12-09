@@ -1,8 +1,8 @@
 /**
  * Builds the exact frontmatter and statblock fence used by monster import notes.
  */
-import { buildFrontmatter, renderEntityNote } from './baseMarkdownBuilder'
-import type { MonsterEntry } from '../helpers//monsterHelpers'
+import { buildFrontmatter, renderEntityNote, toYaml } from './baseMarkdownBuilder'
+import type { MonsterEntry } from '../helpers/monsterHelpers'
 
 /** Normalized fields consumed while assembling a monster Markdown note. */
 export interface MonsterMarkdownData {
@@ -17,6 +17,10 @@ export interface MonsterMarkdownData {
   ac: number | ''
   hp: number | ''
   speed: number | ''
+  /** Every speed as the statblock prints it, `30 ft., Fly 60 ft.`. */
+  speedText: string
+  /** Modes besides walking, for the bestiary's movement filter (MYDND-292). */
+  moves: string[]
   hitDice: string
   initiative: string
   alignment: string
@@ -63,6 +67,7 @@ export async function buildMonsterMarkdown(data: MonsterMarkdownData): Promise<s
       ...(typeof data.ac === 'number' ? { ac: data.ac } : {}),
       ...(typeof data.hp === 'number' ? { hp: data.hp } : {}),
       ...(typeof data.speed === 'number' ? { speed: data.speed } : {}),
+      ...(data.moves.length ? { moves: data.moves } : {}),
       legendary: data.legendary,
       spellcasting: data.spellcasting,
     },
@@ -79,66 +84,61 @@ export async function buildMonsterMarkdown(data: MonsterMarkdownData): Promise<s
  * @returns Fenced YAML body.
  */
 function buildStatblock(data: MonsterMarkdownData): string {
-  const q = (value: string) => JSON.stringify(value)
-  const lines = [
-    '```statblock',
-    'columns: 2',
-    'forceColumns: true',
-    `name: ${q(data.name)}`,
-    `source: ${q(data.source)}`,
-    ...(data.size ? [`size: ${q(data.size)}`] : []),
-    ...(data.type ? [`type: ${q(data.type)}`] : []),
-    ...(data.subtype ? [`subtype: ${q(data.subtype)}`] : []),
-    ...(data.alignment ? [`alignment: ${q(data.alignment)}`] : []),
-    ...(typeof data.ac === 'number' ? [`ac: ${data.ac}`] : []),
-    ...(typeof data.hp === 'number' ? [`hp: ${data.hp}`] : []),
-    ...(data.hitDice ? [`hit_dice: ${q(data.hitDice)}`] : []),
-    ...(typeof data.speed === 'number' ? [`speed: ${q(`${data.speed} ft.`)}`] : []),
-    ...(data.initiative ? [`initiative: ${q(data.initiative)}`] : []),
-    `stats: [${data.stats.join(', ')}]`,
-  ]
-  if (data.saves.length) {
-    lines.push('saves:')
-    for (const row of data.saves) {
-      for (const [name, value] of Object.entries(row)) lines.push(`  - ${name}: ${value}`)
-    }
-  }
-  if (data.skills.length) {
-    lines.push('skillsaves:')
-    for (const row of data.skills) {
-      for (const [name, value] of Object.entries(row)) lines.push(`  - ${name}: ${value}`)
-    }
-  }
-  if (data.gear) lines.push(`gear: ${q(data.gear)}`)
-  if (data.resistances) lines.push(`resistances: ${data.resistances}`)
-  if (data.immunities) lines.push(`immunities: ${data.immunities}`)
-  if (data.conditionImmunities) lines.push(`condition_immunities: ${data.conditionImmunities}`)
-  if (data.senses) lines.push(`senses: ${data.senses}`)
-  if (typeof data.passive === 'number') lines.push(`passive: ${data.passive}`)
-  if (data.languages) lines.push(`languages: ${data.languages}`)
-  lines.push(`cr: ${q(data.cr)}`)
-  appendEntries(lines, 'traits', data.traits)
-  appendEntries(lines, 'actions', data.actions)
-  appendEntries(lines, 'reactions', data.reactions)
-  if (data.legendaryDescription) lines.push(`legendary_description: ${q(data.legendaryDescription)}`)
-  appendEntries(lines, 'legendary_actions', data.legendaryActions)
-  lines.push('```')
-  return lines.join('\n')
+  return ['```statblock', toYaml(statblockOf(data)).trimEnd(), '```'].join('\n')
 }
 
 /**
- * Appends a named list of statblock entries.
+ * The statblock as one object, in the order Fantasy Statblocks prints it,
+ * written by the `yaml` package (MYDND-293). The hand-built lines this
+ * replaces left `resistances`, `senses`, `languages` and the immunities
+ * unquoted, so a value holding `: ` or opening with `[` broke the fence.
  *
- * @param lines Output line array.
- * @param key YAML key.
- * @param entries Named entries to append.
- * @returns Nothing; mutates lines.
+ * @param data Normalized monster fields.
+ * @returns The fence's fields; an empty value is left out.
  */
-function appendEntries(lines: string[], key: string, entries: MonsterEntry[]): void {
-  if (entries.length === 0) return
-  lines.push(`${key}:`)
-  for (const entry of entries) {
-    lines.push(`  - name: ${JSON.stringify(entry.name)}`)
-    lines.push(`    desc: ${JSON.stringify(entry.desc)}`)
+function statblockOf(data: MonsterMarkdownData): Record<string, unknown> {
+  const text = (key: string, value: string | undefined) => (value ? { [key]: value } : {})
+  const num = (key: string, value: number | '') => (typeof value === 'number' ? { [key]: value } : {})
+  const list = <T>(key: string, value: T[]) => (value.length ? { [key]: value } : {})
+  return {
+    columns: 2,
+    forceColumns: true,
+    name: data.name,
+    source: data.source,
+    ...text('size', data.size),
+    ...text('type', data.type),
+    ...text('subtype', data.subtype),
+    ...text('alignment', data.alignment),
+    ...num('ac', data.ac),
+    ...num('hp', data.hp),
+    ...text('hit_dice', data.hitDice),
+    ...text('speed', data.speedText),
+    ...text('initiative', data.initiative),
+    stats: data.stats,
+    ...list('saves', data.saves),
+    ...list('skillsaves', data.skills),
+    ...text('gear', data.gear),
+    ...text('resistances', data.resistances),
+    ...text('immunities', data.immunities),
+    ...text('condition_immunities', data.conditionImmunities),
+    ...text('senses', data.senses),
+    ...num('passive', data.passive),
+    ...text('languages', data.languages),
+    cr: data.cr,
+    ...list('traits', entriesOf(data.traits)),
+    ...list('actions', entriesOf(data.actions)),
+    ...list('reactions', entriesOf(data.reactions)),
+    ...text('legendary_description', data.legendaryDescription),
+    ...list('legendary_actions', entriesOf(data.legendaryActions)),
   }
+}
+
+/**
+ * A named list of statblock entries, `name` then `desc`.
+ *
+ * @param entries Named entries.
+ * @returns Plain objects for the writer.
+ */
+function entriesOf(entries: MonsterEntry[]): Array<{ name: string; desc: string }> {
+  return entries.map(entry => ({ name: entry.name, desc: entry.desc }))
 }

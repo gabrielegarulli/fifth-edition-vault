@@ -73,9 +73,9 @@ export function SourcePicker({ options, sources }: { options: ReadonlyArray<read
 
   return (
     <section className="bst-group">
-      <h3 id={`${id}-label`} className="bst-label">
+      <h2 id={`${id}-label`} className="bst-label">
         Sources
-      </h3>
+      </h2>
       <div className="bst-picker" onBlur={onBlur}>
         <div className="bst-picker-field">
           <input

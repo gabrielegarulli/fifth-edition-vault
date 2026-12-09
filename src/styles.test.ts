@@ -347,11 +347,6 @@ describe('the Bestiary’s own look (MYDND-64)', () => {
       '.bst-ccard-icon',
       '.bst-addcard',
       '.bst-crow',
-      // MYDND-135: the party as rows on Home, and the switch between rows and cards.
-      '.bst-cline',
-      '.bst-cline--broken',
-      '.bst-cline-ring-fill--low',
-      '.bst-hm-viewbtn',
       // MYDND-90: the party board — the row, the HP controls, the budget.
       '.bst-prow',
       '.bst-hpctl-btn--dmg',
@@ -403,13 +398,6 @@ describe('the Bestiary’s own look (MYDND-64)', () => {
       '.bst-switch',
       '.bst-st-bands',
       '.bst-st-problem',
-      '.bst-hm-board',
-      '.bst-hm-lib',
-      '.bst-hm-libcard',
-      '.bst-hm-fight',
-      '.bst-hm-party',
-      '.bst-hm-panel',
-      '.bst-hm-work',
       // MYDND-127: the builder's pickers in the level-up panel, without the page frame.
       '.bst.bst-embed',
     ]) {
@@ -465,7 +453,7 @@ describe('the builder frame (MYDND-216)', () => {
   })
 })
 
-describe('the Library on Home (MYDND-163)', () => {
+describe('the vault search (MYDND-334)', () => {
   const declarations = (selector: string): Record<string, string> => {
     const found: Record<string, string> = {}
     postcss.parse(builtStyles()).walkRules(rule => {
@@ -474,31 +462,29 @@ describe('the Library on Home (MYDND-163)', () => {
     return found
   }
 
-  it('stacks the catalogs, one to a row', () => {
-    expect(declarations('.my-dnd-vault .bst-hm-lib')['flex-direction']).toBe('column')
+  it('ships the canvas’s animations', () => {
+    const names = new Set<string>()
+    postcss.parse(builtStyles()).walkAtRules('keyframes', at => void names.add(at.params))
+    for (const k of ['vs-glow', 'vs-rise', 'vs-pop', 'vs-chip', 'vs-fade', 'vs-panel']) expect(names.has(k), k).toBe(true)
+    // The breathing glow, as the minifier writes the shorthand. The reduced-motion
+    // rule after it says `none`, so this reads the sheet, not the last value.
+    expect(builtStyles()).toMatch(/\.vs-glow:focus-within\{animation:[^;}]*3\.2s[^;}]*vs-glow/)
   })
 
-  it('keeps the Library’s and the Workshop’s tiles at 44px', () => {
-    for (const row of ['.bst-hm-libcard', '.bst-hm-work']) {
-      const tile = declarations(`.my-dnd-vault ${row} .bst-hm-libtile`)
-      expect(tile.width, row).toBe('44px')
-      expect(tile.height, row).toBe('44px')
-      expect(tile.flex, row).toBe('none')
+  it('cuts every entrance to a fade, and stops the glow, under reduced motion', () => {
+    const reduced: string[] = []
+    postcss.parse(builtStyles()).walkAtRules('media', at => {
+      if (at.params.includes('prefers-reduced-motion')) at.walkRules(rule => void reduced.push(...rule.selectors))
+    })
+    for (const sel of ['.vs-in-panel', '.vs-in-pop', '.vs-in-rise', '.vs-chips>.vs-chip', '.vs-glow:focus-within', '.vs-split', '.vs-pop', '.vs-hero']) {
+      expect(reduced, sel).toContain(`.my-dnd-vault ${sel}`)
     }
   })
 
-  it('sizes the art in both, which has no size of its own', () => {
-    for (const row of ['.bst-hm-libcard', '.bst-hm-work']) {
-      expect(declarations(`.my-dnd-vault ${row} .bst-hm-libtile svg`).width, row).toBe('28px')
+  it('gives the chips and the Esc button at least 24px', () => {
+    for (const sel of ['.vs-chip', '.vs-esc']) {
+      expect(parseInt(declarations(`.my-dnd-vault ${sel}`)['min-height'], 10), sel).toBeGreaterThanOrEqual(24)
     }
-  })
-
-  it('dims a catalog with no page without opacity, which took its text under AA contrast', () => {
-    expect(declarations('.my-dnd-vault .bst-hm-libcard--off').opacity).toBeUndefined()
-  })
-
-  it('holds a row’s text to 1rem and no less than 16px', () => {
-    expect(declarations('.my-dnd-vault .bst-hm-libcard')['font-size']).toBe('max(1rem,16px)')
   })
 })
 
@@ -565,26 +551,6 @@ describe('a rail’s filters (MYDND-163)', () => {
 
   it('keeps a filter’s heading a target AA accepts', () => {
     expect(parseInt(declarations('.my-dnd-vault .bst-fold')['min-height'], 10)).toBeGreaterThanOrEqual(24)
-  })
-})
-
-describe('the party rows in a docked pane (MYDND-144)', () => {
-  // At 380px the wide grid's fixed columns, gaps and padding are the whole box,
-  // and the name column gets 0px. Nothing overflows, so only this and a
-  // screenshot notice: the narrow grid must leave the name its `1fr`.
-  it('narrows the fixed columns under 520px, by a container query on the list', () => {
-    const rule = /@container party-rows[^{]*\{\.my-dnd-vault \.bst-cline\{([^}]*)\}/.exec(builtStyles())?.[1] ?? ''
-    const columns = /grid-template-columns:([^;]+)/.exec(rule)?.[1] ?? ''
-    const fixed = columns
-      .split(/\s+(?![^(]*\))/)
-      .filter(c => /^\d+px$/.test(c))
-      .reduce((sum, c) => sum + parseInt(c, 10), 0)
-    // `gap: 0 <column>`, not `column-gap` (MYDND-214).
-    const gap = parseInt(/(?:^|;)gap:0 (\d+)px/.exec(rule)?.[1] ?? '99', 10)
-    const pad = parseInt(/padding:(\d+)px/.exec(rule)?.[1] ?? '99', 10)
-    // A 380px pane leaves the box about 346px; the name needs some of it.
-    expect(columns).toContain('minmax(0,1fr)')
-    expect(fixed + 4 * gap + 2 * pad).toBeLessThan(346 - 80)
   })
 })
 
@@ -712,6 +678,13 @@ describe('WCAG 2.2 AA (MYDND-165)', () => {
       expect(contrast(tokens['--bst-on-accent'], tokens[fill])).toBeGreaterThanOrEqual(4.5)
     })
 
+    it('keeps --bst-control-line at 3:1 on every surface (SC 1.4.11, MYDND-312)', () => {
+      const tokens = palette(selector)
+      for (const surface of SURFACES) {
+        expect(contrast(tokens['--bst-control-line'], tokens[surface]), `--bst-control-line on ${surface}`).toBeGreaterThanOrEqual(3)
+      }
+    })
+
     // Declared twice, once as the rarity's colour, so one can move without the other.
     it.each([
       ['--bst-r-none', '--bst-faint'],
@@ -721,6 +694,20 @@ describe('WCAG 2.2 AA (MYDND-165)', () => {
     ])('keeps %s the same colour as %s', (rarity, token) => {
       const tokens = palette(selector)
       expect(tokens[rarity]).toBe(tokens[token])
+    })
+  })
+
+  describe.each(
+    Object.entries({
+      'vault-look dark': '.my-dnd-vault.my-dnd-vault--vault-look .bst',
+      'vault-look light': '.my-dnd-vault.my-dnd-vault--vault-look:is(.theme-light *) .bst',
+    }),
+  )('the %s palette (MYDND-312)', (_scheme, selector) => {
+    it('keeps --bst-control-line at 3:1 on every surface', () => {
+      const tokens = palette(selector)
+      for (const surface of SURFACES) {
+        expect(contrast(tokens['--bst-control-line'], tokens[surface]), `--bst-control-line on ${surface}`).toBeGreaterThanOrEqual(3)
+      }
     })
   })
 
@@ -751,12 +738,46 @@ describe('WCAG 2.2 AA (MYDND-165)', () => {
   // Opacity on a parent is invisible to a check of the text's own colour, and
   // all of these took text under AA. A disabled control is exempt, so this
   // names the rules rather than banning the property.
-  it.each(['bst-tab-count', 'bst-pill-count', 'bst-log-kind-n', 'bst-cr-band-range', 'bst-enc-row--down', 'bst-sh-row--refused'])(
+  it.each(['bst-tab-count', 'bst-pill-count', 'bst-log-kind-n', 'bst-cr-band-range', 'bst-enc-row--down', 'bst-sh-row--refused', 'bst-hv-total-sub'])(
     'draws .%s at full strength',
     name => {
       const rules = declarations(`.my-dnd-vault .${name}`)
       expect(rules.length).toBeGreaterThan(0)
       expect(rules).not.toContain('opacity')
+    },
+  )
+
+  // MYDND-312: control boundaries, focus outlines, targets and switch/track contrast.
+  it.each(['bst-search', 'bst-input', 'bst-select'])('borders .%s with --bst-control-line', name => {
+    expect(declarations(`.my-dnd-vault .${name}`)).toContain('var(--bst-control-line)')
+  })
+
+  it.each(['bst-search:focus', 'bst-input:focus', 'app-menu__item:focus-visible', 'vs-input:focus-visible'])(
+    'does not strip focus outline on .%s',
+    selector => {
+      expect(declarations(`.my-dnd-vault .${selector}`)).not.toMatch(/outline:(?:none|0)\b/)
+    },
+  )
+
+  it('gives .bst-link at least a 24px target height (SC 2.5.8)', () => {
+    const match = /min-height:(\d+)px/.exec(declarations('.my-dnd-vault .bst-link'))
+    expect(Number(match?.[1] ?? 0)).toBeGreaterThanOrEqual(24)
+  })
+
+  it('draws .bst-switch with a 3:1 off track and high-contrast checked knob', () => {
+    expect(declarations('.my-dnd-vault .bst-switch')).toContain('background:var(--bst-control-line)')
+    const knob: Record<string, string> = {}
+    postcss.parse(builtStyles()).walkRules(rule => {
+      if (!rule.selectors.some(s => s.trim().replace('::', ':') === '.my-dnd-vault .bst-switch:checked:after')) return
+      rule.walkDecls(d => void (knob[d.prop] = d.value))
+    })
+    expect(knob.background).toBe('var(--bst-on-accent)')
+  })
+
+  it.each(['bst-bprogress-seg', 'bst-hp-bar', 'bst-load-bar'])(
+    'frames empty .%s tracks with an inset --bst-control-line ring',
+    name => {
+      expect(declarations(`.my-dnd-vault .${name}`)).toContain('inset 0 0 0 1px var(--bst-control-line)')
     },
   )
 })
@@ -791,4 +812,29 @@ describe('a pip’s target box (MYDND-164)', () => {
       expect(parseInt(box['min-height'], 10)).toBeGreaterThanOrEqual(24)
     },
   )
+})
+
+/**
+ * `styles/index.css` imports one partial per area (MYDND-315). A partial it
+ * does not import builds into nothing, with no error anywhere, so its rules
+ * just stop applying; and an import naming a file that is gone fails only the
+ * build. This reads the source, because the built sheet keeps no trace of
+ * which file a rule came from.
+ */
+describe('styles/index.css imports every partial (MYDND-315)', () => {
+  const dir = path.resolve(__dirname, '../styles')
+  const index = fs.readFileSync(path.join(dir, 'index.css'), 'utf8')
+  const imported = [...index.matchAll(/^@import "\.\/([\w-]+\.css)";/gm)].map(m => m[1])
+  const partials = fs.readdirSync(dir).filter(f => f.endsWith('.css') && f !== 'index.css')
+
+  it('imports each partial in styles/, once', () => {
+    expect([...imported].sort()).toEqual([...partials].sort())
+    expect(new Set(imported).size).toBe(imported.length)
+  })
+
+  it('holds no rule of its own: only the layer order, imports and @source', () => {
+    const root = postcss.parse(index)
+    const kinds = root.nodes.filter(n => n.type !== 'comment').map(n => (n.type === 'atrule' ? `@${n.name}` : n.type))
+    expect(new Set(kinds)).toEqual(new Set(['@layer', '@import', '@source']))
+  })
 })

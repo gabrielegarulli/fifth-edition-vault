@@ -58,12 +58,13 @@ describe('item category router', () => {
           { name: 'Unknown Token', source: 'XPHB', type: 'GV|XPHB', rarity: 'none' },
         ],
       }),
+      process: async () => { throw new Error('no update expected') },
       create: async path => {
         created.push(path)
       },
     }
 
-    await expect(importItems(vault, 'items.json', DEFAULT_NOTE_FOLDERS)).resolves.toEqual({ imported: 1, skipped: 2 })
+    await expect(importItems(vault, 'items.json', DEFAULT_NOTE_FOLDERS)).resolves.toEqual({ imported: 1, updated: 0, skipped: 2, reprinted: 0 })
     expect(created).toEqual(['Homebrew/5etools/items/unknown-token.md'])
   })
 
@@ -78,12 +79,13 @@ describe('item category router', () => {
           { name: 'Shield of Test', source: 'XPHB', type: 'S|XPHB', rarity: 'rare' },
         ],
       }),
+      process: async () => { throw new Error('no update expected') },
       create: async path => {
         created.push(path)
       },
     }
 
-    await expect(importItems(vault, 'items.json', DEFAULT_NOTE_FOLDERS)).resolves.toEqual({ imported: 2, skipped: 0 })
+    await expect(importItems(vault, 'items.json', DEFAULT_NOTE_FOLDERS)).resolves.toEqual({ imported: 2, updated: 0, skipped: 0, reprinted: 0 })
     expect(created).toEqual([
       'Homebrew/5etools/items/shield.md',
       'Homebrew/5etools/magic-items/shield-of-test.md',

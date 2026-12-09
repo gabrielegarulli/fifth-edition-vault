@@ -16,7 +16,7 @@ export interface EntityFrontmatterInput {
 
 /**
  * The 5etools source codes of the books printed for the 2024 rules. The
- * mcp-server exporters' list (`SOURCES_55E` in `src/loaders/baseLoader.ts`)
+ * dnd-rules-engine exporters' list (`SOURCES_55E` in `src/loaders/baseLoader.ts`)
  * holds these and a few third-party books; this holds the official ones.
  */
 const SOURCES_2024: ReadonlySet<string> = new Set(['XPHB', 'XDMG', 'XMM', 'FRHOF', 'EFA', 'LFL', 'ABH'])

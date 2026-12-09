@@ -5,6 +5,11 @@ import { afterDefences, defencesFrom, fireShots, volleySummary, type Hurt, type 
 import type { RawToken } from '../model/beam'
 import { fakeAtlas } from '../../test-support/atlasScene.stub.test'
 import { aimSpell, type ReadyAim } from './bridge'
+import { effectFor } from '../model/sceneEffect'
+
+/** The spell's default effect, as a sheet with nothing assigned aims it (MYDND-319). */
+const aimNamed = (app: App, spell: string, character: Parameters<typeof aimSpell>[1], range?: string | null) =>
+  aimSpell(app, character, effectFor({}, 'spell', spell), range)
 
 /** Damage reaching a token: the defences, the volley, and the write to Atlas. */
 
@@ -15,7 +20,7 @@ describe('what a hit does to the target', () => {
     return fireShots({
       spell: 'Fire Bolt',
       shots: faces.map(() => shot),
-      damageFormula: '1d10',
+      damage: [{ formula: '1d10', type: null }],
       attack: () => Promise.resolve({ total: (left.shift() ?? 10) + 11, modifier: 11 }),
       rollDamage: () => Promise.resolve({ total: 6 }),
       play: () => {},
@@ -154,7 +159,7 @@ describe('taking damage off a token', () => {
       },
       metadataCache: { getFileCache: () => null },
     }) as unknown as App
-    const aim = aimSpell(app, 'Eldritch Blast', { name: 'Mordecai Vane', notePath: 'm.md' }) as ReadyAim
+    const aim = aimNamed(app, 'Eldritch Blast', { name: 'Mordecai Vane', notePath: 'm.md' }) as ReadyAim
     return { aim, updates: fake.updates, tokens: fake.tokens }
   }
 

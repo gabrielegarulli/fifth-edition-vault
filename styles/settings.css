@@ -1,0 +1,223 @@
+/* settings.css: Settings (MYDND-97). Imported, in order, by index.css. */
+
+/* --- settings (MYDND-97) -------------------------------------------------- */
+/* A section list, and sections that each name the file they write to. The
+   campaigns are a radio group of cards; the rules are rows with a switch. */
+
+.my-dnd-vault .bst-st-nav {
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  width: 240px;
+  padding: 18px 16px;
+  border-right: 1px solid var(--bst-line);
+}
+.my-dnd-vault .bst-st-navitem {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  color: var(--bst-text);
+  text-align: left;
+  cursor: pointer;
+}
+.my-dnd-vault .bst-st-navitem:hover { background: var(--bst-raised); }
+.my-dnd-vault .bst-st-navitem[aria-current='true'] { background: var(--bst-accent-tint); }
+.my-dnd-vault .bst-st-navlabel { font-weight: 600; }
+.my-dnd-vault .bst-st-navitem[aria-current='true'] .bst-st-navlabel { color: var(--bst-accent-text); }
+.my-dnd-vault .bst-st-navsub { font-size: 12px; color: var(--bst-muted); }
+.my-dnd-vault .bst-st-main {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 28px;
+  min-width: 0;
+  padding: 20px 32px 32px;
+}
+.my-dnd-vault .bst-st-main--narrow { gap: 0; padding: 0 0 24px; }
+.my-dnd-vault .bst-st-section { display: flex; flex-direction: column; gap: 12px; max-width: 820px; }
+.my-dnd-vault .bst-st-section--narrow { gap: 10px; padding: 0 16px 16px; }
+.my-dnd-vault .bst-st-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; }
+.my-dnd-vault .bst-st-section--narrow .bst-st-head {
+  margin: 0 -16px;
+  padding: 10px 16px;
+  border-block: 1px solid var(--bst-line-soft);
+  background: var(--bst-sunken);
+}
+.my-dnd-vault .bst-st-title { margin: 0; font-size: 16px; font-weight: 600; color: var(--bst-text); }
+.my-dnd-vault .bst-st-section--narrow .bst-st-title {
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--bst-text-2);
+}
+.my-dnd-vault .bst-st-filechip {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--bst-raised);
+  font-size: 11px;
+  color: var(--bst-text-2);
+}
+.my-dnd-vault .bst-st-campaigns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.my-dnd-vault .bst-st-campaigns--narrow { grid-template-columns: minmax(0, 1fr); }
+.my-dnd-vault .bst-st-campaign {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 10px;
+  border: 1px solid var(--bst-line);
+  background: var(--bst-surface);
+  cursor: pointer;
+}
+.my-dnd-vault .bst-st-campaign--on { border-color: var(--bst-accent); background: var(--bst-selected); }
+.my-dnd-vault .bst-st-radio { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--bst-accent); }
+.my-dnd-vault .bst-st-campaign-names { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.my-dnd-vault .bst-st-current {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--bst-accent-tint);
+  color: var(--bst-accent-text);
+  font-size: 11px;
+}
+.my-dnd-vault .bst-st-create {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px dashed var(--bst-line-strong);
+}
+.my-dnd-vault .bst-st-create .bst-input { flex: 1; height: 40px; min-width: 0; }
+.my-dnd-vault .bst-st-row {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 16px 0;
+  border-top: 1px solid var(--bst-line-soft);
+}
+.my-dnd-vault .bst-st-section--narrow .bst-st-row { gap: 12px; }
+.my-dnd-vault .bst-st-row-text { display: flex; flex: 1; flex-direction: column; gap: 3px; min-width: 0; }
+.my-dnd-vault .bst-st-row-control { flex: none; }
+.my-dnd-vault .bst-st-books-row {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 0;
+  border-top: 1px solid var(--bst-line-soft);
+}
+.my-dnd-vault .bst-st-books {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+  gap: 2px 16px;
+}
+.my-dnd-vault .bst-st-books-kind {
+  grid-column: 1 / -1;
+  color: var(--bst-muted);
+  font-weight: 600;
+}
+.my-dnd-vault .bst-st-percent { display: flex; align-items: center; gap: 6px; }
+.my-dnd-vault .bst-st-number { width: 88px; font-family: var(--bst-mono); text-align: right; }
+.my-dnd-vault .bst-st-bands {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 0 0 14px;
+}
+.my-dnd-vault .bst-st-band {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--bst-line);
+  background: var(--bst-surface);
+  font-size: 12px;
+}
+.my-dnd-vault .bst-st-band .bst-mono { color: var(--bst-text-2); }
+.my-dnd-vault .bst-switch {
+  position: relative;
+  flex: none;
+  width: 48px;
+  height: 28px;
+  margin: 0;
+  border: 0;
+  border-radius: 14px;
+  background: var(--bst-control-line);
+  appearance: none;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.my-dnd-vault .bst-switch::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--bst-surface);
+  transition: transform 0.15s;
+}
+.my-dnd-vault .bst-switch:checked { background: var(--bst-accent); }
+/* Obsidian draws a checked checkbox's tick on this same pseudo-element, with a
+   mask and its own box, and its selector outranks the knob's rule above. */
+.my-dnd-vault .bst-switch:checked::after {
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  background: var(--bst-on-accent);
+  mask: none;
+  transform: translateX(20px);
+}
+.my-dnd-vault .bst-switch:focus-visible { outline: 2px solid var(--bst-accent); outline-offset: 2px; }
+.my-dnd-vault .bst-st-pointer,
+.my-dnd-vault .bst-st-import {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px;
+  border-radius: 12px;
+  border: 1px solid var(--bst-line-soft);
+  background: var(--bst-sunken);
+}
+.my-dnd-vault .bst-st-import { flex-direction: row; align-items: center; gap: 24px; }
+.my-dnd-vault .bst-st-import--narrow { flex-direction: column; align-items: stretch; gap: 12px; }
+.my-dnd-vault .bst-st-file {
+  max-width: 260px;
+  border: 1px solid var(--bst-control-line);
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-size: 13px;
+  color: var(--bst-text-2);
+}
+.my-dnd-vault .bst-st-report {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--bst-line);
+}
+.my-dnd-vault .bst-st-report-line { margin: 0; color: var(--bst-text); }
+.my-dnd-vault .bst-st-reasons { margin: 0; padding-left: 20px; font-size: 12px; color: var(--bst-muted); }
+.my-dnd-vault .bst-st-problem {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--bst-rose);
+  color: var(--bst-rose);
+  font-size: 13px;
+}

@@ -76,11 +76,12 @@ describe('tool mapper', () => {
       exists: async () => false,
       list: async () => ({ files: [], folders: [] }),
       read: async () => JSON.stringify({ item: [{ ...alchemistSupplies, srd52: undefined }] }),
+      process: async () => { throw new Error('no update expected') },
       create: async path => {
         created.push(path)
       },
     }
-    await expect(importItems(vault, 'items.json', DEFAULT_NOTE_FOLDERS)).resolves.toEqual({ imported: 1, skipped: 0 })
+    await expect(importItems(vault, 'items.json', DEFAULT_NOTE_FOLDERS)).resolves.toEqual({ imported: 1, updated: 0, skipped: 0, reprinted: 0 })
     expect(created).toEqual(['Homebrew/5etools/items/alchemists-supplies.md'])
   })
 })

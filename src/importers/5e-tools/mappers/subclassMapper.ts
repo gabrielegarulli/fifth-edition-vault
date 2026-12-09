@@ -39,7 +39,7 @@ export async function mapSubclass(
   return {
     kind: 'subclass',
     name: record.name,
-    fileName: `${slugForNote(className)}-${slugForNote(record.name)}.md`,
+    slug: `${slugForNote(className)}-${slugForNote(record.name)}`,
     markdown: await buildSubclassMarkdown({
       name: record.name,
       shortName,

@@ -59,31 +59,18 @@ function buildBody(data: SpeciesBuilderInput): string {
     lines.push('')
   }
 
-  // vault-species fence
+  // The fence, written by the `yaml` package (state-layer rule 3).
   lines.push('```vault-species')
-  lines.push('traits:')
-
-  for (const trait of data.traits) {
-    lines.push(`  - key: ${trait.key}`)
-    lines.push(`    name: ${JSON.stringify(trait.name)}`)
-    const textLines = trait.text.split('\n')
-    if (textLines.length > 1) {
-      lines.push('    text: |-')
-      for (const textLine of textLines) {
-        lines.push(`      ${textLine}`)
-      }
-    } else {
-      lines.push(`    text: ${JSON.stringify(trait.text)}`)
-    }
-    if (trait.level !== undefined) {
-      lines.push(`    level: ${trait.level}`)
-    }
-  }
-
-  if (data.speciesSpellcasting) {
-    lines.push(toYaml({ speciesSpellcasting: data.speciesSpellcasting }).trimEnd())
-  }
-
+  lines.push(toYaml({
+    traits: data.traits.map(trait => ({
+      key: trait.key,
+      name: trait.name,
+      text: trait.text,
+      ...(trait.level !== undefined ? { level: trait.level } : {}),
+    })),
+    ...(data.speciesSpellcasting ? { speciesSpellcasting: data.speciesSpellcasting } : {}),
+    ...(data.subraces?.length ? { subraces: data.subraces } : {}),
+  }).trimEnd())
   lines.push('```')
 
   return lines.join('\n')

@@ -25,16 +25,20 @@ class FixtureVault implements FeatVault {
     })
   }
 
+  async process(): Promise<void> {
+    throw new Error('no update expected')
+  }
+
   async create(path: string): Promise<void> {
     this.created.push(path)
   }
 }
 
 describe('feat importer', () => {
-  it('skips feats that have been reprinted or belong to srd52 while keeping basicRules2024', async () => {
+  it('counts a reprinted feat apart from the srd52 ones it skips, while keeping basicRules2024', async () => {
     const vault = new FixtureVault()
 
-    await expect(importFeats(vault, 'feats.json', DEFAULT_NOTE_FOLDERS)).resolves.toEqual({ imported: 2, skipped: 2 })
+    await expect(importFeats(vault, 'feats.json', DEFAULT_NOTE_FOLDERS)).resolves.toEqual({ imported: 2, updated: 0, skipped: 2, reprinted: 1 })
     expect(vault.created).toEqual([
       'Homebrew/5etools/feats/current-feat.md',
       'Homebrew/5etools/feats/basic-rules-feat.md',

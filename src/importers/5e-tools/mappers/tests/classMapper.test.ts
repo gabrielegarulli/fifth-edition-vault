@@ -102,7 +102,7 @@ describe('mapClass', () => {
 
     expect(note.kind).toBe('class')
     expect(note.name).toBe('Artificer')
-    expect(note.fileName).toBe('artificer.md')
+    expect(note.slug).toBeUndefined()
 
     expect(note.markdown).toContain('title: "Artificer"')
     expect(note.markdown).toContain('edition: "5.5e"')

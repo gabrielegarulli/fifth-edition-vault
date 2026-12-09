@@ -9,6 +9,7 @@ import { buildArmorMarkdown } from '../../mdBuilders/items/armorMarkdownBuilder'
 import {
   armorAc,
   armorName,
+  armorStrength,
   armorTypeName,
   armorWeight,
   costCopper,
@@ -52,6 +53,8 @@ export async function mapShield(record: FiveEToolsRecord): Promise<MappedNote> {
     costCp: costCopper(record),
     weight: armorWeight(record),
     ac: armorAc(record) ?? 2,
+    strength: null,
+    stealthDisadvantage: record.stealth === true,
   }
   return {
     kind: 'item',
@@ -74,6 +77,8 @@ export async function mapArmor(record: FiveEToolsRecord): Promise<MappedNote> {
     costCp: costCopper(record),
     weight: armorWeight(record),
     ac: armorAc(record),
+    strength: armorStrength(record),
+    stealthDisadvantage: record.stealth === true,
   }
   return {
     kind: 'item',

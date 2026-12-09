@@ -37,6 +37,7 @@ export const NOTE_KINDS = [
   'magic-item',
   'monster',
   'condition',
+  'language',
 ] as const
 
 export type NoteKind = (typeof NOTE_KINDS)[number]
@@ -71,6 +72,7 @@ export const KIND_FOLDER: Readonly<Record<NoteKind, RuleFolderKey>> = {
   'magic-item': 'magic-items',
   monster: 'bestiary',
   condition: 'conditions',
+  language: 'languages',
 }
 
 /** Path → text, as the glob found them. */

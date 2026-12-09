@@ -7,7 +7,7 @@
  * - **The apostrophe.** D&D Beyond writes the typographic `’`; the exporter
  *   writes the ASCII `'`. `nameKey` folds the typographic quotes to ASCII before
  *   comparing, so `Kitsune’s Blessing` meets `Kitsune's Blessing`.
- * - **The slug.** The exporter's `toSlug` (`mcp-server/scripts/lib/loreExport.ts`)
+ * - **The slug.** The exporter's `toSlug` (`dnd-rules-engine/scripts/lib/loreExport.ts`)
  *   *deletes* apostrophes before hyphenating — `Cat's Caress` is
  *   `cats-caress.md`. This side used to *hyphenate* them (`cat-s-caress`), so a
  *   feat's filename pass could never match an apostrophe name, and three of the

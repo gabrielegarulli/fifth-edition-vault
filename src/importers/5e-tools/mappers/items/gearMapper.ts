@@ -12,6 +12,8 @@ import {
   gearTypeName,
   gearWeight,
   isConsumableGear,
+  packContentsOf,
+  scfTypeOf,
   sourceForGear,
   type GearMarkdownData,
 } from '../../helpers/items/gearHelpers'
@@ -31,6 +33,8 @@ export async function mapGear(record: FiveEToolsRecord): Promise<MappedNote> {
     weight: gearWeight(record),
     consumable: isConsumableGear(record),
     bodyText: gearEntriesText(record.entries),
+    scfType: scfTypeOf(record),
+    packContents: packContentsOf(record),
   }
   return {
     kind: 'item',

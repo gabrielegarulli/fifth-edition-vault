@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 
-import { applyFacets, paginate, type Facet, type Page } from '../../../platform'
+import { applyFacets, backLabel, OPEN_ROW_PARAM, paginate, type Facet, type Page } from '../../../platform'
 import type { CatalogRow } from '../../../platform'
 
 /**
@@ -18,6 +19,15 @@ import type { CatalogRow } from '../../../platform'
  * What is kept is kept deliberately: the debounce still earns its place because
  * filtering 1785 rows per keystroke is real work, and pagination still earns its
  * place because 1785 DOM rows is more.
+ *
+ * ## The open row is the route's (MYDND-321)
+ *
+ * Which row is open is `?open=<id>` on the route, not local state, so a link
+ * from anywhere can land on a page with a row open (the sheet's condition
+ * pills: `catalogRowPath`), and a tab saved with a row open reopens on it.
+ * Opening another row or closing it *replaces* the entry, keeping its router
+ * state, so it adds no history and Back still goes where it went. Back is
+ * offered only when the link that came here left a label (`BackState`).
  */
 
 /** A `Facet` plus what the hook needs to know when it changed. */
@@ -58,6 +68,8 @@ export interface CatalogPageState<R> {
   clearFilters: () => void
   selectedId: string | null
   select(id: string | null): void
+  /** The page a link came from, by name, and the step back to it; `null` with nothing behind. */
+  back: { label: string; go: () => void } | null
 }
 
 export function useCatalogPage<R extends CatalogRow>({
@@ -107,7 +119,24 @@ export function useCatalogPage<R extends CatalogRow>({
 
   const page = paginate(filtered, pageNumber, pageSize)
 
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const location = useLocation()
+  const navigate = useNavigate()
+  const selectedId = new URLSearchParams(location.search).get(OPEN_ROW_PARAM) || null
+  const select = useCallback(
+    (id: string | null) => {
+      const params = new URLSearchParams(location.search)
+      if (id) params.set(OPEN_ROW_PARAM, id)
+      else params.delete(OPEN_ROW_PARAM)
+      const search = params.toString()
+      void navigate(
+        { pathname: location.pathname, search: search ? `?${search}` : '', hash: location.hash },
+        { replace: true, state: location.state as unknown },
+      )
+    },
+    [location.pathname, location.search, location.hash, location.state, navigate],
+  )
+  const label = backLabel(location.state)
+  const back = useMemo(() => (label ? { label, go: () => void navigate(-1) } : null), [label, navigate])
 
   function clearSearch() {
     setSearchInput('')
@@ -129,6 +158,7 @@ export function useCatalogPage<R extends CatalogRow>({
       clearSearch()
     },
     selectedId,
-    select: setSelectedId,
+    select,
+    back,
   }
 }

@@ -1,17 +1,32 @@
 // The Cast button: a spell's options at each slot level, aimed at an Atlas
-// token.
+// token or area.
 
 import { useEffect, useRef, useState } from 'react'
 import { Notice } from 'obsidian'
 
-import type { SpellRow } from '../../compendium'
+import type { CastCost } from '../../characterModel'
 import type { RollContext } from '../../dice/host'
 import { useRoll, useRollMode } from '../../dice/host'
-import { useObsidian, MenuButton, MenuPanel, type MenuEntry, usePopup } from '../../platform/host'
-import { spellRoll, type SpellRoll } from '../../characterModel'
-import { attackCount, fireShots, volleySummary } from '../model/attack'
-import { aimSpell, type ReadyAim } from '../obsidian/bridge'
-import type { CastCost } from '../../characterModel'
+import { useObsidian, MenuButton, type MenuEntry, usePopup } from '../../platform/host'
+import { attackCount } from '../model/attack'
+import { spellAnimation, type SpellAnimation } from '../model/animation'
+import { areaEffectFor, defaultAreaLook, isPersistentDuration, type AreaLook } from '../model/area'
+import type { SpellConditionSpec } from '../model/condition'
+import { spellPull } from '../model/push'
+import { aimArea, readSpellCastInfo, type AreaPlacementResult } from '../obsidian/areaBridge'
+import { aimSpell, playAura, type ReadyAim } from '../obsidian/bridge'
+import { canDrawFx } from '../obsidian/pixiFx'
+import { effectKey, type SceneEffect } from '../model/sceneEffect'
+import { hasOpenMap } from '../obsidian/scene'
+import { executeAimedCast } from './aimedCast'
+import { executeAreaCast, placementPrompt, type AreaAiming } from './areaCast'
+import { AreaMenuPanel, TargetMenuPanel } from './castMenus'
+import type { Aiming, CastOption } from './castOptions'
+import { useEffectFor, useSceneEffects } from './EffectPicker'
+import { useReactionHost } from './ReactionPrompt'
+import { useSpellAnimations } from './SpellAnimations'
+
+export { castOptions, type CastOption } from './castOptions'
 
 /**
  * The verb a spell row was missing (MYDND-46).
@@ -58,113 +73,15 @@ import type { CastCost } from '../../characterModel'
  * switch for it, on until pressed: it stands for the whole cast, because asking
  * after every beam would stop the dice four times at 17th level. It happens as
  * the bolt strikes, not as it is thrown (`BOLT_SHOWN_MS`).
- */
-
-export interface CastOption {
-  label: string
-  detail: string
-  cost: CastCost
-  /** What this rank rolls, or null. */
-  roll: SpellRoll | null
-  /** The rank it is cast at, 0 for a cantrip: Scorching Ray has a ray per rank. */
-  rank: number
-}
-
-/** A cast waiting on its targets. Nothing has been paid while one exists. */
-interface Aiming {
-  option: CastOption
-  aim: ReadyAim
-  /** How many attacks this cast makes, or null for a spell that makes none. */
-  attacks: number | null
-  /** The tokens chosen so far, one per attack. */
-  picks: string[]
-  /** Whether a hit pushes, where this spell can. */
-  pushing: boolean
-}
-
-const ORDINAL = ['', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th']
-
-/**
- * The ways this spell can be cast right now, cheapest first.
  *
- * @param level the spell's level; 0 is a cantrip
- * @param max   slot maxima, index `rank - 1`
- * @param used  slots spent, keyed by rank
- * @param prepared false for a spellbook spell that is not prepared — it can
- *   still be cast as a ritual, and only that way
- * @param row the spell's note, for its dice; null rolls nothing
- * @param damageBonus a flat amount on its damage (Agonizing Blast, MYDND-178)
- * @param healBonus what a heal adds at a rank, cast with a slot or not
- *   (Disciple of Life, MYDND-285)
+ * ## Any spell with an effect, and a pull (MYDND-319)
+ *
+ * What it draws is the character's choice for this row (`EffectPicker`), or
+ * the bolt `boltOf` gives the nine, so any spell a player gives an effect asks
+ * who at. Thorn Whip pulls on a hit, as Repelling Blast pushes; Lightning Lure
+ * and Grasp of Hadar pull on a failed save, which is not rolled here, so that
+ * switch starts off and the GM turns it on.
  */
-export function castOptions({
-  name,
-  level,
-  concentration,
-  ritual,
-  prepared = true,
-  max,
-  used,
-  row = null,
-  characterLevel = 1,
-  spellMod = 0,
-  damageBonus = 0,
-  healBonus,
-}: {
-  name: string
-  level: number
-  concentration: boolean
-  ritual: boolean
-  prepared?: boolean
-  max: readonly number[]
-  used: Readonly<Record<string, number>>
-  row?: SpellRow | null
-  characterLevel?: number
-  spellMod?: number
-  damageBonus?: number
-  healBonus?: (rank: number, slot: boolean) => number
-}): CastOption[] {
-  const conc = concentration ? name : null
-  const rollAt = (rank: number, slot: boolean): SpellRoll | null =>
-    row
-      ? spellRoll({ ...row, level }, { rank, characterLevel, spellMod, damageBonus, healBonus: healBonus?.(rank, slot) ?? 0 })
-      : null
-  const withDice = (detail: string, roll: SpellRoll | null): string => (roll ? `${detail} · ${roll.formula}` : detail)
-
-  if (level <= 0) {
-    const roll = rollAt(0, false)
-    return [{ label: 'Cast', detail: withDice('at will', roll), cost: { concentration: conc }, roll, rank: 0 }]
-  }
-
-  const out: CastOption[] = []
-  if (prepared) {
-    for (let rank = level; rank <= max.length; rank += 1) {
-      const left = (max[rank - 1] ?? 0) - (used[String(rank)] ?? 0)
-      if (left <= 0) continue
-      const roll = rollAt(rank, true)
-      out.push({
-        label: rank === level ? `Cast at ${ORDINAL[rank]}` : `Upcast to ${ORDINAL[rank]}`,
-        detail: withDice(`${left} left`, roll),
-        cost: { slot: { rank, max: max[rank - 1] }, concentration: conc },
-        roll,
-        rank,
-      })
-    }
-  }
-  // A ritual takes ten minutes longer and no slot (and, for a wizard, need not
-  // be prepared). It is cast at the spell's own level.
-  if (ritual) {
-    const roll = rollAt(level, false)
-    out.push({
-      label: 'As a ritual',
-      detail: withDice('+10 min, no slot', roll),
-      cost: { concentration: conc },
-      roll,
-      rank: level,
-    })
-  }
-  return out
-}
 
 export function CastButton({
   name,
@@ -176,6 +93,10 @@ export function CastButton({
   range,
   attack,
   pushFeet = null,
+  spellPath = null,
+  damageTypes = null,
+  duration = null,
+  saveDc = null,
 }: {
   name: string
   options: readonly CastOption[]
@@ -191,14 +112,28 @@ export function CastButton({
   attack?: { bonus: number; characterLevel: number } | null
   /** How far a hit pushes (Repelling Blast), or null for a spell that does not. */
   pushFeet?: number | null
+  /** The spell note's vault path, read on demand for area & save spells (MYDND-322). */
+  spellPath?: string | null
+  /** The spell's damage types, for the default Atlas area look when unassigned. */
+  damageTypes?: readonly string[] | null
+  /** The spell's duration, so persistent areas default to staying on the map. */
+  duration?: string | null
+  /** The caster's spell save DC, for area saving throws (MYDND-322). */
+  saveDc?: number | null
 }) {
   const roll = useRoll()
   const app = useObsidian()
   const { open, toggle, close, rootRef, triggerRef } = usePopup<HTMLSpanElement>()
   const [aiming, setAiming] = useState<Aiming | null>(null)
+  const [areaAiming, setAreaAiming] = useState<AreaAiming | null>(null)
   // Attacks are rolled one after another; a second cast must not start among them.
   const [firing, setFiring] = useState(false)
   const attackMode = useRollMode({ kind: 'attack' })?.mode ?? null
+  const { assigned, applyVitalsCondition } = useSceneEffects()
+  const { askReaction } = useReactionHost()
+  const effect = useEffectFor('spell', name)
+  const animates = useSpellAnimations()
+  const pull = spellPull(name)
 
   // Answering from the list pays, and paying disables this button in the very
   // commit that closes the list, so `usePopup` cannot hand focus back: a disabled
@@ -234,11 +169,25 @@ export function CastButton({
     }
   }
 
-  const cast = (option: CastOption): void => {
-    const aim = aimSpell(app, name, character, range)
+  const castSingleTarget = (option: CastOption, conditionSpec: SpellConditionSpec | null = null, drawn: SceneEffect | null = effect): void => {
+    const aim = aimSpell(app, character, drawn, range, {
+      allowNoEffect: conditionSpec !== null,
+      syncVitals: applyVitalsCondition,
+    })
     if (aim.kind === 'ready') {
       const attacks = attack ? attackCount(name, option.rank, attack.characterLevel) : null
-      setAiming({ option, aim, attacks, picks: [], pushing: pushFeet !== null })
+      setAreaAiming(null)
+      setAiming({
+        option,
+        aim,
+        attacks,
+        picks: [],
+        pushing: pushFeet !== null,
+        pulling: pull?.on === 'hit',
+        condition: conditionSpec,
+        applyingCondition: conditionSpec !== null,
+        chosenCondition: conditionSpec?.choices?.[0] ?? null,
+      })
       if (!open) toggle()
       return
     }
@@ -248,44 +197,125 @@ export function CastButton({
     commit(option)
   }
 
+  /**
+   * The spell's animation spec at this rank, read from its note, or null where
+   * the open map cannot draw it, the spell neither harms nor heals, or the
+   * edition leaves animations out (MYDND-340).
+   */
+  const procedural = (option: CastOption, note: string | null): SpellAnimation | null => {
+    if (!animates || !note || !canDrawFx(app)) return null
+    return spellAnimation({
+      name,
+      note,
+      range,
+      damageTypes,
+      healDice: option.roll?.kind === 'heal' ? option.roll.formula : null,
+      ...(option.rank > 0 ? { rank: option.rank } : {}),
+      ...(attack ? { characterLevel: attack.characterLevel } : {}),
+    })
+  }
+
+  // The note is read before the menu opens: a second press meanwhile must not open it twice.
+  const readingArea = useRef(false)
+
+  const cast = (option: CastOption): void => {
+    if (spellPath && hasOpenMap(app)) {
+      if (readingArea.current) return
+      readingArea.current = true
+      void readSpellCastInfo(app, spellPath, name, range).then(({ area, condition, note }) => {
+        readingArea.current = false
+        // The spell's own animation (MYDND-339) wins over the row's Atlas look,
+        // which stays as the fallback (a hidden caster, no stage). Only a clip
+        // the player chose for the row wins over it.
+        const animation = assigned[effectKey('spell', name)]?.clip ? null : procedural(option, note)
+        if (!area) {
+          if (animation?.shape === 'self' && !condition) {
+            commit(option, () => void playAura(app, character, animation))
+            return
+          }
+          const fallback: SceneEffect = effect ?? { delivery: 'beam', ...defaultAreaLook([animation?.type ?? 'force']) }
+          castSingleTarget(option, condition, animation ? { ...fallback, fx: { type: animation.type, types: animation.types } } : effect)
+          return
+        }
+        const look: AreaLook = areaEffectFor(assigned, name, damageTypes)
+        const areaAim = aimArea(
+          app,
+          character,
+          area,
+          animation ? { ...look, fx: { type: animation.type, types: animation.types } } : look,
+          range,
+          applyVitalsCondition,
+        )
+        if (areaAim.kind === 'ready') {
+          setAiming(null)
+          setAreaAiming({
+            option,
+            area,
+            aim: areaAim,
+            keep: isPersistentDuration(duration),
+            pushing: area.pushFeet !== null,
+            applyingCondition: area.conditions.length > 0,
+            chosenCondition: area.conditionChoices?.[0] ?? null,
+          })
+          if (!open) toggle()
+          return
+        }
+        if (areaAim.kind === 'no-caster') {
+          new Notice(`${character?.name ?? 'This character'} has no token on this map, so nothing plays there.`)
+        }
+        commit(option)
+      })
+      return
+    }
+    castSingleTarget(option)
+  }
+
+  const runArea = (current: AreaAiming, placement: AreaPlacementResult): void => {
+    onCast(current.option.cost)
+    setFiring(true)
+    void executeAreaCast({ name, current, placement, saveDc, character, roll })
+      // Said, because the slot is already spent: a silent stop would read as nothing having happened.
+      .catch(() => new Notice(`${name} stopped partway: check the map and the hit points.`))
+      .finally(() => setFiring(false))
+  }
+
+  const placeAreaOnMap = (current: AreaAiming): void => {
+    const prompt = new Notice(placementPrompt(name, current.area), 0)
+    current.aim.placeOnMap({
+      keep: current.keep,
+      onConfirm: placement => {
+        prompt.hide()
+        runArea(current, placement)
+      },
+      onCancel: () => prompt.hide(),
+    })
+  }
+
   const play = (aim: ReadyAim, targetId: string, miss = false): Promise<void> | null => {
     const bolt = aim.play(targetId, miss)
     if (!bolt) new Notice(`${name} could not play: that token has left the map.`)
     return bolt
   }
 
-  /** Draws one attack's bolt, settling once it has struck. A miss waits for nothing. */
-  const beam = (aim: ReadyAim, targetId: string, miss: boolean): Promise<void> | void => {
-    const bolt = play(aim, targetId, miss)
-    return miss ? undefined : (bolt ?? undefined)
-  }
-
-  /** Every target is chosen: pay once, then play it, or fire its attacks. */
-  const fire = ({ option, aim, attacks, pushing }: Aiming, picks: readonly string[]): void => {
-    if (attacks === null || !attack) {
-      commit(option, () => void play(aim, picks[0]))
-      return
-    }
-    onCast(option.cost)
-    setFiring(true)
-    const modifiers = { shiftKey: attackMode === 'advantage', altKey: attackMode === 'disadvantage' }
-    const damage = option.roll?.kind === 'damage' ? option.roll : null
-    void fireShots({
-      spell: name,
-      shots: picks.map(id => ({
-        id,
-        label: aim.targets.find(t => t.id === id)?.label ?? 'the target',
-        ac: aim.acOf(id),
-      })),
-      damageFormula: damage?.formula ?? null,
-      attack: label => roll(attack.bonus, label, character, modifiers, 'attack', null),
-      rollDamage: (formula, label) => roll(formula, label, character, undefined, 'damage', damage?.damageType),
-      play: (id, miss) => beam(aim, id, miss),
-      hurt: (id, amount) => aim.hurt(id, amount, damage?.damageType),
-      push: pushing && pushFeet !== null ? id => aim.push(id, pushFeet) : undefined,
+  const fire = (current: Aiming, picks: readonly string[]): void => {
+    executeAimedCast({
+      name,
+      aiming: current,
+      picks,
+      attack,
+      attackMode,
+      range,
+      pushFeet,
+      pull,
+      saveDc,
+      character,
+      roll,
+      onCast,
+      setFiring,
+      commit,
+      play,
+      askReaction,
     })
-      .then(volley => new Notice(volleySummary(name, volley)))
-      .finally(() => setFiring(false))
   }
 
   /** One more target chosen: either the last one, or on to the next. */
@@ -312,67 +342,6 @@ export function CastButton({
       },
       () => prompt.hide(),
     )
-  }
-
-  const targetEntries = (current: Aiming): MenuEntry[] => {
-    const { aim, picks } = current
-    const total = current.attacks ?? 1
-    const left = total - picks.length
-    const last = aim.targets.find(t => t.id === picks[picks.length - 1])
-    return [
-      ...(total > 1 ? [{ caption: `Attack ${picks.length + 1} of ${total}` }] : []),
-      ...aim.targets.map<MenuEntry>(target => {
-        const feet = `${Math.round(target.feet)} ft`
-        const beyond = aim.range !== null && target.feet > aim.range
-        const chosen = picks.filter(id => id === target.id).length
-        return {
-          label: target.label,
-          detail: [chosen > 0 ? `× ${chosen}` : null, feet, target.hidden ? 'hidden' : null, beyond ? 'out of range' : null]
-            .filter(Boolean)
-            .join(' · '),
-          keepOpen: left > 1,
-          onSelect: () => {
-            focusOwed.current = left === 1
-            choose(current, target.id)
-          },
-        }
-      }),
-      ...(last && left > 1
-        ? [
-            {
-              label: `The other ${left} at ${last.label}`,
-              onSelect: () => {
-                focusOwed.current = true
-                fire(current, [...picks, ...Array.from({ length: left }, () => last.id)])
-              },
-            },
-          ]
-        : []),
-      // No focus owed here: the GM's hand is on the map by the time this lands.
-      { label: 'Click a token on the map', onSelect: () => pickOnMap(current) },
-      // Only a spell that rolls to hit has a hit to push on.
-      ...(pushFeet !== null && current.attacks !== null
-        ? [
-            {
-              label: `Push ${pushFeet} ft on a hit`,
-              detail: current.pushing ? 'on' : 'off',
-              keepOpen: true,
-              onSelect: () => setAiming({ ...current, pushing: !current.pushing }),
-            },
-          ]
-        : []),
-      ...(picks.length === 0
-        ? [
-            {
-              label: 'Cast with no target',
-              onSelect: () => {
-                focusOwed.current = true
-                commit(current.option)
-              },
-            },
-          ]
-        : []),
-    ]
   }
 
   if (options.length === 0) {
@@ -408,11 +377,31 @@ export function CastButton({
         </MenuButton>
       ) : null}
       {open && aiming ? (
-        <MenuPanel
-          label={`Cast ${name} at`}
-          items={targetEntries(aiming)}
+        <TargetMenuPanel
+          name={name}
+          current={aiming}
+          pull={pull}
+          pushFeet={pushFeet}
+          setAiming={setAiming}
+          onFocusOwed={owed => { focusOwed.current = owed }}
+          choose={choose}
+          fire={fire}
+          pickOnMap={pickOnMap}
+          commit={commit}
           close={close}
-          align="left"
+        />
+      ) : null}
+      {open && areaAiming ? (
+        <AreaMenuPanel
+          name={name}
+          current={areaAiming}
+          character={character}
+          setAreaAiming={setAreaAiming}
+          onFocusOwed={owed => { focusOwed.current = owed }}
+          runArea={runArea}
+          placeAreaOnMap={placeAreaOnMap}
+          commit={commit}
+          close={close}
         />
       ) : null}
     </span>

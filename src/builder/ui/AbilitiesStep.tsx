@@ -81,7 +81,7 @@ export function AbilitiesStep({
 
   return (
     <>
-      <h3 className="bst-cb-h1">Ability scores</h3>
+      <h2 className="bst-cb-h1">Ability scores</h2>
       <p className="bst-cb-lede">Each score is its base, plus the background&apos;s increase, plus anything else that applies, and each part is named.</p>
       <div className="bst-cb-method">
         <div>
@@ -178,7 +178,7 @@ function AbilityBlock({
 
   return (
     <section aria-label={name} className="bst-cb-ab">
-      <h4 className="bst-cb-ab-h">{name}</h4>
+      <h3 className="bst-cb-ab-h">{name}</h3>
       <div className="bst-cb-ab-tot">
         <div>
           <span>Total score</span>

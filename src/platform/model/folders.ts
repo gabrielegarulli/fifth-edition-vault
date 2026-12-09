@@ -21,17 +21,18 @@ import { DEFAULT_RULES_ROOT } from './edition'
  *
  * The SRD vault is given away, and people add it to a vault they already have.
  * Twelve top-level folders named `spells`, `items` and so on clash with theirs,
- * so an SRD export (`LORE_SCOPE=srd` in the mcp-server repo) puts them all under
+ * so an SRD export (`LORE_SCOPE=srd` in the dnd-rules-engine repo) puts them all under
  * this one folder. The full plugin reads the lore vault, which keeps its
  * folders at the top level, and has no rules folder by default.
  */
 export const SRD_RULES_FOLDER = 'SRD 5.2.1'
 
 /**
- * Every rules folder, by the name the exporters give it. The first ten are the
- * catalogs' `spec.folder`; `diseases` and `variant-rules` have no reader yet but
- * are in the SRD notes, so the seeder (MYDND-185) places them through the same
- * setting.
+ * Every rules folder, by the name the exporters give it. All but
+ * `variant-rules` are a catalog's `spec.folder`; it has no reader yet but is in
+ * the SRD notes, so the seeder (MYDND-185) places it through the same setting.
+ * `diseases` gained its reader with MYDND-330, and `optional-features` is the
+ * 5etools importer's (MYDND-330): no exporter writes it yet.
  */
 export const RULE_FOLDER_KEYS = [
   'spells',
@@ -46,6 +47,9 @@ export const RULE_FOLDER_KEYS = [
   'conditions',
   'diseases',
   'variant-rules',
+  'optional-features',
+  // MYDND-332: the exporter's, the importer's and the language builder's.
+  'languages',
 ] as const
 
 export type RuleFolderKey = (typeof RULE_FOLDER_KEYS)[number]

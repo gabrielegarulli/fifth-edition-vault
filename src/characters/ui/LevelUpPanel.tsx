@@ -272,7 +272,7 @@ function LevelUpForm({ notePath, json, onClose }: { notePath: string; json: Vaul
       aria-label="Level up"
       className="flex flex-col gap-3 rounded-obs-m border border-background-modifier-border p-3"
     >
-      <h3 className="m-0 text-ui-medium font-semibold text-normal">Level {nextTotalLevel(json)}</h3>
+      <h2 className="m-0 text-ui-medium font-semibold text-normal">Level {nextTotalLevel(json)}</h2>
 
       {classes.length > 1 ? (
         <div className="flex flex-wrap gap-1" role="group" aria-label="Class gaining the level">
@@ -392,6 +392,9 @@ function LevelUpForm({ notePath, json, onClose }: { notePath: string; json: Vaul
             onFamiliar={sources.onFamiliar}
             companions={sources.companions}
             weaponNames={sources.weaponNames}
+            languageNotes={sources.languageNotes}
+            languagesHeld={sources.languagesHeld}
+            optionalFeatures={sources.optionalFeatures}
           />
         </div>
       ) : null}

@@ -97,7 +97,7 @@ export function CharacterInventory({ entry, roster }: CharacterInventoryProps) {
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-1.5" aria-label="Coin pouch">
+      <div role="group" className="flex flex-wrap items-center gap-1.5" aria-label="Coin pouch">
         {(['pp', 'gp', 'sp', 'cp'] as const).map(k => (
           <span key={k} className="chip-compact">
             <span className="text-smallest uppercase text-faint">{k}</span>

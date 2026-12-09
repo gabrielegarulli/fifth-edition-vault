@@ -5,13 +5,13 @@
  * by the Markdown builder and are intentionally straightforward to test.
  */
 import {
-  preprocessTags,
-  renderEntry,
   isUnknownArray,
   slug,
   stringValue,
   titleCase,
 } from './mapperHelpers'
+import { renderEntries } from './entries'
+import { renderTags } from './tags'
 
 export { slug, titleCase }
 
@@ -67,6 +67,17 @@ export interface SpeciesMarkdownData {
   darkvision: number | null
   traits: SpeciesTrait[]
   speciesSpellcasting?: SpeciesSpellcastingData | null
+  /** The subraces this species offers as lineages (`speciesChoices.lineageOptions`). */
+  subraces?: SpeciesSubrace[]
+}
+
+/**
+ * A subrace, as the `data.subraces` shape derive's `lineageOptions` reads and
+ * the exporter writes: its name and its own traits (MYDND-333).
+ */
+export interface SpeciesSubrace {
+  name: string
+  traits: SpeciesTrait[]
 }
 
 const SIZE_LABELS: Readonly<Record<string, string>> = {
@@ -169,26 +180,24 @@ export function speciesTags(sizeCodes: string[], source: string): string[] {
 }
 
 /**
- * Converts all supported 5e-tools inline tags to readable Markdown text.
+ * Converts 5e-tools inline tags through the shared converter (MYDND-333),
+ * with wiki links. A table cell escapes its own `|` (`entries.ts`).
  *
- * @param value    Raw 5e-tools prose.
- * @param inTable  When true, pipe characters inside wiki links are escaped
- *                 as `\|` to prevent breaking Markdown table syntax.
- * @returns Markdown-safe human-readable prose.
+ * @param value Raw 5e-tools prose.
+ * @returns Markdown.
  */
-export function preprocessSpeciesTags(value: string, inTable = false): string {
-  return preprocessTags(value, { titleCaseTags: true, inTable })
+export function preprocessSpeciesTags(value: string): string {
+  return renderTags(value, { links: true })
 }
 
 /**
- * Renders a 5e-tools entry tree for a species into plain Markdown prose.
+ * Renders a 5e-tools entry tree for a species through the shared renderer.
  *
- * @param entry   A single entry value (string, list, table, entries, etc.)
- * @param depth   Heading depth for `entries` sections (default 3).
- * @returns Plain Markdown string.
+ * @param entry A single entry value (string, list, table, entries, etc.)
+ * @returns Markdown.
  */
-export function renderSpeciesEntry(entry: unknown, depth = 3): string {
-  return renderEntry(entry, depth, { titleCaseTags: true })
+export function renderSpeciesEntry(entry: unknown): string {
+  return renderEntries(entry, { tags: preprocessSpeciesTags, names: 'bold' })
 }
 
 /** Regex patterns that signal a minimum character level in a trait name or text. */
@@ -229,7 +238,7 @@ export function traitsFromEntries(entries: unknown): SpeciesTrait[] {
       const key = slug(name, '_')
       const childEntries = Array.isArray(e.entries) ? e.entries : []
       const text = childEntries
-        .map((child: unknown) => renderSpeciesEntry(child, 4))
+        .map((child: unknown) => renderSpeciesEntry(child))
         .filter(Boolean)
         .join('\n\n')
       if (!text) continue
@@ -294,7 +303,7 @@ function findLineageTables(node: unknown, out: Array<Record<string, unknown>>): 
   }
   const obj = node as Record<string, unknown>
   if (obj.type === 'table' && Array.isArray(obj.colLabels) && Array.isArray(obj.rows)) {
-    const firstLabel = preprocessSpeciesTags(String(obj.colLabels[0] ?? ''), false).trim()
+    const firstLabel = preprocessSpeciesTags(String(obj.colLabels[0] ?? '')).trim()
     const hasLevelCol = obj.colLabels.slice(1).some(l => LEVEL_COL_PATTERN.test(String(l ?? '').trim()))
     if (LINEAGE_COL_PATTERN.test(firstLabel) && hasLevelCol) {
       out.push(obj)
@@ -329,12 +338,12 @@ export function extractLineagesFromEntries(entries: unknown): SpeciesLineage[] {
 
     for (const rawRow of rows) {
       if (!Array.isArray(rawRow) || rawRow.length === 0) continue
-      const name = preprocessSpeciesTags(String(rawRow[0] ?? ''), false).trim()
+      const name = preprocessSpeciesTags(String(rawRow[0] ?? '')).trim()
       if (!name) continue
 
       const level1Col = levelCols.find(c => c.level === 1) ?? levelCols[0]
       const rawLevel1 = String(rawRow[level1Col.colIdx] ?? '')
-      const benefit = preprocessSpeciesTags(rawLevel1, false).trim()
+      const benefit = preprocessSpeciesTags(rawLevel1).trim()
 
       const spells: SpeciesSpell[] = []
       for (const { colIdx, level } of levelCols) {

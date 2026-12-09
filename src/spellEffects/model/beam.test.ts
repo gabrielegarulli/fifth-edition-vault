@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest'
 
-import { boltLine, boltOf, casterId, rangeFeet, targetsFrom, type RawToken } from './beam'
+import {
+  boltLine,
+  boltOf,
+  casterId,
+  effectArea,
+  rangeFeet,
+  targetsFrom,
+  tokenDiameter,
+  tokenRadius,
+  tokenStrokeWidth,
+  type RawToken,
+} from './beam'
 
 const SCALE = { cell: 140, feetPerCell: 5 }
 
@@ -170,5 +181,89 @@ describe('the scene', () => {
       off: { name: 'Reserve', offMap: true, x: 280, y: 0 },
     }
     expect(targetsFrom(scene, 'm', { x: 0, y: 0 }, SCALE)).toMatchObject([{ label: 'Assassin', hidden: true }])
+  })
+})
+
+describe('an effect by its delivery (MYDND-319)', () => {
+  const scale = { cell: 140, feetPerCell: 5 }
+  const bolt = { look: 'fire' as const, color: '#ec7500' }
+  const base = { bolt, from: { x: 0, y: 0 }, fromRadius: 70, to: { x: 700, y: 0 }, toRadius: 70, scale }
+
+  it('draws a beam as the bolt always was', () => {
+    expect(effectArea({ ...base, delivery: 'beam' })).toEqual(boltLine({ ...base }))
+  })
+
+  // A sword has no flight: the blow lands across the target, square to the swing.
+  it('draws a melee strike as a slash across the target', () => {
+    expect(effectArea({ ...base, delivery: 'melee' })).toEqual({
+      shape: 'line',
+      points: [
+        { x: 700, y: -70 },
+        { x: 700, y: 70 },
+      ],
+      width: 56,
+      color: '#ec7500',
+      effect: 'fire',
+      walls: false,
+    })
+  })
+
+  it('draws a burst as a circle the size of the target', () => {
+    expect(effectArea({ ...base, delivery: 'on-target', level: 'f2', hidden: true })).toEqual({
+      shape: 'circle',
+      points: [
+        { x: 700, y: 0 },
+        { x: 770, y: 0 },
+      ],
+      color: '#ec7500',
+      effect: 'fire',
+      walls: false,
+      level: 'f2',
+      hidden: true,
+    })
+  })
+
+  it('has no strike between two tokens on one spot', () => {
+    expect(effectArea({ ...base, to: { x: 0, y: 0 }, delivery: 'melee' })).toBeNull()
+  })
+})
+
+describe('Atlas token footprint dimensions (MYDND-327)', () => {
+  // Atlas 0.22 draws size multiplier n as (cell − 2s)(2n − 1) + 2s, s = max(1, round(cell * 4/70)).
+  it('matches Atlas 0.22 drawn diameters and radii across creature sizes 0.75 to 4', () => {
+    expect(tokenStrokeWidth(70)).toBe(4)
+    expect(tokenStrokeWidth(140)).toBe(8)
+    expect(tokenStrokeWidth(10)).toBe(1)
+
+    const at70: readonly [number, number][] = [
+      [0.75, 39], // Tiny (0.5×0.5)
+      [0.875, 54.5], // Small (0.75×0.75)
+      [1, 70], // Medium (1×1)
+      [1.5, 132], // Large (2×2)
+      [2, 194], // Huge (3×3)
+      [2.5, 256], // Gargantuan (4×4)
+      [3, 318], // 5×5
+      [3.5, 380], // 6×6
+      [4, 442], // 7×7
+    ]
+    for (const [size, diameter] of at70) {
+      expect(tokenDiameter(size, 70), `size ${size} diameter`).toBe(diameter)
+      expect(tokenRadius(size, 70), `size ${size} radius`).toBe(diameter / 2)
+    }
+
+    expect(tokenDiameter(1, 140)).toBe(140)
+    expect(tokenDiameter(1.5, 140)).toBe(264)
+    expect(tokenDiameter(2, 140)).toBe(388)
+    expect(tokenDiameter(2.5, 140)).toBe(512)
+  })
+
+  it('defaults unreadable sizes to Medium and floors sub-Tiny multipliers at 0.5 cells', () => {
+    expect(tokenDiameter(undefined, 70)).toBe(70)
+    expect(tokenDiameter(0, 70)).toBe(70)
+    expect(tokenDiameter(-2, 70)).toBe(70)
+    expect(tokenDiameter(Number.NaN, 70)).toBe(70)
+    expect(tokenDiameter('2', 70)).toBe(70)
+    expect(tokenDiameter(0.5, 70)).toBe(39)
+    expect(tokenDiameter(0.2, 70)).toBe(39)
   })
 })

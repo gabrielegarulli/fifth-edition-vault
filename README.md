@@ -73,7 +73,7 @@ Fifth Edition Vault**), or run **Open Fifth Edition Vault** from the command
 palette.
 
 A new vault has no rules notes yet, so Home offers to install them. Click
-**Install SRD 5.2.1 rules notes**. It writes 1,441 notes and 12 Bases views
+**Install SRD 5.2.1 rules notes**. It writes 1,460 notes and 13 Bases views
 into a folder called `SRD 5.2.1`, and every catalog fills. Nothing is
 downloaded: the notes are inside the plugin.
 

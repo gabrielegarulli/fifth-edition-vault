@@ -3,6 +3,10 @@ import { DEFAULT_NOTE_FOLDERS } from '../../../../platform'
 import { importBackgrounds, type BackgroundVault } from '../backgroundImporter'
 
 class FixtureVault implements BackgroundVault {
+  async process(): Promise<void> {
+    throw new Error('no update expected')
+  }
+
   readonly created: string[] = []
 
   async exists(): Promise<boolean> {
@@ -32,6 +36,11 @@ class FixtureVault implements BackgroundVault {
           entries: [],
         },
         {
+          name: 'Old Background',
+          source: 'XPHB',
+          entries: [],
+        },
+        {
           name: 'SRD Background',
           source: 'srd52',
           skillProficiencies: [{ insight: true }],
@@ -57,17 +66,21 @@ describe('background importer', () => {
   it('skips reprinted and srd52 records while importing current backgrounds', async () => {
     const vault = new FixtureVault()
 
+    // A reprint is dropped only when its newer printing is present (MYDND-294).
     await expect(importBackgrounds(vault, 'backgrounds.json', DEFAULT_NOTE_FOLDERS)).resolves.toEqual({
-      imported: 1,
+      imported: 2,
+      updated: 0,
       skipped: 2,
+      reprinted: 1,
     })
-    expect(vault.created).toEqual(['Homebrew/5etools/backgrounds/acolyte.md'])
+    expect(vault.created).toEqual(['Homebrew/5etools/backgrounds/acolyte.md', 'Homebrew/5etools/backgrounds/old-background.md'])
   })
 
   it('writes notes to the configured backgrounds folder', async () => {
     const created: string[] = []
     const vault: BackgroundVault = {
       exists: async () => false,
+      process: async () => { throw new Error('no update expected') },
       list: async () => ({ files: [], folders: [] }),
       read: async () =>
         JSON.stringify({
@@ -104,7 +117,7 @@ describe('background importer', () => {
     }
 
     const result = await importBackgrounds(vault, 'backgrounds.json', DEFAULT_NOTE_FOLDERS)
-    expect(result).toEqual({ imported: 2, skipped: 0 })
+    expect(result).toEqual({ imported: 2, updated: 0, skipped: 0, reprinted: 0 })
     expect(created).toEqual([
       'Homebrew/5etools/backgrounds/guild-artisan.md',
       'Homebrew/5etools/backgrounds/soldiers-background.md',
@@ -116,6 +129,7 @@ describe('background importer', () => {
     const created: string[] = []
     const vault: BackgroundVault = {
       exists: async path => path === existing,
+      process: async () => { throw new Error('no update expected') },
       list: async () => ({ files: [], folders: [] }),
       read: async () =>
         JSON.stringify({
@@ -130,7 +144,7 @@ describe('background importer', () => {
     }
 
     const result = await importBackgrounds(vault, 'backgrounds.json', DEFAULT_NOTE_FOLDERS)
-    expect(result).toEqual({ imported: 1, skipped: 1 })
+    expect(result).toEqual({ imported: 1, updated: 0, skipped: 1, reprinted: 0 })
     expect(created).toEqual(['Homebrew/5etools/backgrounds/soldier.md'])
   })
 })

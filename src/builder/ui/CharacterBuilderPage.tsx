@@ -121,7 +121,7 @@ function Frame({ title, children }: { title: string; children: ReactNode }) {
   const go = useGo()
   return (
     <div className="my-dnd-vault__scroll p-4">
-      <h2 className="text-ui-larger font-bold text-normal">{title}</h2>
+      <h1 className="text-ui-larger font-bold text-normal">{title}</h1>
       <div className="mt-2 text-smaller text-muted">{children}</div>
       <button type="button" className="mt-3" onClick={evt => go('/characters', evt)}>
         Back to characters
@@ -135,7 +135,7 @@ function BuilderForm({ editPath, original }: { editPath: string | null; original
   const { inventory: inventoryStore, saveVaultCharacter, pickPortrait } = useCharacters()
   const navigate = useNavigate()
   const rootRef = useRef<HTMLDivElement>(null)
-  const scrollRef = useRef<HTMLElement>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
 
   const [draft, setDraft] = useState<BuilderDraft>(() => (original ? draftFromJson(original) : blankDraft()))
   // The step is held by **key**, not position: Spells appears and disappears as
@@ -178,6 +178,10 @@ function BuilderForm({ editPath, original }: { editPath: string | null; original
     onFamiliar,
     companions,
     weaponNames,
+    languageNotes,
+    featLanguageGrants,
+    languagesHeld,
+    optionalFeatures,
     loading,
   } = useBuilderSources(draft, setDraft)
   const originFeats = feats.filter(f => f.kind === 'origin')
@@ -217,7 +221,7 @@ function BuilderForm({ editPath, original }: { editPath: string | null; original
     const row = classSources[i]?.row
     return row ? subclassesOf(subclasses, row, classes).length : 0
   }
-  const openChoices = openChoicesOf({ items: featureItems, draft, feats: featData, masteryCount, invocationCount, casters: casterList, fences, subclassCount, background: backgroundRow, skillsHeld })
+  const openChoices = openChoicesOf({ items: featureItems, draft, feats: featData, masteryCount, invocationCount, casters: casterList, fences, subclassCount, background: backgroundRow, skillsHeld, featLanguageGrants })
   // Not a question but the same kind of thing: said, and never a gate.
   const overCap = scoresOverCap(draft, featData).map(scoreOverCapText)
 
@@ -365,7 +369,7 @@ function BuilderForm({ editPath, original }: { editPath: string | null; original
         onPortrait={portrait => setDraft(d => ({ ...d, portrait }))}
       />
 
-      <main ref={scrollRef} className="my-dnd-vault__scroll bst-cb-main">
+      <div ref={scrollRef} className="my-dnd-vault__scroll bst-cb-main">
         <div className="bst-cb-col">
           {current.key === 'species' && (
             <SpeciesStep
@@ -406,6 +410,9 @@ function BuilderForm({ editPath, original }: { editPath: string | null; original
                 onFamiliar,
                 companions,
                 weaponNames,
+                languageNotes,
+                languagesHeld,
+                optionalFeatures,
               }}
               summary={<ClassSummary draft={draft} json={json} maxHp={sheet?.hp.max ?? null} />}
             />
@@ -423,6 +430,9 @@ function BuilderForm({ editPath, original }: { editPath: string | null; original
               open={openChoices.filter(c => c.step === 'background')}
               kitOption={backgroundEquipmentOption}
               classFences={fences}
+              languageNotes={languageNotes}
+              featLanguageGrants={featLanguageGrants}
+              languagesHeld={languagesHeld}
             />
           )}
           {current.key === 'abilities' && (
@@ -448,7 +458,7 @@ function BuilderForm({ editPath, original }: { editPath: string | null; original
           )}
           {current.key === 'spells' && (
             <>
-              <h3 className="bst-cb-h1">Spells</h3>
+              <h2 className="bst-cb-h1">Spells</h2>
               <p className="bst-cb-lede">Shown while a class casts. Each list is that class&apos;s.</p>
               {openChoices
                 .filter(c => c.step === 'spells')
@@ -475,7 +485,7 @@ function BuilderForm({ editPath, original }: { editPath: string | null; original
           {loading ? <p className="bst-cb-note">Reading the notes…</p> : null}
           {nav}
         </div>
-      </main>
+      </div>
     </div>
   )
 }
@@ -503,7 +513,7 @@ function ClassSummary({ draft, json, maxHp }: { draft: BuilderDraft; json: Vault
   return (
     <section aria-label="Character level" className="bst-cb-card bst-cb-summary">
       <div>
-        <h3 className="bst-cb-card-title">Character level {level}</h3>
+        <h2 className="bst-cb-card-title">Character level {level}</h2>
         <p className="bst-cb-card-sub">
           {picked.map(c => `${c.name ?? 'Class'}${c.subclass ? ` (${c.subclass.name})` : ''} ${c.level}`).join(' / ')}
         </p>

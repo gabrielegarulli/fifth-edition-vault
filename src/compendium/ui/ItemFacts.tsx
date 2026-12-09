@@ -66,7 +66,7 @@ export function ItemNotes({ item }: { item: ItemRow }) {
     <>
       {item.mastery && (
         <section aria-label="Mastery">
-          <h4 className="bst-section-title bst-ladder-title">Mastery · {item.mastery}</h4>
+          <h3 className="bst-section-title bst-ladder-title">Mastery · {item.mastery}</h3>
           {masteryNote ? (
             <p className="bst-ladder-note bst-ladder-note--top">
               <button type="button" className="bst-plain bst-link" onClick={() => openNote(app, masteryNote.path)}>
@@ -79,14 +79,14 @@ export function ItemNotes({ item }: { item: ItemRow }) {
 
       {kind === 'weapons' && props && (
         <section aria-label="Properties">
-          <h4 className="bst-section-title bst-ladder-title">Properties</h4>
+          <h3 className="bst-section-title bst-ladder-title">Properties</h3>
           <p className="bst-ladder-note bst-ladder-note--top">{props}</p>
         </section>
       )}
 
       {kind === 'armor' && armorLine(item) && (
         <section aria-label="Wearing it">
-          <h4 className="bst-section-title bst-ladder-title">Wearing it</h4>
+          <h3 className="bst-section-title bst-ladder-title">Wearing it</h3>
           <p className="bst-ladder-note bst-ladder-note--top">{armorLine(item)}</p>
         </section>
       )}

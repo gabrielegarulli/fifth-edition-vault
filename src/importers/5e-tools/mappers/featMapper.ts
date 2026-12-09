@@ -12,9 +12,12 @@ import {
   abilityIncreaseFromRecord,
   benefitsFromEntries,
   featKind,
+  prerequisiteClassOf,
   prerequisiteText,
+  withGrants,
   sourceForRecord,
 } from '../helpers/featHelpers'
+import { featGrants } from '../helpers/featGrants'
 
 /**
  * Maps a raw 5etools feat record to the importer's standard mapped-note shape.
@@ -27,7 +30,7 @@ export async function mapFeat(record: FiveEToolsRecord): Promise<MappedNote> {
   const kind = featKind(record.category)
   const prerequisite = prerequisiteText(record.prerequisite)
   const abilityIncrease = abilityIncreaseFromRecord(record.ability)
-  const benefits = benefitsFromEntries(record.entries, abilityIncrease, record)
+  const benefits = withGrants(benefitsFromEntries(record.entries, abilityIncrease), featGrants(record))
 
   return {
     kind: 'feat',
@@ -39,6 +42,7 @@ export async function mapFeat(record: FiveEToolsRecord): Promise<MappedNote> {
       prerequisite,
       benefits,
       abilityIncrease,
+      prerequisiteClass: prerequisiteClassOf(record),
     }),
   }
 }

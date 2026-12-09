@@ -1,7 +1,15 @@
 import { useMemo } from 'react'
 
-import { FeatDetail, ItemCatalogDetail, MagicItemCatalogDetail, SpellCatalogDetail } from '../../catalogs/host'
-import type { FeatRow, ItemRow, MagicItemRow, SpellRow } from '../../compendium'
+import {
+  BackgroundDetail,
+  FeatDetail,
+  ItemCatalogDetail,
+  MagicItemCatalogDetail,
+  SpeciesDetail,
+  SpellCatalogDetail,
+  SubclassDetail,
+} from '../../catalogs/host'
+import type { BackgroundRow, FeatRow, ItemRow, MagicItemRow, SpeciesRow, SpellRow, SubclassRow } from '../../compendium'
 import { CompendiumProvider } from '../../compendium/host'
 import { Markdown } from '../../platform/host'
 import { previewCompendium } from '../model/check'
@@ -40,6 +48,12 @@ export function NotePreview({ built }: { built: BuiltNote }) {
           <ItemCatalogDetail item={row as ItemRow} onClose={close} />
         ) : built.kind === 'magic-item' ? (
           <MagicItemCatalogDetail item={row as MagicItemRow} onClose={close} />
+        ) : built.kind === 'species' ? (
+          <SpeciesDetail row={row as SpeciesRow} onClose={close} />
+        ) : built.kind === 'background' ? (
+          <BackgroundDetail row={row as BackgroundRow} onClose={close} />
+        ) : built.kind === 'subclass' ? (
+          <SubclassDetail sub={row as SubclassRow} onClose={close} />
         ) : (
           <div className="bst-nb-prose">
             <Markdown markdown={built.text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '')} sourcePath={built.fileName} className="bst-prose" />

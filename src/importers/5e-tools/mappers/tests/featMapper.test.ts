@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { mapFeat } from '../../'
+import { noteProblems } from '@vault/derive/noteProblems.js'
+import { parseNote } from '../../../../platform'
+
+/** The vault-feat fence, parsed as the catalog parses it. */
+function fenceOf(markdown: string): { benefits: Array<Record<string, unknown>> } {
+  const match = /```vault-feat\n([\s\S]*?)\n```/.exec(markdown)
+  if (!match) throw new Error('no vault-feat fence')
+  const parsed = parseNote(`---\n${match[1]}\n---\n`).frontmatter
+  const benefits: unknown = parsed.benefits
+  return { benefits: Array.isArray(benefits) ? benefits.filter((b): b is Record<string, unknown> => Boolean(b) && typeof b === 'object') : [] }
+}
 
 describe('feat mapper', () => {
   it('maps metadata, prerequisites, tags, and nested benefits', async () => {
@@ -22,15 +33,14 @@ describe('feat mapper', () => {
     expect(note.markdown).toContain('  - "feat/general"')
     expect(note.markdown).not.toContain('srd-5-2-1')
     expect(note.markdown).toContain('**Repeatable.** You can take this feat more than once.')
-    expect(note.markdown).toContain('  - key: repeatable')
+    expect(fenceOf(note.markdown).benefits.map(b => b.key)).toContain('repeatable')
     expect(note.markdown).toMatch(/export_hash: "sha256-[0-9a-f]{12}"/)
   })
 
   it('creates a stable overview benefit for plain text entries and falls back to unknown source', async () => {
     const markdown = (await mapFeat({ name: 'Alert', category: 'O', entries: ['You notice danger.'] })).markdown
     expect(markdown).toContain('source: "unknown"')
-    expect(markdown).toContain('  - key: overview')
-    expect(markdown).toContain('    text: "You notice danger."')
+    expect(fenceOf(markdown).benefits).toEqual([{ key: 'overview', text: 'You notice danger.' }])
     expect(markdown).toContain('benefit_count: 1')
   })
 
@@ -46,9 +56,12 @@ describe('feat mapper', () => {
     expect(markdown).toContain('prerequisite: "Level 4+, Charisma 13+; Spellcasting or Pact Magic feature; Human"')
     expect(markdown).toContain('abilities:')
     expect(markdown).toContain('  - "cha"')
-    expect(markdown).toContain('key: ability_score_increase')
-    expect(markdown).toContain('text: "Increase Charisma score by 1, to a maximum of 20."')
-    expect(markdown).toContain('type: "ability_score_choice"')
+    expect(fenceOf(markdown).benefits[0]).toEqual({
+      key: 'ability_score_increase',
+      name: 'Ability Score Increase',
+      text: 'Increase Charisma score by 1, to a maximum of 20.',
+      effects: [{ type: 'ability_score_choice', options: ['cha'], amount: 1, max: 20 }],
+    })
   })
 
   it('maps the 5etools fighting style category', async () => {
@@ -79,10 +92,8 @@ describe('feat mapper', () => {
 
     expect(markdown).toContain('- Standing up uses only 5 feet of movement.')
     expect(markdown).toContain("- Climbing doesn't cost extra movement.")
-    expect(markdown).toContain(
-      `text: ${JSON.stringify(
-        "You have undergone extensive physical training to gain the following benefits:\n\n- Standing up uses only 5 feet of movement.\n- Climbing doesn't cost extra movement.",
-      )}`,
+    expect(fenceOf(markdown).benefits[0].text).toBe(
+      "You have undergone extensive physical training to gain the following benefits:\n\n- Standing up uses only 5 feet of movement.\n- Climbing doesn't cost extra movement.",
     )
   })
 
@@ -206,5 +217,155 @@ describe('feat mapper', () => {
     expect(observant).toContain('skill: "perception"')
     expect(observant).toContain('skill: "investigation"')
     expect(observant).toContain('amount: 5')
+  })
+
+  // MYDND-333: the prose is matched with its links taken out, and a Speed
+  // increase only as a sentence of its own.
+  it('reads Tough through its Hit Point link, and not Charger\'s Dash as a Speed', async () => {
+    const tough = (await mapFeat({
+      name: 'Tough',
+      source: 'XPHB',
+      category: 'O',
+      entries: ['Your {@variantrule Hit Points|XPHB|Hit Point} maximum increases by an amount equal to twice your character level when you gain this feat.'],
+    })).markdown
+    expect(tough).toContain('[[')
+    expect(tough).toContain('type: "hp_bonus_per_level"')
+
+    const charger = (await mapFeat({
+      name: 'Charger',
+      source: 'XPHB',
+      category: 'G',
+      entries: [{ type: 'entries', name: 'Improved Dash', entries: ['When you take the {@action Dash|XPHB} action, your Speed increases by 10 feet for that action.'] }],
+    })).markdown
+    expect(charger).not.toContain('type: "speed"')
+
+    const speedy = (await mapFeat({
+      name: 'Speedy',
+      source: 'XPHB',
+      category: 'G',
+      entries: [{ type: 'entries', name: 'Speed Increase', entries: ['Your {@variantrule Speed|XPHB} increases by 10 feet.'] }],
+    })).markdown
+    expect(speedy).toContain('type: "speed"')
+    expect(speedy).toContain('amount: 10')
+  })
+})
+
+// MYDND-292: the structured grants as effects, and the derived frontmatter.
+describe('feat mapper: grants', () => {
+  const tough = {
+    name: 'Elemental Adept Plus',
+    source: 'XPHB',
+    category: 'G',
+    ability: [{ choose: { from: ['int', 'wis', 'cha'], amount: 1 } }],
+    skillProficiencies: [{ 'sleight of hand': true, athletics: true }],
+    toolProficiencies: [{ "thieves' tools": true }],
+    weaponProficiencies: [{ martial: true }],
+    armorProficiencies: [{ light: true, shield: true }],
+    languageProficiencies: [{ any: 1 }],
+    senses: [{ blindsight: 10 }],
+    resist: ['fire', { choose: { from: ['cold', 'acid'] } }],
+    additionalSpells: [{ innate: { _: { daily: { '1': ['misty step|xphb'] } } }, known: { _: ['mage hand|xphb#c', { choose: 'level=0|class=Wizard' }] } }],
+    entries: [
+      'You gain the following benefits.',
+      { type: 'entries', name: 'Training', entries: ['You gain proficiency in Athletics, Sleight of Hand, light armor and shields.'] },
+      { type: 'entries', name: 'Fey Step', entries: ['You learn Misty Step and the Mage Hand cantrip.'] },
+      { type: 'entries', name: 'Hardened', entries: ['You have Resistance to Fire damage.'] },
+    ],
+  }
+
+  it('writes each fixed grant as an effect on the benefit that names it', async () => {
+    const benefits = fenceOf((await mapFeat(tough)).markdown).benefits
+    const effectsOf = (key: string) => (benefits.find(b => b.key === key)?.effects ?? []) as Array<Record<string, unknown>>
+
+    expect(effectsOf('training')).toEqual(expect.arrayContaining([
+      { type: 'skill_proficiency', skill: 'sleight_of_hand' },
+      { type: 'skill_proficiency', skill: 'athletics' },
+      { type: 'armor_training', category: 'light' },
+      { type: 'armor_training', category: 'shield' },
+    ]))
+    expect(effectsOf('hardened')).toEqual([{ type: 'resistance', value: 'fire' }])
+    expect(effectsOf('fey_step')).toEqual(expect.arrayContaining([
+      { type: 'spell_grant', mode: 'cantrip', spell: 'Mage Hand', spellId: null },
+      { type: 'spell_grant', mode: 'prepared', spell: 'Misty Step', spellId: null },
+      expect.objectContaining({ type: 'feature_resource', uses: 1, resets: 'long_rest' }),
+    ]))
+    // Named nowhere: the first benefit that is not the ability increase.
+    expect(effectsOf('training')).toEqual(expect.arrayContaining([
+      { type: 'tool_proficiency', tool: 'thieves-tools' },
+      { type: 'weapon_proficiency', category: 'martial' },
+      { type: 'sense', sense: 'blindsight', range: 10 },
+    ]))
+  })
+
+  it('leaves the player\'s choices out: a language, a chosen resistance, a chosen spell', async () => {
+    const all = fenceOf((await mapFeat(tough)).markdown).benefits.flatMap(b => (b.effects ?? []) as Array<Record<string, unknown>>)
+
+    expect(all.filter(e => e.type === 'resistance')).toHaveLength(1)
+    expect(all.filter(e => e.type === 'spell_grant').map(e => e.spell).sort()).toEqual(['Mage Hand', 'Misty Step'])
+    expect(JSON.stringify(all)).not.toMatch(/language/i)
+  })
+
+  it("writes a fixed language as language_proficiency, on the benefit that names it (MYDND-332)", async () => {
+    const benefits = fenceOf((await mapFeat({
+      name: 'Fey Teleportation',
+      source: 'XGE',
+      category: 'G',
+      languageProficiencies: [{ sylvan: true }],
+      entries: [
+        { type: 'entries', name: 'Fey Speech', entries: ['You learn to speak, read, and write Sylvan.'] },
+        { type: 'entries', name: 'Fey Step', entries: ['You learn the Misty Step spell.'] },
+      ],
+    })).markdown).benefits
+    expect(benefits.find(b => b.key === 'fey_speech')?.effects).toEqual([{ type: 'language_proficiency', language: 'Sylvan' }])
+  })
+
+  it('writes nothing for a spell block with alternatives, as Magic Initiate', async () => {
+    const markdown = (await mapFeat({
+      name: 'Magic Initiate',
+      source: 'XPHB',
+      category: 'O',
+      additionalSpells: [
+        { name: 'Cleric Spells', known: { _: ['guidance|xphb#c'] } },
+        { name: 'Wizard Spells', known: { _: ['light|xphb#c'] } },
+      ],
+      entries: ['You gain the following benefits.'],
+    })).markdown
+
+    expect(markdown).not.toContain('spell_grant')
+  })
+
+  it('counts what the reader counts, and passes derive\'s own note check', async () => {
+    const note = parseNote((await mapFeat(tough)).markdown)
+    const fence = fenceOf((await mapFeat(tough)).markdown)
+
+    expect(note.frontmatter.abilities).toEqual(['cha', 'int', 'wis'])
+    expect(note.frontmatter.benefit_count).toBe(4)
+    expect(note.frontmatter.modelled_count).toBe(4)
+    expect(noteProblems('feat', fence)).toEqual([])
+  })
+
+  it('files a replacement fighting style under fighting_style, with its class', async () => {
+    const note = parseNote((await mapFeat({
+      name: 'Void Warrior',
+      source: 'WoW',
+      category: 'FS:P',
+      prerequisite: [{ otherSummary: { entry: 'When Gaining the Level 2 Demon Hunter "Fighting Style" Feature', entrySummary: 'Special' } }],
+      entries: ['You learn two cantrips.'],
+    })).markdown)
+
+    expect(note.frontmatter.kind).toBe('fighting_style')
+    expect(note.frontmatter.prerequisite_class).toBe('Demon Hunter')
+  })
+
+  it('writes no prerequisite_class for an ordinary feat with a class prerequisite', async () => {
+    const markdown = (await mapFeat({
+      name: 'Initiate of High Sorcery',
+      source: 'DSotDQ',
+      category: 'G',
+      prerequisite: [{ level: { level: 1, class: { name: 'Sorcerer' } } }],
+      entries: ['Magic.'],
+    })).markdown
+
+    expect(markdown).not.toContain('prerequisite_class')
   })
 })

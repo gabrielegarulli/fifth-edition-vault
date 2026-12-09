@@ -1,7 +1,20 @@
 import { describe, expect, it } from 'vitest'
 
-import { acFrom, attackCount, criticalFormula, fireShots, verdict, volleySummary, type Shot } from './attack'
+import {
+  acFrom,
+  acFromStatblock,
+  attackCount,
+  criticalFormula,
+  fireShots,
+  verdict,
+  VOLLEY_STAGGER_MS,
+  volleySummary,
+  type Shot,
+} from './attack'
 import { missPoint } from './beam'
+
+/** A fence's backticks, spelled out so a note can be written inline. */
+const BT = '```'
 
 describe('how many attacks a cast makes', () => {
   it.each([
@@ -47,6 +60,16 @@ describe('reading an AC', () => {
   it('refuses a formula rather than read its first number', () => {
     expect(acFrom("13 + the spell's level")).toBeNull()
     expect(acFrom('10 + Dex')).toBeNull()
+  })
+
+  // Atlas' SRD statblocks keep their AC only in the fence (MYDND-328).
+  it('reads a statblock fence, with or without its armour', () => {
+    const note = (ac: string) => ['---', 'size: Large', '---', '', BT + 'statblock', 'name: Aboleth', ac, 'hp: 150', BT].join('\n')
+    expect(acFromStatblock(note('ac: 17'))).toBe(17)
+    expect(acFromStatblock(note('ac: "15 (natural armor)"'))).toBe(15)
+    expect(acFromStatblock(note('ac: 15 (natural armor)'))).toBe(15)
+    expect(acFromStatblock(note(`ac: "13 + the spell's level"`))).toBeNull()
+    expect(acFromStatblock(['---', 'ac: 17', '---', 'No statblock here.'].join('\n'))).toBeNull()
   })
 
   it('has none for nothing', () => {
@@ -101,7 +124,7 @@ describe('firing a cast', () => {
       volley: fireShots({
         spell: 'Eldritch Blast',
         shots,
-        damageFormula,
+        damage: damageFormula ? [{ formula: damageFormula, type: null }] : [],
         attack: label => {
           const face = left.shift() ?? 10
           steps.push(`attack ${label}`)
@@ -116,6 +139,12 @@ describe('firing a cast', () => {
       }),
     }
   }
+
+  // The bridge reads an AC from the note's text, so it can arrive late (MYDND-328).
+  it('judges against an AC that is still being read', async () => {
+    const { volley } = run([10, 2], [{ ...ARCHMAGE, ac: Promise.resolve(17) }, { ...ARCHMAGE, ac: Promise.resolve(17) }])
+    expect(await volley).toMatchObject({ hits: 1, misses: 1, unjudged: 0 })
+  })
 
   it('rolls damage only for a hit, in order, beam by beam', async () => {
     const { steps, volley } = run([10, 2], [ARCHMAGE, ARCHMAGE])
@@ -145,7 +174,7 @@ describe('firing a cast', () => {
     await fireShots({
       spell: 'Eldritch Blast',
       shots: [ARCHMAGE, ARCHMAGE, ARCHMAGE, ARCHMAGE],
-      damageFormula: '1d10',
+      damage: [{ formula: '1d10', type: null }],
       attack: slow,
       rollDamage: slow,
       play: () => {},
@@ -171,7 +200,7 @@ describe('firing a cast', () => {
       const volley = fireShots({
         spell: 'Eldritch Blast',
         shots: shots.map(s => ({ ...s, ...ac })),
-        damageFormula: '1d10',
+        damage: [{ formula: '1d10', type: null }],
         attack: () => {
           const face = left.shift() ?? 10
           return Promise.resolve({ total: face + 5, modifier: 5 })
@@ -232,7 +261,7 @@ describe('firing a cast', () => {
       const volley = await fireShots({
         spell: 'Eldritch Blast',
         shots: [GOBLIN],
-        damageFormula: null,
+        damage: [],
         attack: () => Promise.resolve({ total: 20, modifier: 5 }),
         rollDamage: () => Promise.resolve(null),
         play: () => {},
@@ -245,17 +274,19 @@ describe('firing a cast', () => {
 
   // Found on a recording of a real cast: the art winds up for over a second, so
   // the token jumped clear and the bolt struck the empty square behind it.
+  // Since MYDND-329 multi-beam volleys overlap their clips and hold every
+  // tracked write (HP, pushes, conditions) until the last effect clears.
   describe('while the bolt is in the air', () => {
     const GOBLIN: Shot = { id: 'g', label: 'Goblin', ac: 12 }
 
-    function flight(faces: number[], shots: Shot[]) {
+    function flight(faces: number[], shots: Shot[], { holdMisses = false } = {}) {
       const steps: string[] = []
       const arrivals: (() => void)[] = []
       const left = [...faces]
       const volley = fireShots({
         spell: 'Eldritch Blast',
         shots,
-        damageFormula: '1d10',
+        damage: [{ formula: '1d10', type: null }],
         attack: () => {
           steps.push('attack')
           const face = left.shift() ?? 15
@@ -267,7 +298,7 @@ describe('firing a cast', () => {
         },
         play: (_, miss) => {
           steps.push(miss ? 'wide' : 'beam')
-          return miss ? undefined : new Promise<void>(arrived => arrivals.push(arrived))
+          return miss && !holdMisses ? undefined : new Promise<void>(arrived => arrivals.push(arrived))
         },
         hurt: () => {
           steps.push('hurt')
@@ -279,6 +310,37 @@ describe('firing a cast', () => {
         },
       })
       return { steps, arrivals, volley }
+    }
+    /** As `flight`, with each clip's settlement chosen by the test. */
+    function flightWith(faces: number[], shots: Shot[], settle: (miss: boolean) => Promise<void>) {
+      const steps: string[] = []
+      const left = [...faces]
+      const volley = fireShots({
+        spell: 'Eldritch Blast',
+        shots,
+        damage: [{ formula: '1d10', type: null }],
+        attack: () => {
+          steps.push('attack')
+          return Promise.resolve({ total: (left.shift() ?? 15) + 5, modifier: 5 })
+        },
+        rollDamage: () => {
+          steps.push('damage')
+          return Promise.resolve({ total: 6 })
+        },
+        play: (_, miss) => {
+          steps.push(miss ? 'wide' : 'beam')
+          return settle(miss)
+        },
+        hurt: () => {
+          steps.push('hurt')
+          return Promise.resolve(null)
+        },
+        push: () => {
+          steps.push('push')
+          return { feet: 10, stop: null }
+        },
+      })
+      return { steps, volley }
     }
     const tick = () => new Promise(resolve => setTimeout(resolve, 0))
 
@@ -292,22 +354,270 @@ describe('firing a cast', () => {
       expect(steps).toEqual(['attack', 'beam', 'damage', 'hurt', 'push'])
     })
 
-    it('throws the next beam only after the last one landed', async () => {
+    it('overlaps multi-beam clips and waits for the last one before any tracked write (MYDND-329)', async () => {
       const { steps, arrivals, volley } = flight([15, 15], [GOBLIN, GOBLIN])
       await tick()
-      expect(steps.filter(s => s === 'beam')).toHaveLength(1)
+      expect(steps).toEqual(['attack', 'beam', 'damage', 'attack', 'beam', 'damage'])
+      expect(arrivals).toHaveLength(2)
 
+      // First clip clears while second is still playing: still no tracked writes.
       arrivals[0]()
       await tick()
-      expect(steps.filter(s => s === 'beam')).toHaveLength(2)
+      expect(steps).toEqual(['attack', 'beam', 'damage', 'attack', 'beam', 'damage'])
+
+      // Last clip clears: HP for both hits, then pushes in shot order.
       arrivals[1]()
       await volley
+      expect(steps).toEqual(['attack', 'beam', 'damage', 'attack', 'beam', 'damage', 'hurt', 'hurt', 'push', 'push'])
     })
 
-    it('does not wait on a miss', async () => {
-      const { steps, volley } = flight([2], [GOBLIN])
+    // A miss still spawns a clip token on Atlas; a later hit must wait for it
+    // too, or the hit's tracked write snapshots the miss clip into undo history.
+    it('waits for an earlier miss clip before writing a later hit (MYDND-329)', async () => {
+      const { steps, arrivals, volley } = flight([2, 15], [GOBLIN, GOBLIN], { holdMisses: true })
+      await tick()
+      expect(steps).toEqual(['attack', 'wide', 'attack', 'beam', 'damage'])
+      expect(arrivals).toHaveLength(2)
+
+      // Hit clip clears first, miss clip still on the map: still no tracked writes.
+      arrivals[1]()
+      await tick()
+      expect(steps).toEqual(['attack', 'wide', 'attack', 'beam', 'damage'])
+
+      arrivals[0]()
       await volley
-      expect(steps).toEqual(['attack', 'wide'])
+      expect(steps).toEqual(['attack', 'wide', 'attack', 'beam', 'damage', 'hurt', 'push'])
+    })
+
+    it('does not wait on an all-miss volley even when miss clips are still playing', async () => {
+      const { steps, volley } = flight([2, 2], [GOBLIN, GOBLIN], { holdMisses: true })
+      await volley
+      expect(steps).toEqual(['attack', 'wide', 'attack', 'wide'])
+    })
+
+    // The clip is decoration: one that fails has still left the map, so the
+    // volley waits for it to settle, not to succeed (MYDND-329 review).
+    it('still writes a later hit when an earlier miss clip fails to play', async () => {
+      const { steps, volley } = flightWith([2, 15], [GOBLIN, GOBLIN], miss =>
+        miss ? Promise.reject(new Error('clip refused')) : Promise.resolve(),
+      )
+      expect(await volley).toMatchObject({ hits: 1, misses: 1 })
+      expect(steps).toEqual(['attack', 'wide', 'attack', 'beam', 'damage', 'hurt', 'push'])
+    })
+
+    it('leaves no rejection unhandled when an all-miss volley returns before its failed clips', async () => {
+      const unhandled: unknown[] = []
+      const listen = (reason: unknown) => void unhandled.push(reason)
+      process.on('unhandledRejection', listen)
+      try {
+        const { volley } = flightWith([2, 2], [GOBLIN, GOBLIN], () => Promise.reject(new Error('clip refused')))
+        await volley
+        await tick()
+        await tick()
+      } finally {
+        process.off('unhandledRejection', listen)
+      }
+      expect(unhandled).toEqual([])
+    })
+
+    it('waits for an accepted reaction ring to clear before later hits write (MYDND-329)', async () => {
+      const steps: string[] = []
+      const arrivals: (() => void)[] = []
+      let resolveRing!: () => void
+      const faces = [10, 20] // 10+5=15 hits AC 12 (Shield -> 17), 20 crits
+      const volley = fireShots({
+        spell: 'Eldritch Blast',
+        shots: [GOBLIN, GOBLIN],
+        damage: [{ formula: '1d10', type: null }],
+        attack: () => {
+          steps.push('attack')
+          return Promise.resolve({ total: (faces.shift() ?? 10) + 5, modifier: 5 })
+        },
+        rollDamage: () => {
+          steps.push('damage')
+          return Promise.resolve({ total: 10 })
+        },
+        play: (_, miss) => {
+          steps.push(miss ? 'wide' : 'beam')
+          return new Promise<void>(arrived => arrivals.push(arrived))
+        },
+        hurt: () => {
+          steps.push('hurt')
+          return Promise.resolve(null)
+        },
+        push: () => {
+          steps.push('push')
+          return { feet: 10, stop: null }
+        },
+        react: () =>
+          Promise.resolve({
+            accepted: true,
+            name: 'Shield',
+            bonus: 5,
+            untilNextTurn: true,
+            settled: new Promise<void>(r => {
+              resolveRing = r
+            }),
+          }),
+      })
+      await tick()
+      expect(arrivals).toHaveLength(2)
+      arrivals[0]()
+      arrivals[1]()
+      await tick()
+      // Both beams gone, Shield circle still on the map: still no tracked writes.
+      expect(steps).not.toContain('hurt')
+
+      resolveRing()
+      await volley
+      expect(steps).toEqual(['attack', 'wide', 'attack', 'beam', 'damage', 'hurt', 'push'])
+    })
+
+    it('pauses the shot queue on a mid-volley reaction prompt while earlier beams stay in flight (MYDND-329)', async () => {
+      const steps: string[] = []
+      const arrivals: (() => void)[] = []
+      let answerReaction!: (accepted: boolean) => void
+      const rolls = [
+        { total: 24, modifier: 7 }, // beam 1: hits Archmage (AC 17) outside +5 margin
+        { total: 19, modifier: 7 }, // beam 2: inside Shield margin -> pauses
+        { total: 21, modifier: 7 }, // beam 3: misses boosted AC 22
+      ]
+      const volley = fireShots({
+        spell: 'Eldritch Blast',
+        shots: [ARCHMAGE, ARCHMAGE, ARCHMAGE],
+        damage: [{ formula: '1d10', type: 'force' }],
+        attack: label => {
+          steps.push(`attack:${label}`)
+          return Promise.resolve(rolls.shift() ?? { total: 10, modifier: 7 })
+        },
+        rollDamage: () => {
+          steps.push('damage')
+          return Promise.resolve({ total: 7 })
+        },
+        play: (_, miss) => {
+          steps.push(miss ? 'wide' : 'beam')
+          return new Promise<void>(arrived => arrivals.push(arrived))
+        },
+        hurt: () => {
+          steps.push('hurt')
+          return Promise.resolve({ dealt: 7, defence: null, current: 163, max: 170 })
+        },
+        react: hit => {
+          if (hit.total >= hit.ac + 5) return Promise.resolve(null)
+          steps.push('prompt')
+          return new Promise(resolve => {
+            answerReaction = accepted =>
+              resolve({ accepted, name: 'Shield', bonus: 5, untilNextTurn: true })
+          })
+        },
+      })
+      await tick()
+      // Beam 1 is already in flight; beam 2 paused at the Shield prompt; beam 3 has NOT rolled yet.
+      expect(arrivals).toHaveLength(1)
+      expect(steps).toEqual([
+        'attack:Eldritch Blast 1 of 3 at Archmage',
+        'beam',
+        'damage',
+        'attack:Eldritch Blast 2 of 3 at Archmage',
+        'prompt',
+      ])
+
+      answerReaction(true)
+      await tick()
+      expect(arrivals).toHaveLength(3)
+      for (const done of arrivals) done()
+      const result = await volley
+      expect(result).toMatchObject({ hits: 1, misses: 2, damage: 7, blocked: ['Archmage blocked with Shield'] })
+      expect(steps.filter(s => s === 'hurt')).toHaveLength(1)
+    })
+
+    it('staggers consecutive beams by at least staggerMs without double-waiting when rolls already took longer (MYDND-329)', async () => {
+      let clock = 0
+      const waited: number[] = []
+      const launchedAt: number[] = []
+      await fireShots({
+        spell: 'Eldritch Blast',
+        shots: [GOBLIN, GOBLIN, GOBLIN, GOBLIN],
+        damage: [{ formula: '1d10', type: null }],
+        attack: () => Promise.resolve({ total: 20, modifier: 5 }),
+        rollDamage: () => Promise.resolve({ total: 6 }),
+        play: () => {
+          launchedAt.push(clock)
+        },
+        hurt: () => Promise.resolve(null),
+        staggerMs: VOLLEY_STAGGER_MS,
+        now: () => clock,
+        wait: ms => {
+          waited.push(ms)
+          clock += ms
+          return Promise.resolve()
+        },
+      })
+      expect(waited).toEqual([400, 400, 400])
+      expect(launchedAt).toEqual([0, 400, 800, 1200])
+
+      // When Atlas dice reveal waits already space beams >= staggerMs apart, no extra sleep runs.
+      clock = 0
+      const slowWaited: number[] = []
+      const slowLaunched: number[] = []
+      await fireShots({
+        spell: 'Eldritch Blast',
+        shots: [GOBLIN, GOBLIN, GOBLIN],
+        damage: [{ formula: '1d10', type: null }],
+        attack: () => {
+          clock += 400
+          return Promise.resolve({ total: 20, modifier: 5 })
+        },
+        rollDamage: () => {
+          clock += 400
+          return Promise.resolve({ total: 6 })
+        },
+        play: () => {
+          slowLaunched.push(clock)
+        },
+        hurt: () => Promise.resolve(null),
+        staggerMs: VOLLEY_STAGGER_MS,
+        now: () => clock,
+        wait: ms => {
+          slowWaited.push(ms)
+          clock += ms
+          return Promise.resolve()
+        },
+      })
+      expect(slowWaited).toEqual([])
+      expect(slowLaunched).toEqual([400, 1200, 2000])
+    })
+
+    it('batches on-hit conditions once per target after HP and pushes (MYDND-329)', async () => {
+      const order: string[] = []
+      const inflicted: [string, readonly string[]][] = []
+      const volley = await fireShots({
+        spell: 'Eldritch Blast',
+        shots: [GOBLIN, GOBLIN],
+        damage: [{ formula: '1d10', type: null }],
+        attack: () => Promise.resolve({ total: 20, modifier: 5 }),
+        rollDamage: () => Promise.resolve({ total: 5 }),
+        play: () => {},
+        hurt: () => {
+          order.push('hurt')
+          return Promise.resolve({ dealt: 5, defence: null, current: 2, max: 12 })
+        },
+        push: () => {
+          order.push('push')
+          return { feet: 10, stop: null }
+        },
+        condition: { conditions: ['poisoned'], save: null },
+        inflict: (id, conds) => {
+          order.push('inflict')
+          inflicted.push([id, conds])
+          return Promise.resolve([{ condition: 'poisoned', status: 'applied', atlasId: 'dnd5e-poisoned', vitalsSynced: true }])
+        },
+      })
+      expect(order).toEqual(['hurt', 'hurt', 'push', 'push', 'inflict'])
+      expect(inflicted).toEqual([['g', ['poisoned']]])
+      expect(volley.conditions).toEqual({
+        Goblin: [{ condition: 'poisoned', status: 'applied', atlasId: 'dnd5e-poisoned', vitalsSynced: true }],
+      })
     })
   })
 
@@ -340,7 +650,7 @@ describe('firing a cast', () => {
     const volley = await fireShots({
       spell: 'Eldritch Blast',
       shots: [ARCHMAGE],
-      damageFormula: '1d10',
+      damage: [{ formula: '1d10', type: null }],
       attack: () => Promise.resolve(null),
       rollDamage: () => Promise.resolve(null),
       play: id => void played.push(id),
@@ -379,5 +689,273 @@ describe('a miss', () => {
 
   it('stays where it is for two tokens on one spot', () => {
     expect(missPoint({ x: 5, y: 5 }, { x: 5, y: 5 }, 70, 1)).toEqual({ x: 5, y: 5 })
+  })
+})
+
+describe('a weapon at a token (MYDND-319)', () => {
+  const ORC: Shot = { id: 'o', label: 'Orc', ac: 13 }
+
+  it("crits on the sheet's lowered face, and still doubles only the dice", async () => {
+    const rolled: string[] = []
+    const volley = await fireShots({
+      spell: 'Longsword',
+      shots: [ORC],
+      damage: [{ formula: '1d8+3', type: 'slashing' }],
+      critFrom: 19,
+      attack: () => Promise.resolve({ total: 19 + 5, modifier: 5 }),
+      rollDamage: formula => {
+        rolled.push(formula)
+        return Promise.resolve({ total: 9 })
+      },
+      play: () => {},
+      hurt: () => Promise.resolve(null),
+    })
+    expect(volley.criticals).toBe(1)
+    expect(rolled).toEqual(['2d8+3'])
+    expect(verdict(18, 23, 13, 19)).toBe('hit')
+    expect(verdict(19, 6, 30, 19)).toBe('critical')
+  })
+
+  // A Flame Tongue's fire is resisted where its slashing is not.
+  it('rolls each damage part and hurts with each part its own type', async () => {
+    const hurt: [number, string | null][] = []
+    const labels: string[] = []
+    const volley = await fireShots({
+      spell: 'Flame Tongue',
+      shots: [ORC],
+      damage: [
+        { formula: '1d8+3', type: 'slashing' },
+        { formula: '2d6', type: 'fire' },
+      ],
+      attack: () => Promise.resolve({ total: 15, modifier: 5 }),
+      rollDamage: (formula, label) => {
+        labels.push(label)
+        return Promise.resolve({ total: formula === '2d6' ? 7 : 8 })
+      },
+      play: () => {},
+      hurt: (_, amount, type) => {
+        hurt.push([amount, type])
+        return Promise.resolve({ dealt: type === 'fire' ? 3 : amount, defence: type === 'fire' ? 'resistant' : null, current: 4, max: 15 })
+      },
+    })
+    expect(labels).toEqual(['Flame Tongue damage', 'Flame Tongue extra damage'])
+    expect(hurt).toEqual([
+      [8, 'slashing'],
+      [7, 'fire'],
+    ])
+    expect(volley.damage).toBe(11)
+    expect(volleySummary('Flame Tongue', volley)).toBe('Flame Tongue: hit, 11 damage. Orc is resistant. Orc 4 of 15 HP')
+  })
+
+  it('says a pull is a pull', async () => {
+    const volley = await fireShots({
+      spell: 'Thorn Whip',
+      shots: [ORC],
+      damage: [],
+      attack: () => Promise.resolve({ total: 15, modifier: 5 }),
+      rollDamage: () => Promise.resolve(null),
+      play: () => {},
+      hurt: () => Promise.resolve(null),
+      push: () => ({ feet: 10, stop: null }),
+      pull: true,
+    })
+    expect(volleySummary('Thorn Whip', volley)).toBe('Thorn Whip: hit. Orc pulled 10 ft')
+  })
+
+  it('makes the single-attack spells a player is likely to give an effect roll to hit', () => {
+    expect(attackCount('Chill Touch', 0, 1)).toBe(1)
+    expect(attackCount('Thorn Whip', 0, 1)).toBe(1)
+    expect(attackCount('Fireball', 3, 5)).toBeNull()
+  })
+})
+
+describe('reaction-AC prompt before damage (MYDND-324)', () => {
+  const ARCHMAGE: Shot = { id: 'a', label: 'Archmage', ac: 17 }
+  const KNIGHT: Shot = { id: 'k', label: 'Knight', ac: 18 }
+
+  it('accepted Shield turns a hit into a miss, deflects the bolt, and skips damage, HP, push and conditions', async () => {
+    const events: string[] = []
+    const volley = await fireShots({
+      spell: 'Eldritch Blast',
+      shots: [ARCHMAGE],
+      damage: [{ formula: '1d10', type: 'force' }],
+      attackKind: 'ranged',
+      attack: () => Promise.resolve({ total: 19, modifier: 7 }),
+      rollDamage: () => {
+        events.push('damage')
+        return Promise.resolve({ total: 8 })
+      },
+      play: (_, miss) => {
+        events.push(miss ? 'play:miss' : 'play:hit')
+      },
+      hurt: () => {
+        events.push('hurt')
+        return Promise.resolve({ dealt: 8, defence: null, current: 162, max: 170 })
+      },
+      push: () => {
+        events.push('push')
+        return { feet: 10, stop: null }
+      },
+      condition: { conditions: ['poisoned'], save: null },
+      inflict: () => {
+        events.push('inflict')
+        return Promise.resolve([])
+      },
+      react: hit => {
+        events.push(`react:${hit.total}:${hit.ac}:${hit.attackKind}`)
+        return Promise.resolve({ accepted: true, name: 'Shield', bonus: 5, untilNextTurn: true })
+      },
+    })
+    expect(events).toEqual(['react:19:17:ranged', 'play:miss'])
+    expect(volley.hits).toBe(0)
+    expect(volley.misses).toBe(1)
+    expect(volley.damage).toBe(0)
+    expect(volley.blocked).toEqual(['Archmage blocked with Shield'])
+    expect(volleySummary('Eldritch Blast', volley)).toBe('Eldritch Blast: missed. Archmage blocked with Shield')
+  })
+
+  it('declined reaction proceeds with normal hit bolt, damage, HP and push', async () => {
+    const events: string[] = []
+    const volley = await fireShots({
+      spell: 'Fire Bolt',
+      shots: [ARCHMAGE],
+      damage: [{ formula: '1d10', type: 'fire' }],
+      attack: () => Promise.resolve({ total: 19, modifier: 7 }),
+      rollDamage: () => {
+        events.push('damage')
+        return Promise.resolve({ total: 9 })
+      },
+      play: (_, miss) => {
+        events.push(miss ? 'play:miss' : 'play:hit')
+      },
+      hurt: () => {
+        events.push('hurt')
+        return Promise.resolve({ dealt: 9, defence: null, current: 161, max: 170 })
+      },
+      push: () => {
+        events.push('push')
+        return { feet: 10, stop: null }
+      },
+      react: () => {
+        events.push('react')
+        return Promise.resolve({ accepted: false, name: 'Shield', bonus: 5, untilNextTurn: true })
+      },
+    })
+    expect(events).toEqual(['react', 'play:hit', 'damage', 'hurt', 'push'])
+    expect(volley.hits).toBe(1)
+    expect(volley.damage).toBe(9)
+    expect(volley.blocked).toBeUndefined()
+  })
+
+  it('never prompts on a critical hit or an unjudged target with no AC', async () => {
+    let prompts = 0
+    const react = () => {
+      prompts += 1
+      return Promise.resolve({ accepted: true, name: 'Shield', bonus: 5, untilNextTurn: true })
+    }
+    const crit = await fireShots({
+      spell: 'Longsword',
+      shots: [{ id: 'a', label: 'Archmage', ac: 25 }],
+      damage: [{ formula: '1d8', type: 'slashing' }],
+      attack: () => Promise.resolve({ total: 26, modifier: 6 }), // natural 20
+      rollDamage: () => Promise.resolve({ total: 10 }),
+      play: () => {},
+      hurt: () => Promise.resolve({ dealt: 10, defence: null, current: 160, max: 170 }),
+      react,
+    })
+    const unjudged = await fireShots({
+      spell: 'Longsword',
+      shots: [{ id: 'u', label: 'Mystery', ac: null }],
+      damage: [{ formula: '1d8', type: 'slashing' }],
+      attack: () => Promise.resolve({ total: 15, modifier: 5 }),
+      rollDamage: () => Promise.resolve({ total: 6 }),
+      play: () => {},
+      hurt: () => Promise.resolve(null),
+      react,
+    })
+    expect(prompts).toBe(0)
+    expect(crit.criticals).toBe(1)
+    expect(unjudged.unjudged).toBe(1)
+  })
+
+  it('carries untilNextTurn Shield +5 AC across remaining beams of a volley without re-prompting', async () => {
+    const rolls = [
+      { total: 19, modifier: 7 }, // hits 17, blocked by Shield (+5 -> 22)
+      { total: 21, modifier: 7 }, // misses boosted AC 22 without re-prompting
+      { total: 22, modifier: 7 }, // hits boosted AC 22 without re-prompting
+    ]
+    let i = 0
+    let prompts = 0
+    const volley = await fireShots({
+      spell: 'Eldritch Blast',
+      shots: [ARCHMAGE, ARCHMAGE, ARCHMAGE],
+      damage: [{ formula: '1d10', type: 'force' }],
+      attack: () => Promise.resolve(rolls[i++]),
+      rollDamage: () => Promise.resolve({ total: 7 }),
+      play: () => {},
+      hurt: () => Promise.resolve({ dealt: 7, defence: null, current: 163, max: 170 }),
+      react: () => {
+        prompts += 1
+        return Promise.resolve({ accepted: true, name: 'Shield', bonus: 5, untilNextTurn: true })
+      },
+    })
+    expect(prompts).toBe(1)
+    expect(volley.hits).toBe(1)
+    expect(volley.misses).toBe(2)
+    expect(volley.damage).toBe(7)
+    expect(volleySummary('Eldritch Blast', volley)).toBe(
+      'Eldritch Blast: 1 of 3 hit, 7 damage. Archmage blocked with Shield. Archmage 163 of 170 HP',
+    )
+  })
+
+  it('does not carry single-attack Parry onto later shots, and does not re-prompt the same target', async () => {
+    const rolls = [
+      { total: 19, modifier: 7 }, // hits 18, blocked by Parry (+2 single attack)
+      { total: 19, modifier: 7 }, // Knight AC is still 18 and reaction spent -> hits without re-prompting
+    ]
+    let i = 0
+    let prompts = 0
+    const volley = await fireShots({
+      spell: 'Scorching Ray',
+      shots: [KNIGHT, KNIGHT],
+      damage: [{ formula: '2d6', type: 'fire' }],
+      attack: () => Promise.resolve(rolls[i++]),
+      rollDamage: () => Promise.resolve({ total: 8 }),
+      play: () => {},
+      hurt: () => Promise.resolve({ dealt: 8, defence: null, current: 44, max: 52 }),
+      react: () => {
+        prompts += 1
+        return Promise.resolve({ accepted: true, name: 'Parry', bonus: 2, untilNextTurn: false })
+      },
+    })
+    expect(prompts).toBe(1)
+    expect(volley.hits).toBe(1)
+    expect(volley.misses).toBe(1)
+  })
+
+  it('still prompts on a later beam when an earlier beam was outside the reaction margin', async () => {
+    const rolls = [
+      { total: 24, modifier: 7 }, // outside +5 margin -> react returns null
+      { total: 19, modifier: 7 }, // inside +5 margin -> react prompts and blocks
+    ]
+    let i = 0
+    const seenTotals: number[] = []
+    const volley = await fireShots({
+      spell: 'Eldritch Blast',
+      shots: [ARCHMAGE, ARCHMAGE],
+      damage: [{ formula: '1d10', type: 'force' }],
+      attack: () => Promise.resolve(rolls[i++]),
+      rollDamage: () => Promise.resolve({ total: 6 }),
+      play: () => {},
+      hurt: () => Promise.resolve({ dealt: 6, defence: null, current: 164, max: 170 }),
+      react: hit => {
+        seenTotals.push(hit.total)
+        if (hit.total >= hit.ac + 5) return Promise.resolve(null)
+        return Promise.resolve({ accepted: true, name: 'Shield', bonus: 5, untilNextTurn: true })
+      },
+    })
+    expect(seenTotals).toEqual([24, 19])
+    expect(volley.hits).toBe(1)
+    expect(volley.misses).toBe(1)
   })
 })

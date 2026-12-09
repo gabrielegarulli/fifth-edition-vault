@@ -3,7 +3,12 @@ import { fmtMod } from '@vault/derive/dnd5e.js'
 
 import { initiativeMod } from '../../../catalogs'
 import { useCompendium } from '../../../compendium/host'
-import type { MonsterRow } from '../../../compendium'
+import {
+  isScalableCr,
+  scaledMonsterName,
+  scaleStatblock,
+  type MonsterRow,
+} from '../../../compendium'
 import { useRoll } from '../../../dice/host'
 import { addToEncounter, type EncounterState } from '../../store/encounter'
 import type { MonsterEncounter } from '../../../catalogs/host'
@@ -32,16 +37,27 @@ export function useAddMonster(update: (transform: (s: EncounterState) => Encount
   const roll = useRoll()
 
   return useCallback(
-    async (m: Pick<MonsterRow, 'id' | 'name' | 'path'>): Promise<void> => {
+    async (
+      m: Pick<MonsterRow, 'id' | 'name' | 'path' | 'cr'>,
+      scaledCr: number | null = null,
+    ): Promise<void> => {
       const detail = await monsters.detail(m.id)
-      const fence = detail?.fence ?? null
+      const baseFence = detail?.fence ?? null
+      const canScale =
+        baseFence !== null && isScalableCr(m.cr) && isScalableCr(scaledCr) && scaledCr !== m.cr
+      const fence =
+        canScale && isScalableCr(m.cr) && isScalableCr(scaledCr)
+          ? scaleStatblock(baseFence, m.cr, scaledCr).fence
+          : baseFence
+      const displayName = canScale && isScalableCr(scaledCr) ? scaledMonsterName(m.name, scaledCr) : m.name
+      const storedCr = canScale && isScalableCr(scaledCr) ? scaledCr : null
       const hp = Number(fence?.hp)
       const ac = Number(fence?.ac)
       const dexMod = initiativeMod(fence?.initiative) ?? 0
       const outcome = await roll(
         fmtMod(dexMod),
-        `${m.name} — Initiative`,
-        { name: m.name, notePath: m.path },
+        `${displayName} — Initiative`,
+        { name: displayName, notePath: m.path },
         undefined,
         'initiative',
       )
@@ -49,7 +65,8 @@ export function useAddMonster(update: (transform: (s: EncounterState) => Encount
         addToEncounter(s, [
           {
             monsterId: m.id,
-            name: m.name,
+            scaledCr: storedCr,
+            name: displayName,
             kind: 'monster',
             dexMod,
             // Null when there was no scene to roll in: "leave it for the GM",
@@ -80,5 +97,5 @@ export function useMonsterEncounter(monster: MonsterRow | null): MonsterEncounte
   const addMonster = useAddMonster(update)
   if (!monster || !activeCampaignId) return null
   const count = encounter.combatants.filter(c => c.kind === 'monster' && c.monsterId === monster.id).length
-  return { add: () => addMonster(monster), count, busy }
+  return { add: (scaledCr?: number | null) => addMonster(monster, scaledCr ?? null), count, busy }
 }

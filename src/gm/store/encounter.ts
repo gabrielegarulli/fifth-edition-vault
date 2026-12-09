@@ -48,6 +48,7 @@ export interface Combatant {
   characterId: string | null
   monsterId: string | null
   tokenId: string | null
+  scaledCr: number | null
   initiative: number | null
   dexMod: number
   hp: number
@@ -194,6 +195,46 @@ export function setCombatantHp(state: EncounterState, id: string, hp: number): E
     combatants: state.combatants.map(c =>
       c.id === id ? { ...c, hp: Math.max(0, Math.min(c.maxHp > 0 ? c.maxHp : hp, Math.floor(hp))) } : c,
     ),
+  }
+}
+
+/**
+ * Rescale one monster combatant in place (MYDND-301).
+ *
+ * Preserves damage already taken when hurt (`maxHp - hp`), sets full HP when
+ * unhurt, updates `dexMod` for future rolls, and leaves already-rolled
+ * `initiative` untouched so combat order does not jump unexpectedly.
+ */
+export function rescaleCombatant(
+  state: EncounterState,
+  id: string,
+  patch: {
+    scaledCr: number | null
+    name: string
+    maxHp: number | null
+    ac: number | null
+    dexMod: number | null
+  },
+): EncounterState {
+  return {
+    ...state,
+    combatants: state.combatants.map(c => {
+      if (c.id !== id) return c
+      const scaledMax =
+        patch.maxHp !== null && Number.isFinite(patch.maxHp) && patch.maxHp > 0 ? Math.floor(patch.maxHp) : null
+      const damageTaken = c.maxHp > 0 ? Math.max(0, c.maxHp - c.hp) : 0
+      const nextMaxHp = scaledMax ?? c.maxHp
+      const nextHp = scaledMax !== null ? Math.max(0, nextMaxHp - damageTaken) : c.hp
+      return {
+        ...c,
+        scaledCr: patch.scaledCr,
+        name: patch.name,
+        hp: nextHp,
+        maxHp: nextMaxHp,
+        ac: patch.ac !== null && Number.isFinite(patch.ac) ? patch.ac : c.ac,
+        dexMod: patch.dexMod !== null && Number.isFinite(patch.dexMod) ? patch.dexMod : c.dexMod,
+      }
+    }),
   }
 }
 

@@ -167,7 +167,7 @@ export default function FeatsPage() {
         <>
           <header className="bst-header">
             <div className="bst-titles">
-              <h2 className="bst-title">Feats</h2>
+              <h1 className="bst-title">Feats</h1>
               <span className="bst-count">{countLabel(catalog.filtered.length, rows.length)}</span>
               <NewNoteButton kind="feat" label="feat" />
             </div>
@@ -238,9 +238,9 @@ export default function FeatsPage() {
                     <section key={shelf.id} data-shelf={shelf.id} aria-labelledby={`shelf-${shelf.id}`} className="bst-shelf">
                       <div className="bst-shelf-head">
                         <Dot shelf={shelf} large />
-                        <h3 id={`shelf-${shelf.id}`} className="bst-shelf-title">
+                        <h2 id={`shelf-${shelf.id}`} className="bst-shelf-title">
                           {shelf.label}
-                        </h3>
+                        </h2>
                         <span className="bst-shelf-when">{shelf.when}</span>
                         <span className="bst-spacer" />
                         {onShelf.length > limit && (
@@ -275,7 +275,7 @@ export default function FeatsPage() {
         <>
           <header className="bst-header bst-header--narrow">
             <div className="bst-titles">
-              <h2 className="bst-title">Feats</h2>
+              <h1 className="bst-title">Feats</h1>
               <span className="bst-count">{catalog.filtered.length.toLocaleString('en-US')}</span>
               <NewNoteButton kind="feat" label="feat" />
               <span className="bst-spacer" />
@@ -300,11 +300,11 @@ export default function FeatsPage() {
             {body ??
               shelves.map(({ shelf, rows: onShelf }) => (
                 <section key={shelf.id} data-shelf={shelf.id} aria-labelledby={`shelf-${shelf.id}`}>
-                  <h3 id={`shelf-${shelf.id}`} className="bst-group-head">
+                  <h2 id={`shelf-${shelf.id}`} className="bst-group-head">
                     <Dot shelf={shelf} />
                     {shelf.label}
                     <span className="bst-group-count">{onShelf.length}</span>
-                  </h3>
+                  </h2>
                   {onShelf.map(feat => (
                     <FeatListRow
                       key={feat.id}

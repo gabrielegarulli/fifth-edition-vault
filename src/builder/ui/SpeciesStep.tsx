@@ -46,9 +46,9 @@ import {
   type StepContext,
 } from '../../choices'
 import { useCompendium } from '../../compendium/host'
-import { isLegacyEdition, sourceLabel, type FeatRow, type SpeciesRow, type SpellRow } from '../../compendium'
+import { isLegacyEdition, languagesByName, sourceLabel, type FeatRow, type SpeciesRow, type SpellRow } from '../../compendium'
 import { stripPreamble } from '../../platform'
-import { useDetail } from '../../platform/host'
+import { useCatalogRows, useDetail } from '../../platform/host'
 import {
   Banner,
   Message,
@@ -97,7 +97,7 @@ export function SpeciesStep({
     <>
       {listing ? (
         <>
-          <h3 className="bst-cb-h1">Choose a species</h3>
+          <h2 className="bst-cb-h1">Choose a species</h2>
           <p className="bst-cb-lede">Grouped by where each species comes from. Picking one shows it before it is chosen.</p>
           {!draft.race ? <Banner kind="error">A species is needed before the character can be saved.</Banner> : null}
           {changing && draft.race ? (
@@ -199,6 +199,8 @@ function SpeciesCard({
 }) {
   const compendium = useCompendium()
   const { detail } = useDetail(compendium.species, row?.id ?? null)
+  // A homebrew language is offered to a species' language pick too (MYDND-332).
+  const languageNotes = useCatalogRows(() => languagesByName(compendium.languages.list()))
   // Versatile, Custom Lineage's Feat (MYDND-244). The background's origin feat
   // may not be taken again unless its note says it is repeatable.
   const grant = feat ? speciesFeatGrant(race, draft.race) : null
@@ -238,7 +240,7 @@ function SpeciesCard({
       <div className="bst-cb-card-h">
         <Initial name={name} large />
         <div className="bst-cb-card-names">
-          <h3 className="bst-cb-card-title">{name}</h3>
+          <h2 className="bst-cb-card-title">{name}</h2>
           <p className="bst-cb-card-sub">
             {[row?.source ? sourceLabel(row.source) : null, row?.size, row?.speed != null ? `Speed ${row.speed} ft.` : null]
               .filter(Boolean)
@@ -253,10 +255,10 @@ function SpeciesCard({
 
       <NoteProblems kind="species" fence={detail?.fence ?? null} />
 
-      <h4 className="bst-cb-sub">Traits</h4>
+      <h3 className="bst-cb-sub">Traits</h3>
       <TraitsPreview catalog={compendium.species} row={row} />
 
-      <h4 className="bst-cb-sub">Choices</h4>
+      <h3 className="bst-cb-sub">Choices</h3>
       {asks ? (
         <div className="bst-cb-grid2">
           {sizes.length > 1 ? (
@@ -357,7 +359,7 @@ function SpeciesCard({
                   count={choice.count}
                   label={i => (choice.count === 1 ? kindLabel : `${kindLabel} ${i + 1}`)}
                   picks={proficiencyPicks(draft.race, choice)}
-                  options={speciesProficiencyOptions(choice, { weaponNames })}
+                  options={speciesProficiencyOptions(choice, { weaponNames, languageNotes })}
                   disabled={v => had.has(v)}
                   placeholder="— Choose"
                   onChange={picks => setDraft(d => withSpeciesProficiencyPicks(d, choice.key, picks))}
@@ -375,7 +377,7 @@ function SpeciesCard({
       {isLegacyEdition(row?.edition) ? <p className="bst-cb-note">{LEGACY_INCREASE_NOTE}</p> : null}
       {grant && feat ? (
         <>
-          <h4 className="bst-cb-sub">{speciesFeatText(grant).label}</h4>
+          <h3 className="bst-cb-sub">{speciesFeatText(grant).label}</h3>
           <SpeciesFeatPicker grant={grant} draft={draft} setDraft={setDraft} taken={taken} problems={problems} {...feat} />
         </>
       ) : null}

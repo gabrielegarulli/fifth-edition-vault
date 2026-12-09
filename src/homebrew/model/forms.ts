@@ -1,3 +1,6 @@
+// What each note builder's form holds (MYDND-233, MYDND-308), its vocabularies, a
+// blank form per kind, and a form prefilled from a route's query.
+
 import type { FeatKind } from '../../compendium'
 import type { BuilderKind } from './kinds'
 import type { EffectForm } from './effects'
@@ -36,6 +39,19 @@ export interface SpellForm extends Common {
 
 export interface ConditionForm extends Common {
   kind: 'condition'
+}
+
+/** The four tables a language is on (MYDND-332); `''` is none, which a homebrew tongue may be. */
+export const LANGUAGE_TYPES = ['', 'standard', 'rare', 'exotic', 'secret'] as const
+export type LanguageType = (typeof LANGUAGE_TYPES)[number]
+
+export interface LanguageForm extends Common {
+  kind: 'language'
+  languageType: LanguageType
+  script: string
+  /** Comma-separated, written as a list: "Elves, Fey". */
+  typicalSpeakers: string
+  origin: string
 }
 
 export interface ItemForm extends Common {
@@ -84,7 +100,58 @@ export interface FeatForm extends Common {
   benefits: BenefitForm[]
 }
 
-export type BuilderForm = SpellForm | ConditionForm | ItemForm | MagicItemForm | FeatForm
+/** A species' trait, or a subclass's feature without its level: a name, its text, and what it does on the sheet. */
+export interface TraitForm {
+  name: string
+  text: string
+  effects: EffectForm[]
+}
+
+export interface SpeciesForm extends Common {
+  kind: 'species'
+  creatureType: string
+  /** `Small`, `Medium`, `Large`: more than one is "chosen when you select this species". */
+  sizes: string[]
+  /** In feet, walking. */
+  speed: string
+  /** In feet; blank for none. */
+  darkvision: string
+  traits: TraitForm[]
+  /** Languages every member speaks: `Common`. */
+  languages: string[]
+  /** How many more languages the player picks; blank or `0` for none. */
+  languageChoices: string
+}
+
+export interface BackgroundForm extends Common {
+  kind: 'background'
+  /** The feat it grants, by its note's title; blank for none. */
+  originFeat: string
+  /** The three scores it can raise, or none. */
+  abilities: string[]
+  /** Skill slugs, as `VAULT_SKILLS` spells them: `sleight_of_hand`. */
+  skills: string[]
+  /** Tools by name, as the tool list spells them: `Tinker's Tools`. */
+  tools: string[]
+}
+
+export interface FeatureForm extends TraitForm {
+  /** 1 to 20, the class level it arrives at. */
+  level: string
+}
+
+export interface SubclassForm extends Common {
+  kind: 'subclass'
+  /** The parent class's title, as its note writes it: `Fighter`. */
+  className: string
+  /** The parent class note's `source`: what `class_source` names. */
+  classSource: string
+  /** What the book calls the class's subclasses: `Fighter Subclass`, `Martial Archetype`. */
+  subclassTitle: string
+  features: FeatureForm[]
+}
+
+export type BuilderForm = SpellForm | ConditionForm | LanguageForm | ItemForm | MagicItemForm | FeatForm | SpeciesForm | BackgroundForm | SubclassForm
 
 export type FormOf<K extends BuilderKind> = Extract<BuilderForm, { kind: K }>
 
@@ -175,7 +242,12 @@ export const FEAT_KINDS: ReadonlyArray<{ value: FeatKind; label: string }> = [
   { value: 'epic_boon', label: 'Epic boon' },
 ]
 
-export const isWeaponType = (itemType: string): boolean => /\bweapon\b/i.test(itemType)
+export const SIZES = ['Tiny', 'Small', 'Medium', 'Large'] as const
+
+/** The creature types a playable species has been, the commonest first. */
+export const CREATURE_TYPES = ['Humanoid', 'Fey', 'Construct', 'Elemental', 'Monstrosity', 'Plant', 'Celestial', 'Fiend', 'Dragon', 'Undead'] as const
+
+export const isWeaponType =(itemType: string): boolean => /\bweapon\b/i.test(itemType)
 export const isArmorType = (itemType: string): boolean => /\barmou?r\b/i.test(itemType) || itemType === 'Shield'
 
 /** A blank form for `kind`, the source and nothing else filled in. */
@@ -200,6 +272,7 @@ export function emptyForm<K extends BuilderKind>(kind: K, source: string): FormO
       upcastEvery: '1',
     },
     condition: { ...common, kind: 'condition' },
+    language: { ...common, kind: 'language', languageType: 'standard', script: '', typicalSpeakers: '', origin: '' },
     item: {
       ...common,
       kind: 'item',
@@ -240,6 +313,19 @@ export function emptyForm<K extends BuilderKind>(kind: K, source: string): FormO
       description: 'You gain the following benefits.',
       benefits: [{ name: '', text: '', effects: [] }],
     },
+    species: {
+      ...common,
+      kind: 'species',
+      creatureType: 'Humanoid',
+      sizes: ['Medium'],
+      speed: '30',
+      darkvision: '',
+      traits: [],
+      languages: ['Common'],
+      languageChoices: '',
+    },
+    background: { ...common, kind: 'background', originFeat: '', abilities: [], skills: [], tools: [] },
+    subclass: { ...common, kind: 'subclass', className: '', classSource: '', subclassTitle: '', features: [] },
   }
   return forms[kind]
 }
@@ -279,6 +365,16 @@ export function prefilledForm<K extends BuilderKind>(kind: K, source: string, qu
       if (rarity) form.rarity = rarity
       if (query.get('requiresAttunement') === 'true') form.requiresAttunement = true
       if (weight) form.weight = weight
+      break
+    }
+    case 'subclass': {
+      // A class's "New homebrew subclass" (MYDND-308), or a conversion's stub.
+      const className = query.get('class')?.trim()
+      if (className) form.className = className
+      const classSource = query.get('classSource')?.trim()
+      if (classSource) form.classSource = classSource
+      const title = query.get('subclassTitle')?.trim()
+      if (title) form.subclassTitle = title
       break
     }
     default:

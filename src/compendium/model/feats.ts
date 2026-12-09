@@ -16,7 +16,7 @@ import type { ParseYaml, VaultSource } from '../../platform'
 
 /**
  * Feats. **Designed here first, then written to** — `export-feats-to-lore.ts` in
- * `C:\DnD\5etools\mcp-server` emits these notes, and was written against this
+ * `C:\DnD\5etools\dnd-rules-engine` emits these notes, and was written against this
  * reader rather than the other way round (MYDND-4).
  *
  * Frontmatter was modelled on `content_feat`'s columns — `(name, source_slug,
@@ -274,7 +274,7 @@ export function createFeats(source: VaultSource, parseYaml: ParseYaml): FeatCata
  * means, on the side that consumes it, so a reader can check an export rather
  * than trust it. `src/__verify__/realVault.test.ts` asserts the frontmatter and
  * the fence agree on a sample of real notes — which is the only check there is
- * that the exporter in `C:\DnD\5etools\mcp-server` did its arithmetic, since no
+ * that the exporter in `C:\DnD\5etools\dnd-rules-engine` did its arithmetic, since no
  * CI can run it.
  */
 export function countsFromFence(fence: FeatFence | null): { benefits: number; modelled: number } {
@@ -299,7 +299,7 @@ export function countsFromFence(fence: FeatFence | null): { benefits: number; mo
  * sub-parts, like Defense, is one sentence, and `sheetBenefits.js` in
  * `@vault/derive` merges on the same test (`benefits.length === 1 && !name`).
  *
- * The exporter in `C:\DnD\5etools\mcp-server` must count the same way; notes
+ * The exporter in `C:\DnD\5etools\dnd-rules-engine` must count the same way; notes
  * exported before it did carry one more than this returns, and the real-vault
  * suite says so.
  */

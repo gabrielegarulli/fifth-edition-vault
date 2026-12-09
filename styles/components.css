@@ -1,0 +1,276 @@
+/* components.css: The unlayered component classes, and the sheet's four visual roles (MYDND-44). Imported, in order, by index.css. */
+
+/*
+ * The component classes are deliberately UNLAYERED.
+ *
+ * Obsidian's own `button { background; box-shadow; color }` rules are not in a
+ * cascade layer, and unlayered CSS beats layered CSS whatever the specificity.
+ * Inside `@layer components` these lost to the stock grey button: list rows
+ * rendered as a stack of buttons, and the active nav tile and selected chips
+ * never showed (MYDND-19). Unlayered, the scoped `.my-dnd-vault .list-row`
+ * (0-2-0) outranks Obsidian's `button:hover` (0-1-1). Utilities are compiled
+ * `important`, so a utility on the element still overrides a class here.
+ * `src/styles.test.ts` guards this.
+ */
+
+/* Navigation / secondary action button */
+.btn-ui-primary {
+  @apply cursor-pointer rounded-obs-s border-none bg-transparent px-2 py-1 text-ui-smaller text-muted shadow-none transition-colors hover:bg-background-modifier-hover hover:text-normal;
+}
+
+/* Active navigation button */
+.btn-ui-primary-active {
+  @apply cursor-pointer rounded-obs-s border-transparent bg-interactive-accent px-2 py-1 text-ui-smaller text-on-accent shadow-none transition-colors hover:bg-interactive-accent-hover;
+}
+
+/* Inline link / action button */
+.btn-ui-link {
+  @apply cursor-pointer border-none bg-transparent px-0 text-smaller text-muted shadow-none hover:text-normal hover:underline;
+}
+
+/*
+ * The sheet's four visual roles (MYDND-44). One look per kind of thing, so a
+ * glance says what a click will do:
+ *
+ * - a roll is `.roll-chip` — **the only accent on the sheet**, so anything in
+ *   the accent colour rolls;
+ * - a link to a note is `.note-link` — normal text, dotted, with an arrow;
+ * - an action that changes state is a plain Obsidian `<button>`, neutral;
+ * - a value you only read is plain text, with no border, fill or colour.
+ *
+ * Before this the accent marked rolls, spell links, slot pips, the XP award
+ * buttons, proficient saves and the HP bar, so it no longer said "click me".
+ */
+.roll-chip {
+  @apply inline-flex h-auto cursor-pointer items-center gap-1.5 rounded-obs-s border border-accent/40 bg-accent/15 px-1.5 py-0.5 font-mono font-semibold whitespace-nowrap tabular-nums text-accent shadow-none transition-colors hover:border-accent;
+}
+
+/* The die mark: a small hollow diamond, the same on every roll. */
+.roll-chip:disabled {
+  @apply cursor-default opacity-60;
+}
+
+.roll-chip::before {
+  content: "";
+  width: 0.45em;
+  height: 0.45em;
+  flex: none;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+  transform: rotate(45deg);
+  opacity: 0.75;
+}
+
+.note-link {
+  @apply h-auto cursor-pointer border-none bg-transparent p-0 text-left text-normal underline decoration-faint decoration-dotted underline-offset-4 shadow-none hover:decoration-normal;
+}
+
+/* Clickable movement speed on the character sheet when Atlas VTT is installed (MYDND-320).
+   Neutral — the accent belongs to rolls — with a high-contrast pressed border and underline. */
+.speed-chip {
+  @apply inline-flex min-h-6 h-auto cursor-pointer items-center gap-1 rounded-obs-s border border-background-modifier-border bg-background-primary px-1.5 py-0.5 font-mono font-semibold whitespace-nowrap tabular-nums text-normal shadow-none transition-colors hover:border-normal;
+}
+
+.speed-chip[aria-pressed='true'] {
+  @apply border-normal bg-background-modifier-hover underline decoration-2 underline-offset-4;
+}
+
+.note-link::after {
+  content: " \2197";
+  font-size: 0.8em;
+  color: var(--text-faint);
+}
+
+/* A use of something — a slot, a resource, a charge. Filled is available;
+   the button is a 24px AA target and `::before` draws the 14px dot inside it. */
+.pip,
+.pip-spent {
+  @apply inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full border-none bg-transparent p-0 shadow-none hover:bg-transparent hover:shadow-none;
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+}
+
+.pip::before {
+  content: "";
+  @apply block h-3.5 w-3.5 rounded-full border-2 border-normal bg-normal transition-colors;
+}
+
+.pip:hover::before {
+  @apply border-muted;
+}
+
+.pip-spent::before {
+  content: "";
+  @apply block h-3.5 w-3.5 rounded-full border-2 border-faint bg-transparent transition-colors;
+}
+
+.pip-spent:hover::before {
+  @apply border-muted;
+}
+
+/* The sheet's tab bar. */
+.sheet-tab {
+  @apply h-auto cursor-pointer rounded-none border-0 border-b-2 border-transparent bg-transparent px-2.5 pt-2 pb-1.5 text-smaller font-semibold whitespace-nowrap text-muted shadow-none hover:text-normal;
+}
+
+.sheet-tab-active {
+  @apply h-auto cursor-pointer rounded-none border-0 border-b-2 border-normal bg-transparent px-2.5 pt-2 pb-1.5 text-smaller font-semibold whitespace-nowrap text-normal shadow-none;
+}
+
+/* A row in a popover menu: the ⋮ menu, the cast-at-rank menu. */
+.menu-item {
+  @apply flex h-auto w-full cursor-pointer items-center justify-between gap-3 rounded-obs-s border-none bg-transparent px-2 py-1.5 text-left text-smaller text-normal shadow-none hover:bg-background-modifier-hover;
+}
+
+/* The narrow nav's tabs along the bottom (MYDND-122, `ui/NarrowNav.tsx`). The
+   active tab's icon sits in a filled pill, which is drawn on a span inside it. */
+.nav-tab {
+  @apply flex h-full cursor-pointer flex-col items-center justify-center gap-0.5 rounded-none border-none bg-transparent p-0 text-ui-smaller text-muted shadow-none hover:text-normal;
+}
+
+.nav-tab-active {
+  @apply flex h-full cursor-pointer flex-col items-center justify-center gap-0.5 rounded-none border-none bg-transparent p-0 text-ui-smaller font-semibold text-normal shadow-none;
+}
+
+/* The wide nav's More menu (`ui/MainNav.tsx`), under its button. */
+.nav-more-menu {
+  @apply absolute top-full right-0 z-40 mt-1 flex max-h-112 min-w-48 flex-col overflow-y-auto rounded-obs-m border border-background-modifier-border bg-background-primary p-1;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+}
+
+/* What dims the page while the More sheet is open. Against `.my-dnd-vault`,
+   which is `relative`; the tab bar and the sheet sit above it at z-30. */
+.nav-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: rgb(0 0 0 / 0.45);
+}
+
+/* Framed panel/table container */
+.panel-container {
+  @apply overflow-hidden rounded-obs-m border border-background-modifier-border;
+}
+
+/* Table or panel list row */
+.panel-row {
+  @apply flex items-center gap-2 border-b border-background-modifier-border px-3 py-1.5 last:border-b-0;
+}
+
+/* Compact framed chip. (Its accent-bordered `-active` twin marked proficient
+   saves until MYDND-44 moved saves into the ability cards.) */
+.chip-compact {
+  @apply flex items-center gap-1 rounded-obs-s border border-background-modifier-border px-1.5 py-0.5;
+}
+
+/* Primary title label in catalog and table rows */
+.cell-title {
+  @apply min-w-0 flex-1 truncate text-normal;
+}
+
+/* Catalog list row button (matching homepage table row listing style) */
+.list-row {
+  @apply flex h-auto w-full cursor-pointer items-center gap-2 border-b border-background-modifier-border bg-transparent px-3 pt-2.5 pb-3 text-left text-normal shadow-none transition-colors last:border-b-0 hover:bg-background-modifier-hover;
+}
+
+.list-row-selected {
+  @apply flex h-auto w-full cursor-pointer items-center gap-2 border-b border-background-modifier-border bg-background-modifier-hover px-3 pt-2.5 pb-3 text-left text-normal shadow-none transition-colors last:border-b-0;
+}
+
+/* Filter pill chip */
+.chip-filter {
+  @apply cursor-pointer rounded-full border border-background-modifier-border bg-transparent px-2.5 py-0.5 text-ui-smaller text-muted shadow-none transition-colors hover:bg-background-modifier-hover hover:text-normal;
+}
+
+.chip-filter-selected {
+  @apply cursor-pointer rounded-full border-transparent bg-interactive-accent px-2.5 py-0.5 text-ui-smaller text-on-accent shadow-none transition-colors hover:bg-interactive-accent-hover;
+}
+
+/* Category/level badge pill in catalog rows */
+.badge {
+  @apply shrink-0 rounded-obs-s bg-background-modifier-hover px-1.5 py-0.5 text-smallest font-semibold uppercase tracking-wide text-muted;
+}
+
+.my-dnd-vault {
+  /* Fill the ItemView's content area. The pane is the viewport now — there is
+     no window-sized frame to position against. */
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  color: var(--text-normal);
+  /* The inherited base, floored at 16px like every utility in
+     the theme — `--font-ui-small` alone is 13px. Anything that
+     carries no size utility (a bare `<code>`, an Obsidian-styled input) lands
+     here, so flooring the tokens without flooring this would leave gaps. */
+  font-size: max(16px, var(--font-ui-small));
+  /* The stacking context `.my-dnd-vault__blaze`'s `z-index: -1` stays inside:
+     above the pane's background, below every page, and nothing outside the
+     view is touched. Also what `absolute` positions against. */
+  position: relative;
+  isolation: isolate;
+}
+
+/* The ember background (`ui/BlazeBackground.tsx`). Out of the flex flow, and
+   never a hit target — a click lands on whatever page is above it. */
+.my-dnd-vault__blaze {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* The view's own `.view-content`, the root's parent: Obsidian pads it, which
+   framed the embers in a strip of the theme's colour (MYDND-121). Obsidian
+   unpads its own full-pane views the same way, with a class rule. The
+   directory refuses `el.style.x =` and `setCssStyles` (MYDND-187), so
+   `view.tsx` adds this class. The one rule outside the root on purpose: it
+   starts with `.my-dnd-vault`, so the scoping post-pass leaves it as written.
+   Two classes match Obsidian's `.workspace-leaf-content .view-content`, and a
+   plugin's stylesheet loads after the app's. */
+.my-dnd-vault-host.view-content {
+  padding: 0;
+}
+
+/* Temporary movement-range highlight mounted directly over an open Atlas VTT
+   map canvas (MYDND-320). Class-styled rather than inline so Obsidian's
+   directory gate sees no static style assignments, and pointer-transparent so
+   Atlas' own pan, zoom, drag and selection stay untouched. It lives in Atlas'
+   DOM, outside our root: it applies only because the scoping post-pass leaves
+   a selector that starts with `.my-dnd-vault` unscoped. */
+.my-dnd-vault__atlas-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* Every page roots in an opaque `.bst`, which would hide the embers entirely.
+   So in the frame — the root that carries `<main>`, not a hover card — the
+   page's `--bst-bg` moves down to the root, under the canvas, and the page root
+   goes clear. Cards and panels keep their own fills and sit over the embers.
+   Keyed on the frame and not the canvas: the embers are opt-in, and the page
+   needs this colour with them off. `--frame` is set by whatever mounts `App`
+   (`view.tsx`, the web build's `#root`); it was `:has(> .my-dnd-vault__main)`
+   until the directory's CSS lint counted it (MYDND-214). The two hexes are
+   `.bst`'s `--bst-bg`, dark and light; that variable is declared on `.bst` and
+   cannot be read from its ancestor. */
+.my-dnd-vault.my-dnd-vault--frame {
+  background: #17171a;
+}
+
+.my-dnd-vault.my-dnd-vault--frame:is(.theme-light *) {
+  background: #f7f7f9;
+}
+
+/* Three classes, to outrank `.my-dnd-vault .bst`, which comes later. */
+.my-dnd-vault .my-dnd-vault__main > .bst {
+  background: transparent;
+}

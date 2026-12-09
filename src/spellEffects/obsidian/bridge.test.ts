@@ -3,8 +3,14 @@ import type { App } from 'obsidian'
 
 import { fakeAtlas } from '../../test-support/atlasScene.stub.test'
 import type { RawToken } from '../model/beam'
-import { BOLT_SHOWN_MS } from '../model/beam'
+import { BOLT_SHOWN_MS, tokenRadius } from '../model/beam'
 import { aimPush, aimSpell, canAim, type ReadyAim } from './bridge'
+import { SHIELD_DEFAULT_LOOK } from '../model/reaction'
+import { effectFor } from '../model/sceneEffect'
+
+/** The spell's default effect, as a sheet with nothing assigned aims it (MYDND-319). */
+const aimNamed = (app: App, spell: string, character: Parameters<typeof aimSpell>[1], range?: string | null) =>
+  aimSpell(app, character, effectFor({}, 'spell', spell), range)
 
 /**
  * The bridge against a fake of Atlas 0.15.0's scene (MYDND-211). What this
@@ -25,7 +31,7 @@ const scene = (): Record<string, RawToken & Record<string, unknown>> => ({
 const asApp = (app: unknown): App => app as App
 
 const ready = (app: App, spell = 'Eldritch Blast'): ReadyAim => {
-  const aim = aimSpell(app, spell, CHARACTER, '120 feet')
+  const aim = aimNamed(app, spell, CHARACTER, '120 feet')
   if (aim.kind !== 'ready') throw new Error(`expected a ready aim, got ${aim.kind}`)
   return aim
 }
@@ -34,45 +40,48 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+/** A fence's backticks, spelled out so a note can be written inline. */
+const BT = '```'
+
 describe('when there is nothing to aim with', () => {
   it('asks nothing of an app with no workspace, as on the web', () => {
-    expect(aimSpell({} as App, 'Eldritch Blast', CHARACTER)).toEqual({ kind: 'none' })
+    expect(aimNamed({} as App, 'Eldritch Blast', CHARACTER)).toEqual({ kind: 'none' })
   })
 
   it('asks nothing with no Atlas map open', () => {
     const app = asApp({ workspace: { getLeavesOfType: () => [] } })
-    expect(aimSpell(app, 'Eldritch Blast', CHARACTER)).toEqual({ kind: 'none' })
+    expect(aimNamed(app, 'Eldritch Blast', CHARACTER)).toEqual({ kind: 'none' })
   })
 
   it('asks nothing of a view whose store has moved', () => {
     const fake = fakeAtlas(scene())
     const app = asApp({ workspace: { getLeavesOfType: () => [{ view: { atlasStore: {} } }, null, { view: null }] } })
-    expect(aimSpell(app, 'Eldritch Blast', CHARACTER)).toEqual({ kind: 'none' })
-    expect(aimSpell(asApp(fake.app()), 'Eldritch Blast', CHARACTER).kind).toBe('ready')
+    expect(aimNamed(app, 'Eldritch Blast', CHARACTER)).toEqual({ kind: 'none' })
+    expect(aimNamed(asApp(fake.app()), 'Eldritch Blast', CHARACTER).kind).toBe('ready')
   })
 
   // Fireball is cast at a point, not a creature: the negative control for the table.
   it('asks nothing for a spell that is not aimed at a creature', () => {
     const app = asApp(fakeAtlas(scene()).app())
-    expect(aimSpell(app, 'Shield', CHARACTER)).toEqual({ kind: 'none' })
-    expect(aimSpell(app, 'Fireball', CHARACTER)).toEqual({ kind: 'none' })
+    expect(aimNamed(app, 'Shield', CHARACTER)).toEqual({ kind: 'none' })
+    expect(aimNamed(app, 'Fireball', CHARACTER)).toEqual({ kind: 'none' })
   })
 
   it('no longer needs, or reads, the Atlas Spell Effects plugin', () => {
     const app = asApp({ plugins: { plugins: { 'atlas-spell-effects': { files: [] } } } })
-    expect(aimSpell(app, 'Eldritch Blast', CHARACTER)).toEqual({ kind: 'none' })
+    expect(aimNamed(app, 'Eldritch Blast', CHARACTER)).toEqual({ kind: 'none' })
   })
 })
 
 describe('when a token is missing', () => {
   it('says the caster is not on this map', () => {
     const app = asApp(fakeAtlas(scene()).app())
-    expect(aimSpell(app, 'Eldritch Blast', { name: 'Ilse', notePath: 'ilse.md' })).toEqual({ kind: 'no-caster' })
+    expect(aimNamed(app, 'Eldritch Blast', { name: 'Ilse', notePath: 'ilse.md' })).toEqual({ kind: 'no-caster' })
   })
 
   it('says the caster is alone', () => {
     const app = asApp(fakeAtlas({ m: scene().m }).app())
-    expect(aimSpell(app, 'Eldritch Blast', CHARACTER)).toEqual({ kind: 'no-targets' })
+    expect(aimNamed(app, 'Eldritch Blast', CHARACTER)).toEqual({ kind: 'no-targets' })
   })
 })
 
@@ -161,6 +170,39 @@ describe('a spell aimed at a token', () => {
       const fake = fakeAtlas(scene())
       void ready(asApp(fake.app())).play('a', true)
       expect(Math.abs(fake.drawn[0].points?.[1].y ?? 0)).toBe(105)
+    })
+
+    // MYDND-327: size 2 is 3×3 (r = 194 at 140 px cell), not 2×2 (r = 140).
+    it('sizes bolts, misses, on-target bursts and melee slashes to Atlas’ drawn footprint for Large/Huge tokens (MYDND-327)', () => {
+      vi.useFakeTimers()
+      const hugeRadius = tokenRadius(2, 140)
+      expect(hugeRadius).toBe(194)
+      const hugeScene = {
+        m: { ...scene().m, size: 2 },
+        a: { ...scene().a, size: 2 },
+      }
+      const fake = fakeAtlas(hugeScene)
+      void ready(asApp(fake.app())).play('a')
+      expect(fake.drawn[0].points?.[0]).toEqual({ x: hugeRadius, y: 0 })
+
+      void ready(asApp(fake.app())).play('a', true)
+      expect(Math.abs(fake.drawn[1].points?.[1].y ?? 0)).toBeCloseTo(hugeRadius * 1.5)
+
+      const burstAim = aimSpell(asApp(fake.app()), CHARACTER, { delivery: 'on-target', look: 'fire', color: '#ec7500' })
+      if (burstAim.kind !== 'ready') throw new Error(burstAim.kind)
+      void burstAim.play('a')
+      expect(fake.drawn[2].points).toEqual([
+        { x: 840, y: 0 },
+        { x: 840 + hugeRadius, y: 0 },
+      ])
+
+      const meleeAim = aimSpell(asApp(fake.app()), CHARACTER, { delivery: 'melee', look: 'fire', color: '#ec7500' })
+      if (meleeAim.kind !== 'ready') throw new Error(meleeAim.kind)
+      void meleeAim.play('a')
+      expect(fake.drawn[3].points).toEqual([
+        { x: 840, y: -hugeRadius },
+        { x: 840, y: hugeRadius },
+      ])
     })
 
     it("lies on the caster's floor, and only the GM sees a hidden caster's", () => {
@@ -351,6 +393,32 @@ describe('a spell aimed at a token', () => {
       expect(fake.moves).toEqual([])
     })
 
+    // Atlas' own SRD statblock: `size` in the frontmatter, `ac` only in the fence.
+    it('reads the AC from the statblock fence where the frontmatter has none (MYDND-328)', async () => {
+      const fake = fakeAtlas({ ...scene(), a: { ...scene().a, statblockPath: 'atlas-vtt/collections/SRD/statblocks/aboleth.md' } })
+      const text = ['---', 'size: Large', '---', BT + 'statblock', 'name: Aboleth', 'size: Large', 'ac: 17', BT].join('\n')
+      const app = asApp(
+        fake.app({
+          vault: { getFileByPath: (path: string) => ({ path }), cachedRead: () => Promise.resolve(text) },
+          metadataCache: { getFileCache: () => ({ frontmatter: { size: 'Large' } }) },
+        }),
+      )
+      expect(await ready(app).acOf('a')).toBe(17)
+      expect(ready(app).push('a', 10)).toMatchObject({ feet: 10, stop: null })
+    })
+
+    it('takes the frontmatter AC first, and has none with no note', async () => {
+      const fake = fakeAtlas({ ...scene(), a: { ...scene().a, statblockPath: 'bestiary/aboleth.md' } })
+      const app = asApp(
+        fake.app({
+          vault: { getFileByPath: (path: string) => ({ path }), cachedRead: () => Promise.resolve([BT + 'statblock', 'ac: 99', BT].join('\n')) },
+          metadataCache: { getFileCache: () => ({ frontmatter: { ac: 17 } }) },
+        }),
+      )
+      expect(await ready(app).acOf('a')).toBe(17)
+      expect(await ready(asApp(fakeAtlas(scene()).app())).acOf('a')).toBeNull()
+    })
+
     it('refuses a token drawn 3×3 when it has no note', () => {
       const fake = fakeAtlas({ ...scene(), a: { ...scene().a, size: 2 } })
       expect(ready(asApp(fake.app())).push('a', 10)).toEqual({ feet: 0, stop: 'too-big' })
@@ -403,5 +471,76 @@ describe('aiming a push with no spell', () => {
     const reads = vi.fn(() => [])
     expect(canAim(asApp({ plugins: { plugins: { 'atlas-vtt': {} } }, workspace: { getLeavesOfType: reads } }))).toBe(true)
     expect(reads).not.toHaveBeenCalled()
+  })
+})
+
+describe('reaction detection and Shield playback on Atlas (MYDND-324)', () => {
+  const ARCHMAGE_NOTE = [
+    '```statblock',
+    'name: Archmage',
+    'reactions:',
+    '  - name: "Protective Magic (3/Day)"',
+    '    desc: "The archmage casts [[Counterspell]] or [[Shield]] in response to the spell\'s trigger."',
+    '```',
+  ].join('\n')
+
+  it('reads AC reactions from the target token linked note', async () => {
+    const fake = fakeAtlas({
+      ...scene(),
+      a: { ...scene().a, statblockPath: 'bestiary/archmage.md' },
+    })
+    const app = asApp(
+      fake.app({
+        vault: {
+          getFileByPath: (path: string) => (path === 'bestiary/archmage.md' ? { path } : null),
+          cachedRead: () => Promise.resolve(ARCHMAGE_NOTE),
+        },
+      }),
+    )
+    const reactions = await ready(app).reactionsOf('a')
+    expect(reactions).toEqual([
+      {
+        name: 'Shield',
+        bonus: 5,
+        meleeOnly: false,
+        untilNextTurn: true,
+        detail: '3/Day',
+        look: SHIELD_DEFAULT_LOOK,
+      },
+    ])
+  })
+
+  it('plays Shield as an untracked circle around the target token and removes it after BOLT_SHOWN_MS', async () => {
+    vi.useFakeTimers()
+    const fake = fakeAtlas(scene())
+    const done = ready(asApp(fake.app())).playReaction('a', SHIELD_DEFAULT_LOOK)
+    expect(done).not.toBeNull()
+    expect(fake.drawn).toHaveLength(1)
+    expect(fake.drawn[0]).toMatchObject({
+      shape: 'circle',
+      effect: SHIELD_DEFAULT_LOOK.look,
+      color: SHIELD_DEFAULT_LOOK.color,
+      walls: false,
+      points: [
+        { x: 840, y: 0 },
+        { x: 840 + 70 * 1.15, y: 0 },
+      ],
+    })
+    expect(Object.keys(fake.measures)).toEqual(['measure_1'])
+    expect(fake.tracking).toEqual(['untracked'])
+    await vi.advanceTimersByTimeAsync(BOLT_SHOWN_MS)
+    await done
+    expect(fake.measures).toEqual({})
+    expect(fake.tracking).toEqual(['untracked', 'untracked'])
+  })
+
+  it('rings a Huge reacting token outside its drawn footprint (MYDND-327)', () => {
+    vi.useFakeTimers()
+    const fake = fakeAtlas({ ...scene(), a: { ...scene().a, size: 2 } })
+    void ready(asApp(fake.app())).playReaction('a', SHIELD_DEFAULT_LOOK)
+    expect(fake.drawn[0].points).toEqual([
+      { x: 840, y: 0 },
+      { x: 840 + 194 * 1.15, y: 0 },
+    ])
   })
 })

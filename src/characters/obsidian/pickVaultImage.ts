@@ -5,7 +5,8 @@ const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', '
 
 /**
  * Obsidian's own fuzzy finder over the images under `folders()` (MYDND-216),
- * for the builder's portrait: the character folder and the portraits folder.
+ * for the builder's portrait (the character folder and the portraits folder)
+ * and a monster's token art (MYDND-290: its own folders and Atlas VTT's).
  * Resolves to the picked file's vault path, or `null` when the finder is closed
  * without one.
  *
@@ -21,7 +22,11 @@ const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', '
  * `onClose` runs before `onChooseItem` (Obsidian closes the modal first), so
  * the `null` is held a tick: otherwise every pick would resolve as nothing.
  */
-export function pickVaultImage(app: App, folders: () => readonly string[]): Promise<string | null> {
+export function pickVaultImage(
+  app: App,
+  folders: () => readonly string[],
+  placeholder = 'Pick an image from the character or portraits folder',
+): Promise<string | null> {
   return new Promise(resolve => {
     let picked = false
     class ImageModal extends FuzzySuggestModal<TFile> {
@@ -42,7 +47,7 @@ export function pickVaultImage(app: App, folders: () => readonly string[]): Prom
       }
     }
     const modal = new ImageModal(app)
-    modal.setPlaceholder('Pick an image from the character or portraits folder')
+    modal.setPlaceholder(placeholder)
     modal.open()
   })
 }

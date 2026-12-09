@@ -4,3 +4,16 @@
 
 export { CastButton, type CastOption, castOptions } from './ui/CastButton'
 export { PushButton } from './ui/PushButton'
+export { EffectPicker, SceneEffectsProvider, useSceneEffects, type SceneEffects } from './ui/EffectPicker'
+export { ReactionPrompt } from './ui/ReactionPrompt'
+export { ClipLibraryProvider } from './ui/ClipBrowser'
+export { SpellAnimationsProvider, useSpellAnimations } from './ui/SpellAnimations'
+export { vaultClipLibrary, type ClipLibrary } from './obsidian/clips'
+export { StrikeButton } from './ui/StrikeButton'
+export {
+  MovementRangeProvider,
+  MovementSpeed,
+  MovementSpeedCell,
+  useMovementRange,
+  type MovementRangeContextValue,
+} from './ui/MovementRange'

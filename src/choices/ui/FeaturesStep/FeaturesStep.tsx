@@ -1,12 +1,19 @@
-import { fightingStyleOptions } from '@vault/derive/fightingStyles.js'
 import { blankChoices, originFeatSpec } from '@vault/derive/originFeatChoices.js'
 
+import { nameKey } from '../../../platform'
 import { withFeatureChoice } from '../../model/draft'
-import { featureTitle, fightingStyleFeats, itemComplete, type LevelItem } from '../../model/choices'
-import { baseClassName, type FeatRow } from '../../../compendium'
+import {
+  featureTitle,
+  itemComplete,
+  mergeFightingStyleOptions,
+  OPTIONAL_STYLE_ID_PREFIX,
+  optionalFeaturePicks,
+  type LevelItem,
+} from '../../model/choices'
 import { OptionSelect, Section } from '../fields'
 import { OriginFeatChoices } from '../OriginFeatChoices'
 import { FeatPreview } from '../Previews'
+import { LanguageGrantPicks } from '../LanguageGrantPicks'
 
 import type { FeaturesStepProps } from './types'
 import { NoteText } from './shared'
@@ -84,39 +91,88 @@ export function FeatureQuestion(props: FeaturesStepProps & { item: LevelItem }) 
     case 'boon':
       return <BoonPicker {...props} answer={answer} set={set} />
     case 'fighting_style': {
-      const options = fightingStyleOptions(fightingStyleFeats(props.feats), baseClassName(item.className)) as FeatRow[]
-      const style = answer as { featId?: string; featName?: string; choices?: unknown } | undefined
-      const current = style?.featId ?? ''
+      const level = draft.classes[item.classIndex]?.level ?? 1
+      const options = mergeFightingStyleOptions(item, props.feats, props.optionalFeatures, level)
+      const style = answer as
+        | { type?: string; featId?: string; featName?: string; choices?: unknown; picks?: Array<{ name?: string; description?: string }> }
+        | undefined
+      const savedOptionalName = style?.type === 'optional_features' ? (optionalFeaturePicks(style)[0] ?? '') : ''
+      const savedOptionalMatch = savedOptionalName
+        ? options.find(o => o.kind === 'optional' && nameKey(o.name) === nameKey(savedOptionalName))
+        : undefined
+      const current =
+        style?.type === 'optional_features'
+          ? (savedOptionalMatch?.id ?? (savedOptionalName ? `${OPTIONAL_STYLE_ID_PREFIX}${savedOptionalName}` : ''))
+          : (style?.featId ?? '')
+      const selectOptions =
+        savedOptionalName && !savedOptionalMatch
+          ? [
+              ...options,
+              {
+                kind: 'optional' as const,
+                id: `${OPTIONAL_STYLE_ID_PREFIX}${savedOptionalName}`,
+                name: savedOptionalName,
+                description: style?.picks?.[0]?.description,
+              },
+            ]
+          : options
       // A Champion's second style can't be the first one again (MYDND-171).
-      const taken = new Set(
-        Object.entries(draft.featureChoices)
-          .filter(([key]) => key !== id)
-          .map(([, a]) => (a as { featId?: string } | null)?.featId),
-      )
+      const takenFeatIds = new Set<string>()
+      const takenNames = new Set<string>()
+      for (const [key, a] of Object.entries(draft.featureChoices)) {
+        if (key === id || !a || typeof a !== 'object') continue
+        const other = a as { type?: string; featId?: string; featName?: string; picks?: Array<{ name?: string }> }
+        if (other.featId) takenFeatIds.add(other.featId)
+        if (other.featName) takenNames.add(nameKey(other.featName))
+        if (other.type === 'optional_features') {
+          for (const n of optionalFeaturePicks(other)) takenNames.add(nameKey(n))
+        }
+      }
+      const selected = selectOptions.find(o => o.id === current)
       return (
         <>
           <OptionSelect
             label="Fighting style"
             value={current}
-            placeholder={options.length === 0 ? 'No fighting style feats exported' : '— Choose one'}
-            options={options.map(f => ({ value: f.id, label: f.name, disabled: taken.has(f.id) }))}
+            placeholder={selectOptions.length === 0 ? 'No fighting style feats exported' : '— Choose one'}
+            options={selectOptions.map(o => ({
+              value: o.id,
+              label: o.name,
+              disabled: o.id !== current && ((o.kind === 'feat' && takenFeatIds.has(o.id)) || takenNames.has(nameKey(o.name))),
+            }))}
             onChange={v => {
-              const f = options.find(o => o.id === v)
-              // Blessed and Druidic Warrior ask two cantrips (MYDND-182).
-              set(
-                f
-                  ? { type: 'feat', featId: f.id, featName: f.name, featSource: f.source ?? null, choices: blankChoices(originFeatSpec(f.name)) }
-                  : null,
-              )
+              const o = selectOptions.find(x => x.id === v)
+              if (!o) {
+                set(null)
+              } else if (o.kind === 'feat') {
+                // Blessed and Druidic Warrior ask two cantrips (MYDND-182).
+                set({
+                  type: 'feat',
+                  featId: o.feat.id,
+                  featName: o.feat.name,
+                  featSource: o.feat.source ?? null,
+                  choices: blankChoices(originFeatSpec(o.feat.name)),
+                })
+              } else {
+                set({
+                  type: 'optional_features',
+                  label: 'Fighting Style',
+                  picks: [{ name: o.name, ...(o.description !== undefined ? { description: o.description } : {}) }],
+                })
+              }
             }}
           />
-          <FeatPreview feat={options.find(o => o.id === current)} />
-          {current ? (
-            <OriginFeatChoices
-              feat={{ id: current, name: String(style?.featName ?? ''), source: null, choices: style?.choices ?? null }}
-              spellsFor={props.spellsFor}
-              onChange={choices => set({ ...style, choices })}
-            />
+          {selected?.kind === 'feat' ? (
+            <>
+              <FeatPreview feat={selected.feat} />
+              <OriginFeatChoices
+                feat={{ id: selected.id, name: String(style?.featName ?? selected.name), source: null, choices: style?.choices ?? null }}
+                spellsFor={props.spellsFor}
+                onChange={choices => set({ ...style, choices })}
+              />
+            </>
+          ) : selected?.kind === 'optional' && selected.description ? (
+            <NoteText text={selected.description} />
           ) : null}
         </>
       )
@@ -164,5 +220,15 @@ export function FeatureQuestion(props: FeaturesStepProps & { item: LevelItem }) 
       return <MasteryPicker {...props} />
     case 'additional_spells':
       return <AdditionalSpellsPicker {...props} answer={answer} set={set} />
+    case 'languages':
+      return item.language ? (
+        <LanguageGrantPicks
+          grant={item.language}
+          draft={draft}
+          setDraft={props.setDraft}
+          notes={props.languageNotes ?? []}
+          held={props.languagesHeld?.(item.language.key) ?? {}}
+        />
+      ) : null
   }
 }

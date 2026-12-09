@@ -1,0 +1,824 @@
+/* workshop.css: Harvesting, crafting and the shop (MYDND-94 to 96). Imported, in order, by index.css. */
+
+/* --- harvesting (MYDND-94) ------------------------------------------------ */
+/* The workflow as pills, the quarry as a strip of tiles, then three columns:
+   the parts on offer, the order with what each line needs, the crew with
+   their checks and the loot. One column below the page's WIDE_WIDTH. */
+
+.my-dnd-vault .bst-btn-primary--teal { background: var(--bst-teal); }
+.my-dnd-vault .bst-hv-flow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.my-dnd-vault .bst-hv-step {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--bst-sunken);
+  font-size: 13px;
+  color: var(--bst-muted);
+}
+.my-dnd-vault .bst-hv-step .bst-mono { font-size: 11px; }
+.my-dnd-vault .bst-hv-step--done { background: var(--bst-surface); color: var(--bst-text); }
+.my-dnd-vault .bst-hv-step--current { background: var(--bst-fits-bg); color: var(--bst-fits-fg); }
+.my-dnd-vault .bst-hv-quarry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 18px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--bst-line);
+  background: var(--bst-surface);
+}
+.my-dnd-vault .bst-hv-quarry--narrow {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  margin: 12px 16px 0;
+}
+.my-dnd-vault .bst-hv-creature {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 240px;
+}
+.my-dnd-vault .bst-hv-creature-tile {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--bst-over-bg);
+  color: var(--bst-orange);
+}
+.my-dnd-vault .bst-hv-pickers,
+.my-dnd-vault .bst-hv-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+}
+.my-dnd-vault .bst-hv-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: var(--bst-raised);
+}
+.my-dnd-vault .bst-hv-tile-key {
+  font-family: var(--bst-mono);
+  font-size: 11px;
+  text-transform: uppercase;
+  color: var(--bst-muted);
+}
+.my-dnd-vault .bst-hv-tile-v { margin: 0; font-size: 14px; color: var(--bst-text); }
+.my-dnd-vault .bst-hv-tile-v--violet { color: var(--bst-link); }
+.my-dnd-vault .bst-hv-quarry-note { max-width: 220px; font-size: 12px; line-height: 1.4; }
+.my-dnd-vault .bst-hv-board {
+  box-sizing: border-box;
+  display: grid;
+  flex: 1;
+  grid-template-columns: 300px minmax(0, 1fr) 320px;
+  gap: 16px;
+  min-height: 0;
+  padding: 18px 24px;
+}
+.my-dnd-vault .bst-hv-panel {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--bst-line-soft);
+  background: var(--bst-sunken);
+}
+.my-dnd-vault .bst-hv-crew { gap: 10px; border-color: var(--bst-line); background: var(--bst-surface); }
+.my-dnd-vault .bst-hv-center {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  min-width: 0;
+}
+.my-dnd-vault .bst-hv-h { margin: 0; font-size: 15px; font-weight: 600; color: var(--bst-text); }
+.my-dnd-vault .bst-hv-group { font-family: var(--bst-mono); font-size: 11px; color: var(--bst-muted); }
+.my-dnd-vault .bst-hv-group--essence { color: var(--bst-link); }
+.my-dnd-vault .bst-hv-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.my-dnd-vault .bst-hv-chipwrap { display: inline-flex; align-items: center; gap: 2px; }
+.my-dnd-vault .bst-hv-part {
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--bst-line);
+  background: var(--bst-surface);
+  color: var(--bst-text);
+  font-size: 13px;
+  cursor: pointer;
+}
+.my-dnd-vault .bst-hv-part:hover { border-color: var(--bst-line-strong); }
+.my-dnd-vault .bst-hv-part--on { border-color: var(--bst-teal); background: var(--bst-fits-bg); color: var(--bst-fits-fg); }
+.my-dnd-vault .bst-hv-part-edible { color: var(--bst-teal); }
+.my-dnd-vault .bst-hv-part-volatile { color: var(--bst-rose); }
+.my-dnd-vault .bst-hv-explain {
+  width: 32px;
+  height: 36px;
+  border-radius: 8px;
+  font-size: 13px;
+  text-align: center;
+  cursor: pointer;
+}
+.my-dnd-vault .bst-hv-explain:hover { background: var(--bst-raised); }
+.my-dnd-vault .bst-hv-foot { margin-top: auto; font-size: 12px; line-height: 1.45; }
+.my-dnd-vault .bst-hv-usage {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--bst-line);
+  background: var(--bst-surface);
+}
+.my-dnd-vault .bst-hv-usage-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.my-dnd-vault .bst-hv-usage-list { display: flex; flex-direction: column; max-height: 240px; overflow-y: auto; }
+.my-dnd-vault .bst-hv-usage-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+  font-size: 13px;
+  color: var(--bst-text);
+  text-align: left;
+}
+.my-dnd-vault button.bst-hv-usage-row { cursor: pointer; }
+/* The list scrolls, so it clips anything drawn outside a row. */
+.my-dnd-vault .bst-hv-usage-row:focus-visible { outline-offset: -2px; }
+.my-dnd-vault button.bst-hv-usage-row:hover { color: var(--bst-link); }
+.my-dnd-vault .bst-hv-order-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; }
+.my-dnd-vault .bst-hv-secured {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--bst-fits-bg);
+  color: var(--bst-fits-fg);
+  font-size: 12px;
+}
+.my-dnd-vault .bst-hv-grid {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) 60px 80px 44px 88px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+}
+.my-dnd-vault .bst-hv-cols-head { font-family: var(--bst-mono); font-size: 11px; color: var(--bst-muted); }
+.my-dnd-vault .bst-hv-right { text-align: right; }
+.my-dnd-vault .bst-hv-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.my-dnd-vault .bst-hv-line {
+  min-height: 52px;
+  border-radius: 10px;
+  border: 1px solid var(--bst-line);
+  background: var(--bst-surface);
+}
+.my-dnd-vault .bst-hv-line--yes {
+  border-color: color-mix(in srgb, var(--bst-teal) 45%, var(--bst-line));
+  background: color-mix(in srgb, var(--bst-teal) 6%, var(--bst-surface));
+}
+.my-dnd-vault .bst-hv-line--narrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 16px;
+  border-radius: 0;
+  border-width: 0 0 1px;
+  border-color: var(--bst-raised);
+  background: transparent;
+}
+.my-dnd-vault .bst-hv-line--narrow .bst-hv-line-name { flex: 1; }
+.my-dnd-vault .bst-hv-line--narrow .bst-hv-needs::before { content: '· '; }
+.my-dnd-vault .bst-hv-line-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-weight: 600;
+}
+.my-dnd-vault .bst-hv-dc { color: var(--bst-text-2); }
+.my-dnd-vault .bst-hv-line--narrow .bst-hv-dc,
+.my-dnd-vault .bst-hv-line--narrow .bst-hv-needs { font-size: 12px; color: var(--bst-muted); }
+.my-dnd-vault .bst-hv-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  font-weight: 600;
+}
+.my-dnd-vault .bst-hv-line--narrow .bst-hv-mark { flex: none; width: 24px; height: 24px; font-size: 12px; }
+.my-dnd-vault .bst-hv-mark--yes { background: var(--bst-teal); color: var(--bst-on-accent); }
+.my-dnd-vault .bst-hv-mark--no {
+  background: color-mix(in srgb, var(--bst-rose) 22%, var(--bst-surface));
+  color: var(--bst-r-artifact-fg);
+}
+.my-dnd-vault .bst-hv-mark--maybe { background: var(--bst-raised); color: var(--bst-muted); }
+.my-dnd-vault .bst-hv-moves { display: flex; justify-content: flex-end; gap: 4px; }
+.my-dnd-vault .bst-hv-move {
+  width: 40px;
+  height: 40px;
+  border-radius: 6px;
+  border: 1px solid var(--bst-line);
+  background: var(--bst-raised);
+  color: var(--bst-text);
+  cursor: pointer;
+}
+.my-dnd-vault .bst-hv-move:disabled { opacity: 0.4; cursor: default; }
+.my-dnd-vault .bst-hv-move--x { color: var(--bst-muted); }
+.my-dnd-vault .bst-hv-line--narrow .bst-hv-move { width: 36px; height: 36px; }
+.my-dnd-vault .bst-hv-before {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--bst-line);
+  background: var(--bst-surface);
+  font-size: 13px;
+  color: var(--bst-text-2);
+}
+.my-dnd-vault .bst-hv-seat {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bst-raised);
+}
+.my-dnd-vault .bst-hv-seat--open { border: 1px dashed var(--bst-line-strong); background: transparent; }
+.my-dnd-vault .bst-hv-seat-head { display: flex; align-items: center; gap: 8px; }
+.my-dnd-vault .bst-hv-role {
+  flex: none;
+  width: 64px;
+  font-family: var(--bst-mono);
+  font-size: 11px;
+  color: var(--bst-muted);
+}
+.my-dnd-vault .bst-hv-who { flex: 1; min-width: 0; }
+.my-dnd-vault .bst-hv-bonus { font-size: 12px; color: var(--bst-text-2); }
+.my-dnd-vault .bst-hv-check { display: flex; gap: 6px; }
+.my-dnd-vault .bst-hv-check-input { flex: 1; height: 40px; min-width: 0; }
+.my-dnd-vault .bst-hv-detail { font-size: 13px; color: var(--bst-link); }
+.my-dnd-vault .bst-hv-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--bst-fits-bg);
+  color: var(--bst-fits-fg);
+}
+.my-dnd-vault .bst-hv-total-label { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.my-dnd-vault .bst-hv-total-sub { font-size: 12px; }
+.my-dnd-vault .bst-hv-total-v { font-family: var(--bst-mono); font-size: 26px; }
+.my-dnd-vault .bst-hv-loot { display: flex; flex-direction: column; gap: 8px; }
+.my-dnd-vault .bst-hv-loot-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.my-dnd-vault .bst-hv-loot-row { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+.my-dnd-vault .bst-hv-loot-name {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.my-dnd-vault .bst-hv-loot .bst-btn-primary { flex: none; }
+.my-dnd-vault .bst-hv-small { font-size: 12px; }
+.my-dnd-vault .bst-hv-saved { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.my-dnd-vault .bst-hv-saved-text { color: var(--bst-teal); }
+.my-dnd-vault .bst-hv-narrow { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.my-dnd-vault .bst-hv-band {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0 0;
+  padding: 10px 16px;
+  border-block: 1px solid var(--bst-line-soft);
+  background: var(--bst-sunken);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--bst-text-2);
+}
+.my-dnd-vault .bst-hv-band-v {
+  margin-left: auto;
+  font-family: var(--bst-mono);
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--bst-fits-fg);
+}
+.my-dnd-vault .bst-hv-narrow .bst-hv-empty,
+.my-dnd-vault .bst-hv-narrow .bst-hv-before,
+.my-dnd-vault .bst-hv-pad { margin: 0 16px; }
+.my-dnd-vault .bst-hv-pad { padding-top: 12px; }
+.my-dnd-vault .bst-hv-parts--narrow {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px 0;
+}
+.my-dnd-vault .bst-hv-addpart {
+  height: 44px;
+  margin: 10px 16px 0;
+  border-radius: 8px;
+  border: 1px dashed var(--bst-line-strong);
+  color: var(--bst-text);
+  cursor: pointer;
+}
+.my-dnd-vault .bst-hv-nfoot { flex-direction: row; }
+.my-dnd-vault .bst-hv-nfoot .bst-btn-secondary { flex: none; }
+
+/* --- crafting (MYDND-95) -------------------------------------------------- */
+/* Two tabs; the job on the left, a card per phase with its own total and the
+   margin ruler in the middle, and what came out on the right. */
+
+.my-dnd-vault .bst-cr-tabs {
+  display: flex;
+  padding: 3px;
+  border-radius: 9px;
+  border: 1px solid var(--bst-line);
+  background: var(--bst-surface);
+}
+.my-dnd-vault .bst-cr-tab {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 7px;
+  color: var(--bst-muted);
+  cursor: pointer;
+}
+.my-dnd-vault .bst-cr-tab[aria-current='true'] {
+  background: var(--bst-accent-tint);
+  color: var(--bst-accent-text);
+  font-weight: 500;
+}
+.my-dnd-vault .bst-cr-aside {
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 16px;
+  width: 300px;
+  padding: 18px 20px;
+  border-right: 1px solid var(--bst-line);
+}
+.my-dnd-vault .bst-cr-main {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding: 20px 24px;
+}
+.my-dnd-vault .bst-cr-out {
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 12px;
+  width: 320px;
+  padding: 20px;
+  border-left: 1px solid var(--bst-line);
+  background: var(--bst-sunken);
+}
+.my-dnd-vault .bst-cr-key {
+  font-family: var(--bst-mono);
+  font-size: 11px;
+  color: var(--bst-muted);
+}
+.my-dnd-vault .bst-cr-crafter { display: flex; align-items: center; gap: 10px; }
+/* The initial sits in the middle of the disc; a portrait fills it (MYDND-100). */
+.my-dnd-vault .bst-cr-crafter .bst-avatar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--bst-text);
+}
+.my-dnd-vault .bst-cr-portrait { object-fit: cover; }
+.my-dnd-vault .bst-cr-row { display: flex; gap: 6px; }
+.my-dnd-vault .bst-cr-qty { flex: none; width: 72px; }
+.my-dnd-vault .bst-cr-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.my-dnd-vault .bst-cr-chip {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--bst-raised);
+  font-size: 12px;
+  color: var(--bst-text-2);
+}
+.my-dnd-vault .bst-cr-tag {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--bst-line);
+  color: var(--bst-text-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+.my-dnd-vault .bst-cr-tag[aria-pressed='true'] {
+  border-color: var(--bst-accent);
+  background: var(--bst-accent-tint);
+  color: var(--bst-accent-text);
+}
+.my-dnd-vault .bst-cr-inline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--bst-muted);
+}
+.my-dnd-vault .bst-cr-rule {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: auto;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--bst-line-soft);
+  background: var(--bst-sunken);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--bst-text-2);
+}
+.my-dnd-vault .bst-cr-costs { color: var(--bst-muted); }
+.my-dnd-vault .bst-cr-phase {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  border: 1px solid var(--bst-line);
+  background: var(--bst-surface);
+}
+.my-dnd-vault .bst-cr-phase--narrow { gap: 10px; padding: 12px; }
+.my-dnd-vault .bst-cr-phase-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.my-dnd-vault .bst-cr-step { font-size: 11px; color: var(--bst-text-2); }
+.my-dnd-vault .bst-cr-phase--enchant .bst-cr-step { color: var(--bst-link); }
+.my-dnd-vault .bst-cr-phase--cook .bst-cr-step { color: var(--bst-orange); }
+.my-dnd-vault .bst-cr-phase-title { margin: 0; font-size: 17px; font-weight: 600; color: var(--bst-text); }
+.my-dnd-vault .bst-cr-phase--narrow .bst-cr-phase-title { font-size: 15px; }
+.my-dnd-vault .bst-cr-dc {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--bst-raised);
+  font-family: var(--bst-mono);
+  font-size: 12px;
+}
+/* The die rolls the check (MYDND-100); the accent, because it rolls. */
+.my-dnd-vault .bst-cr-roll {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  border: 1px solid var(--bst-line);
+  background: var(--bst-accent-tint);
+  color: var(--bst-accent-text);
+  cursor: pointer;
+}
+.my-dnd-vault .bst-cr-roll:disabled { opacity: 0.45; cursor: default; }
+.my-dnd-vault .bst-cr-detail { font-size: 13px; color: var(--bst-link); }
+/* The item's tools, and what each gives the crafter (MYDND-100). */
+.my-dnd-vault .bst-cr-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.my-dnd-vault .bst-cr-toolrow {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--bst-line-soft);
+  color: var(--bst-muted);
+}
+.my-dnd-vault .bst-cr-toolrow--prof { border-color: var(--bst-line); color: var(--bst-text); }
+.my-dnd-vault .bst-cr-toolname { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+.my-dnd-vault .bst-cr-toolmod { font-size: 12px; }
+.my-dnd-vault .bst-cr-toolrow--prof .bst-cr-toolmod { color: var(--bst-fits-fg); }
+.my-dnd-vault .bst-cr-total {
+  width: 84px;
+  font-family: var(--bst-mono);
+  font-size: 18px;
+  text-align: center;
+}
+/* "total" at the number's 18px mono does not fit the 84px box with Obsidian's
+   input padding; it read "tota" (MYDND-144). The number itself stays 18px. */
+.my-dnd-vault .bst-cr-total::placeholder {
+  font-size: 14px;
+}
+.my-dnd-vault .bst-cr-ruler {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 3px;
+}
+.my-dnd-vault .bst-cr-ruler--narrow { gap: 2px; }
+.my-dnd-vault .bst-cr-band {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  border-radius: 6px;
+  font-size: 11px;
+  line-height: 1.2;
+  text-align: center;
+}
+.my-dnd-vault .bst-cr-ruler--narrow .bst-cr-band { height: 10px; border-radius: 3px; }
+.my-dnd-vault .bst-cr-band-range { font-size: 11px; }
+/* Inset 1px ring per band: at narrow widths there is no text inside, and the
+   surface tints alone sit under WCAG 1.4.11's 3:1 bar (MYDND-165, MYDND-312). */
+.my-dnd-vault .bst-cr-band--destroyed {
+  background: color-mix(in srgb, var(--bst-rose) 18%, var(--bst-surface));
+  color: var(--bst-r-artifact-fg);
+  box-shadow: inset 0 0 0 1px var(--bst-rose);
+}
+.my-dnd-vault .bst-cr-band--flaw {
+  background: var(--bst-over-bg);
+  color: var(--bst-over-fg);
+  box-shadow: inset 0 0 0 1px var(--bst-orange);
+}
+.my-dnd-vault .bst-cr-band--none {
+  background: var(--bst-raised);
+  color: var(--bst-text-2);
+  box-shadow: inset 0 0 0 1px var(--bst-control-line);
+}
+.my-dnd-vault .bst-cr-band--boon {
+  background: var(--bst-fits-bg);
+  color: var(--bst-fits-fg);
+  box-shadow: inset 0 0 0 1px var(--bst-teal);
+}
+.my-dnd-vault .bst-cr-band--hit {
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
+  font-weight: 600;
+}
+.my-dnd-vault .bst-cr-verdict { font-size: 13px; color: var(--bst-text-2); }
+.my-dnd-vault .bst-cr-quirks { display: flex; flex-wrap: wrap; gap: 6px; }
+.my-dnd-vault .bst-cr-quirk {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--bst-raised);
+  font-size: 12px;
+  color: var(--bst-text-2);
+}
+/* A quirk with a note opens it: a dotted underline, as a note link reads. */
+.my-dnd-vault .bst-cr-quirk--link {
+  height: auto;
+  border: none;
+  box-shadow: none;
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.my-dnd-vault .bst-cr-quirk--boon { background: var(--bst-fits-bg); color: var(--bst-fits-fg); }
+.my-dnd-vault .bst-cr-quirk--flaw {
+  background: color-mix(in srgb, var(--bst-rose) 18%, var(--bst-surface));
+  color: var(--bst-r-artifact-fg);
+}
+.my-dnd-vault .bst-cr-quirk--capped { background: var(--bst-over-bg); color: var(--bst-over-fg); }
+.my-dnd-vault .bst-cr-outcome {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--bst-sunken);
+}
+.my-dnd-vault .bst-cr-outcome-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.my-dnd-vault .bst-cr-outcome-quirks { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.my-dnd-vault .bst-cr-pack { display: flex; flex-direction: column; }
+.my-dnd-vault .bst-cr-packrow {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--bst-line-soft);
+}
+.my-dnd-vault .bst-cr-packname { font-weight: 600; }
+.my-dnd-vault .bst-cr-redo { display: flex; gap: 14px; }
+.my-dnd-vault .bst-cr-small { font-size: 12px; line-height: 1.5; }
+.my-dnd-vault .bst-cr-narrow {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 14px 16px;
+}
+.my-dnd-vault .bst-cr-job {
+  border-radius: 10px;
+  border: 1px solid var(--bst-line);
+  background: var(--bst-surface);
+}
+.my-dnd-vault .bst-cr-summary {
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+.my-dnd-vault .bst-cr-jobbody { padding: 4px 12px 12px; }
+.my-dnd-vault .bst-cr-jobbody .bst-cr-rule { margin-top: 0; }
+
+/* --- shop (MYDND-96) ------------------------------------------------------ */
+/* The shelf and the pack side by side, the purse in the header, and the till
+   along the bottom: a click queues, Settle trades. */
+
+.my-dnd-vault .bst-sh-percent {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--bst-over-bg);
+  color: var(--bst-over-fg);
+  font-size: 12px;
+}
+.my-dnd-vault .bst-sh-who { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+.my-dnd-vault .bst-sh-who .bst-select { min-width: 0; max-width: 100%; }
+.my-dnd-vault .bst-sh-who .bst-avatar { flex: none; width: 32px; height: 32px; }
+.my-dnd-vault .bst-sh-purse { display: flex; gap: 4px; margin: 0; }
+.my-dnd-vault .bst-sh-coin {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 56px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--bst-raised);
+}
+.my-dnd-vault .bst-sh-coin-key {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--bst-mono);
+  font-size: 11px;
+  color: var(--bst-muted);
+}
+.my-dnd-vault .bst-sh-coin-dot { width: 7px; height: 7px; border-radius: 50%; }
+.my-dnd-vault .bst-sh-coin-dot--pp { background: var(--bst-text-2); }
+.my-dnd-vault .bst-sh-coin-dot--gp { background: var(--bst-gold); }
+.my-dnd-vault .bst-sh-coin-dot--sp { background: var(--bst-muted); }
+.my-dnd-vault .bst-sh-coin-dot--cp { background: var(--bst-orange); }
+.my-dnd-vault .bst-sh-coin-v { margin: 0; font-size: 15px; }
+.my-dnd-vault .bst-sh-board {
+  box-sizing: border-box;
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  min-height: 0;
+  padding: 18px 24px 0;
+}
+.my-dnd-vault .bst-sh-col { display: flex; flex-direction: column; gap: 10px; min-height: 0; min-width: 0; }
+.my-dnd-vault .bst-sh-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; }
+.my-dnd-vault .bst-sh-h { margin: 0; font-size: 16px; font-weight: 600; color: var(--bst-text); }
+.my-dnd-vault .bst-sh-scroll { min-height: 0; }
+.my-dnd-vault .bst-sh-list { display: flex; flex-direction: column; gap: 6px; }
+.my-dnd-vault .bst-sh-row {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--bst-line);
+  background: var(--bst-surface);
+}
+/* Sunken rather than faded, for the same reason: `.bst-sh-why` gives the reason in words. */
+.my-dnd-vault .bst-sh-row--refused { background: var(--bst-sunken); }
+.my-dnd-vault .bst-sh-row--till {
+  border-color: var(--bst-orange);
+  background: color-mix(in srgb, var(--bst-orange) 7%, var(--bst-surface));
+}
+.my-dnd-vault .bst-sh-names { display: flex; flex: 1; flex-direction: column; gap: 1px; min-width: 0; }
+.my-dnd-vault .bst-sh-name { font-weight: 600; }
+.my-dnd-vault .bst-sh-sub { font-size: 12px; color: var(--bst-muted); }
+.my-dnd-vault .bst-sh-why { max-width: 200px; font-size: 12px; text-align: right; color: var(--bst-over-fg); }
+.my-dnd-vault .bst-sh-price { white-space: nowrap; }
+.my-dnd-vault .bst-sh-btn {
+  flex: none;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid var(--bst-line);
+  background: var(--bst-raised);
+  color: var(--bst-text);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.my-dnd-vault .bst-sh-btn--buy { border: none; background: var(--bst-accent); color: var(--bst-on-accent); font-weight: 600; }
+.my-dnd-vault .bst-sh-btn--till { border-color: var(--bst-orange); background: var(--bst-over-bg); color: var(--bst-over-fg); }
+.my-dnd-vault .bst-sh-till {
+  box-sizing: border-box;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 20px;
+  margin: 16px 24px 20px;
+  padding: 14px 18px;
+  border-radius: 12px;
+  border: 1px solid var(--bst-orange);
+  background: var(--bst-surface);
+}
+.my-dnd-vault .bst-sh-till--narrow {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  margin: 0;
+  border-radius: 0;
+  border-width: 1px 0 0;
+}
+.my-dnd-vault .bst-sh-till-lines { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.my-dnd-vault .bst-sh-key { font-family: var(--bst-mono); font-size: 11px; color: var(--bst-muted); }
+.my-dnd-vault .bst-sh-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.my-dnd-vault .bst-sh-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 2px 10px;
+  border-radius: 999px;
+  background: var(--bst-raised);
+  font-size: 13px;
+}
+.my-dnd-vault .bst-sh-chip--sell .bst-mono { color: var(--bst-fits-fg); }
+.my-dnd-vault .bst-sh-chip--buy .bst-mono { color: var(--bst-rose); }
+.my-dnd-vault .bst-sh-chip-x {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: var(--bst-muted);
+  cursor: pointer;
+}
+.my-dnd-vault .bst-sh-chip-x:hover { background: var(--bst-line); color: var(--bst-text); }
+.my-dnd-vault .bst-sh-till-sum { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.my-dnd-vault .bst-sh-till--narrow .bst-sh-till-sum { align-items: flex-start; }
+.my-dnd-vault .bst-sh-till-acts { display: flex; gap: 8px; }
+.my-dnd-vault .bst-sh-till:not(.bst-sh-till--narrow) .bst-btn-primary { flex: none; }
+.my-dnd-vault .bst-sh-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.my-dnd-vault .bst-sh-side {
+  height: 44px;
+  border-radius: 8px;
+  border: 1px solid var(--bst-line);
+  background: var(--bst-surface);
+  color: var(--bst-muted);
+  cursor: pointer;
+}
+.my-dnd-vault .bst-sh-side[aria-current='true'] {
+  border-color: var(--bst-accent);
+  background: var(--bst-accent-tint);
+  color: var(--bst-accent-text);
+}
+.my-dnd-vault .bst-sh-narrow { box-sizing: border-box; flex: 1; min-height: 0; padding: 12px 16px; }

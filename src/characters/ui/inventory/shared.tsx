@@ -24,7 +24,7 @@ export const LINK = 'btn-ui-link'
 
 export function Slot({ label, dim, children }: { label: string; dim: boolean; children: ReactNode }) {
   return (
-    <div className={`${ROW} ${dim ? 'opacity-60' : ''}`}>
+    <div className={`${ROW} ${dim ? 'text-muted' : ''}`}>
       <span className="w-24 shrink-0 text-smallest uppercase text-faint">{label}</span>
       {children}
     </div>

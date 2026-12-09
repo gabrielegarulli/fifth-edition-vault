@@ -9,7 +9,7 @@ import type { UpdatePrefs } from './updates'
  * this device has not seen marked NEW.
  *
  * Plain Obsidian DOM, not the React pane, so it carries its own
- * `.my-dnd-vault` root for the stylesheet's scope (`styles/index.css`,
+ * `.my-dnd-vault` root for the stylesheet's scope (`styles/frame.css`,
  * "What's new"). Each release is a `<details>`, so it opens and closes from the
  * keyboard with nothing added; NEW is a word, not only a colour; the switches
  * are labelled checkboxes.

@@ -1,0 +1,109 @@
+// A · the spotlight (MYDND-334): Home's search, the box alone until a query.
+
+import { useCallback, useEffect, useId, useRef, type ReactNode } from 'react'
+
+import { openNote, useElementWidth, useGo, useObsidian } from '../../platform/host'
+import type { SearchEntry } from '../model/search'
+import { SearchChips, SearchField, SearchFooter, SearchPreview, SearchResults } from './SearchParts'
+import { useVaultSearch } from './useVaultSearch'
+
+/** Below this the preview covers the list instead of sitting beside it. */
+const BESIDE_WIDTH = 760
+
+/**
+ * Takes an entry's main action: a session note opens in Obsidian, anything
+ * else is a route in this pane. `back` names where the page's Back returns.
+ */
+export function useSearchAct(back?: string, after?: () => void): (entry: SearchEntry) => void {
+  const app = useObsidian()
+  const go = useGo()
+  return useCallback(
+    (entry: SearchEntry) => {
+      if (entry.kind === 'session' && entry.notePath) openNote(app, entry.notePath)
+      else go(entry.route, null, back ? { back } : undefined)
+      after?.()
+    },
+    [app, go, back, after],
+  )
+}
+
+/**
+ * Board A of the canvas. Empty, it is the box, centred, breathing in the
+ * accent while it has focus; `children` sit under it (the SRD edition's
+ * first-run card). Typing lifts the box to the top and brings in the chips,
+ * the results and the keys; a row opens its preview on the right, and the
+ * grid's columns slide to make room.
+ */
+export function SpotlightSearch({ builderKinds, children }: { builderKinds: readonly string[]; children?: ReactNode }) {
+  const act = useSearchAct('Home')
+  const search = useVaultSearch({ builderKinds, act })
+  const [rootRef, width] = useElementWidth<HTMLDivElement>()
+  const inputRef = useRef<HTMLInputElement | null>(null)
+  const id = useId()
+  const listId = `${id}-results`
+  const narrow = width > 0 && width < BESIDE_WIDTH
+  const open = search.preview && search.selected
+
+  // The box takes focus when Home opens, unless something else in the window
+  // has it: a pane restored beside a note must not take the note's caret.
+  useEffect(() => {
+    const input = inputRef.current
+    const active = input?.ownerDocument.activeElement
+    if (input && (!active || active === input.ownerDocument.body)) input.focus({ preventScroll: true })
+  }, [])
+
+  return (
+    <div ref={rootRef} className={search.typed ? 'vs vs-spot vs-spot--typed' : 'vs vs-spot'}>
+      <div className="vs-hero">
+        <SearchField
+          search={search}
+          id={`${id}-box`}
+          listId={listId}
+          label="Search everything in the vault"
+          placeholder="Search spells, monsters, items, pages, characters…"
+          expanded={search.typed}
+          inputRef={inputRef}
+          trailing={
+            search.typed ? (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => {
+                  search.clear()
+                  inputRef.current?.focus()
+                }}
+                className="vs-btn vs-esc vs-in-esc"
+              >
+                Esc
+              </button>
+            ) : null
+          }
+        />
+        {!search.typed && children ? <div className="vs-hero-extra vs-in-late">{children}</div> : null}
+      </div>
+
+      {search.typed ? (
+        <div className="vs-spot-body">
+          <SearchChips search={search} />
+          <div className={`vs-split vs-in-rise${open ? ' vs-split--open' : ''}${narrow ? ' vs-split--narrow' : ''}`}>
+            <SearchResults search={search} listId={listId} />
+            <div className={open ? 'vs-side vs-side--open' : 'vs-side'}>
+              {open ? (
+                <SearchPreview
+                  key={open.key}
+                  entry={open}
+                  onClose={() => {
+                    search.closePreview()
+                    inputRef.current?.focus()
+                  }}
+                  onAct={() => act(open)}
+                />
+              ) : null}
+            </div>
+          </div>
+          <SearchFooter search={search} escHint={open ? 'close preview' : 'back to Home'} />
+        </div>
+      ) : null}
+    </div>
+  )
+}

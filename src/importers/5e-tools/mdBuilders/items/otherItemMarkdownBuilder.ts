@@ -16,9 +16,7 @@ export async function buildOtherItemMarkdown(data: OtherItemMarkdownData): Promi
     subtitle: data.itemType,
     source: data.source,
     bodyText: data.bodyText,
-    vaultItemLines: [
-      ...(data.weight !== null ? [`weight: ${data.weight}`] : []),
-    ],
+    vaultItemData: { weight: data.weight ?? undefined },
   })
 
   return assembleItemNote(

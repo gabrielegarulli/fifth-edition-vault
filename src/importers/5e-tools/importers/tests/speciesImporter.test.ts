@@ -3,6 +3,10 @@ import { DEFAULT_NOTE_FOLDERS } from '../../../../platform'
 import { importSpecies, type SpeciesVault } from '../speciesImporter'
 
 class FixtureVault implements SpeciesVault {
+  async process(): Promise<void> {
+    throw new Error('no update expected')
+  }
+
   readonly created: string[] = []
 
   async exists(): Promise<boolean> {
@@ -36,6 +40,13 @@ class FixtureVault implements SpeciesVault {
           entries: [],
         },
         {
+          name: 'Elf',
+          source: 'XPHB',
+          size: ['M'],
+          speed: 30,
+          entries: [],
+        },
+        {
           name: 'SRD Species',
           source: 'srd52',
           size: ['M'],
@@ -64,25 +75,22 @@ describe('species importer', () => {
   it('skips reprinted and srd52 records while importing current species', async () => {
     const vault = new FixtureVault()
 
-    // Dragonborn: srd52=true → skipped
-    // Old Elf: reprintedAs → skipped (happens before counting, so will not increase the skip amount)
-    // SRD Species: source starts with 'srd' → skipped
-    // Halfling: srd52=true → skipped
-    // So 0 imported, all 4 skipped — wait, let's re-check:
-    // FixtureVault has srd52:true on Dragonborn and Halfling, reprintedAs on Old Elf, source srd52 on SRD Species
-    // EntityImporter.isCurrentRecord() filters reprintedAs → Old Elf skipped
-    // EntityImporter.isSrd52Record() filters srd52:true and source starting with 'srd' → Dragonborn, Halfling, SRD Species skipped
+    // Dragonborn, Halfling and SRD Species are SRD 5.2.1: skipped. Old Elf's
+    // newer printing, Elf, is present: reprinted (MYDND-294).
     await expect(importSpecies(vault, 'races.json', DEFAULT_NOTE_FOLDERS)).resolves.toEqual({
-      imported: 0,
+      imported: 1,
+      updated: 0,
       skipped: 3,
+      reprinted: 1,
     })
-    expect(vault.created).toEqual([])
+    expect(vault.created).toEqual(['Homebrew/5etools/species/elf.md'])
   })
 
   it('writes notes to the configured species folder', async () => {
     const created: string[] = []
     const vault: SpeciesVault = {
       exists: async () => false,
+      process: async () => { throw new Error('no update expected') },
       list: async () => ({ files: [], folders: [] }),
       read: async () =>
         JSON.stringify({
@@ -118,7 +126,7 @@ describe('species importer', () => {
     }
 
     const result = await importSpecies(vault, 'races.json', DEFAULT_NOTE_FOLDERS)
-    expect(result).toEqual({ imported: 2, skipped: 0 })
+    expect(result).toEqual({ imported: 2, updated: 0, skipped: 0, reprinted: 0 })
     expect(created).toEqual([
       'Homebrew/5etools/species/tiefling.md',
       'Homebrew/5etools/species/dwarf-hill.md',
@@ -130,6 +138,7 @@ describe('species importer', () => {
     const created: string[] = []
     const vault: SpeciesVault = {
       exists: async path => path === existing,
+      process: async () => { throw new Error('no update expected') },
       list: async () => ({ files: [], folders: [] }),
       read: async () =>
         JSON.stringify({
@@ -144,7 +153,7 @@ describe('species importer', () => {
     }
 
     const result = await importSpecies(vault, 'races.json', DEFAULT_NOTE_FOLDERS)
-    expect(result).toEqual({ imported: 1, skipped: 1 })
+    expect(result).toEqual({ imported: 1, updated: 0, skipped: 1, reprinted: 0 })
     expect(created).toEqual(['Homebrew/5etools/species/gnome.md'])
   })
 })

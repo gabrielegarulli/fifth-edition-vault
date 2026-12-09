@@ -7,7 +7,8 @@ import {
   mapArmor,
   mapItem,
   mapShield,
-} from '../../'  
+} from '../../'
+import { parseNote } from '../../../../platform'
 
 const shield = {
   name: 'Shield',
@@ -80,5 +81,35 @@ describe('armor mapper', () => {
     expect((await mapItem(shield)).kind).toBe('item')
     expect((await mapItem(shield)).markdown).toContain('item_type: "Shield"')
     expect((await mapItem({ ...breastplate, rarity: 'uncommon' })).kind).toBe('magicItem')
+  })
+})
+
+// MYDND-292: the keys the items reader and the sheet read.
+describe('armor mapper: strength and stealth', () => {
+  const plate = {
+    name: 'Plate Armor',
+    source: 'XPHB',
+    type: 'HA|XPHB',
+    rarity: 'none',
+    weight: 65,
+    value: 150000,
+    ac: 18,
+    strength: '15',
+    stealth: true,
+  }
+
+  it('writes the Strength requirement as a number and the stealth flag, in frontmatter and fence', async () => {
+    const note = parseNote((await mapArmor(plate)).markdown)
+
+    expect(note.frontmatter.strength).toBe(15)
+    expect(note.frontmatter.stealth_disadvantage).toBe(true)
+    expect(note.body).toMatch(/```vault-item\n[^`]*strength: 15\n[^`]*stealth_disadvantage: true\n[^`]*```/)
+  })
+
+  it('writes neither for armor with no requirement and no stealth penalty', async () => {
+    const markdown = (await mapArmor(breastplate)).markdown
+
+    expect(markdown).not.toContain('strength:')
+    expect(markdown).not.toContain('stealth_disadvantage')
   })
 })

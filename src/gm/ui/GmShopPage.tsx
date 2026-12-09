@@ -407,7 +407,7 @@ export default function GmShopPage() {
       <div ref={paneRef} className="bst">
         <header className="bst-header bst-header--narrow">
           <div className="bst-titles">
-            <h2 className="bst-title">Shop</h2>
+            <h1 className="bst-title">Shop</h1>
             {percentChip}
             <span className="bst-spacer" />
             {characterSelect}
@@ -440,7 +440,7 @@ export default function GmShopPage() {
   return (
     <div ref={paneRef} className="bst">
       <header className="bst-header">
-        <h2 className="bst-title">Shop</h2>
+        <h1 className="bst-title">Shop</h1>
         {percentChip}
         <span className="bst-spacer" />
         {characterSelect}
@@ -449,7 +449,7 @@ export default function GmShopPage() {
       <div className="bst-sh-board">
         <section aria-label="The shelf" className="bst-sh-col">
           <div className="bst-sh-head">
-            <h3 className="bst-sh-h">The shelf</h3>
+            <h2 className="bst-sh-h">The shelf</h2>
             <span className="bst-note">the whole catalog — search is the stock</span>
           </div>
           {search}
@@ -460,7 +460,7 @@ export default function GmShopPage() {
         </section>
         <section aria-label={`${who?.name ?? 'The'} pack`} className="bst-sh-col">
           <div className="bst-sh-head">
-            <h3 className="bst-sh-h">{who ? `${who.name}’s pack` : 'The pack'}</h3>
+            <h2 className="bst-sh-h">{who ? `${who.name}’s pack` : 'The pack'}</h2>
             <span className="bst-note">sells at half the shelf price, quirks included</span>
           </div>
           <div className="my-dnd-vault__scroll bst-sh-scroll">{packList}</div>

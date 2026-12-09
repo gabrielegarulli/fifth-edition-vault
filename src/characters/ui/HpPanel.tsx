@@ -111,7 +111,7 @@ export function HpPanel({
 
       {max === null ? null : (
         <div
-          className="flex h-2 w-full overflow-hidden rounded-full bg-background-modifier-border"
+          className="flex h-2 w-full overflow-hidden rounded-full bg-background-primary shadow-[inset_0_0_0_1px_var(--text-muted)]"
           role="progressbar"
           aria-valuenow={current}
           aria-valuemin={0}
@@ -309,7 +309,7 @@ function HitDieButton({
     <button
       type="button"
       className="roll-chip"
-      aria-label={`Spend a ${label} hit die`}
+      aria-label={`Spend ${formula} — ${label} hit die`}
       title={`Roll ${formula}, heal that much and spend the die`}
       disabled={busy || rolling}
       onClick={() => void spend()}

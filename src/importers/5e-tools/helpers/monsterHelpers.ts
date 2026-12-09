@@ -7,11 +7,14 @@
 import {
   abilityName,
   exportHash,
-  preprocessTags as sharedPreprocessTags,
+  isRecord,
   slug,
   sourceForRecord,
+  stringValue,
   titleCase,
 } from './mapperHelpers'
+import { renderEntries } from './entries'
+import { renderTags } from './tags'
 
 export { exportHash, titleCase, abilityName }
 
@@ -195,11 +198,76 @@ export function hitDice(value: unknown): string {
   return typeof formula === 'string' ? formula : ''
 }
 
-/** Returns the primary walking speed, or an empty string when absent. */
+/** The movement modes besides walking, in `MOVE_MODES` order (the bestiary's pips). */
+const MOVE_MODES = ['fly', 'swim', 'climb', 'burrow'] as const
+
+/** A speed's feet: `30` or `{ number: 30, condition: "(in water)" }`. */
+function speedNumber(value: unknown): number | null {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null
+  if (isRecord(value) && typeof value.number === 'number') return value.number
+  return null
+}
+
+/**
+ * Returns the walking speed in feet, or an empty string when absent. A bare
+ * number is a walking speed; `walk` may carry a condition.
+ */
 export function walkSpeed(value: unknown): number | '' {
-  if (!value || typeof value !== 'object') return ''
-  const speed = (value as Record<string, unknown>).walk
-  return typeof speed === 'number' ? speed : ''
+  if (typeof value === 'number') return value
+  if (!isRecord(value)) return ''
+  return speedNumber(value.walk) ?? ''
+}
+
+/**
+ * The modes besides walking a monster has (MYDND-292), as
+ * dnd-rules-engine's `cardKeys` writes `moves`: a mode counts only with a
+ * real distance (`fly: 0` is not flight), and a `choose` ("Fly or Swim 30
+ * ft.") counts every mode it offers.
+ *
+ * @param value Raw 5etools speed.
+ * @returns Modes in `fly, swim, climb, burrow` order.
+ */
+export function movesOf(value: unknown): string[] {
+  if (!isRecord(value)) return []
+  const speed = value
+  const chosen = isRecord(speed.choose) && Array.isArray(speed.choose.from)
+    ? speed.choose.from.filter((mode): mode is string => typeof mode === 'string')
+    : []
+  return MOVE_MODES.filter(mode => (speedNumber(speed[mode]) ?? 0) > 0 || chosen.includes(mode))
+}
+
+/**
+ * Every speed as the statblock prints it (`30 ft., Fly 60 ft. (hover)`), as
+ * dnd-rules-engine's `formatSpeed` does; the walk alone dropped the rest.
+ *
+ * @param value Raw 5etools speed.
+ * @returns Comma-joined speeds, or an empty string when absent.
+ */
+export function speedText(value: unknown): string {
+  if (typeof value === 'number') return `${value} ft.`
+  if (!isRecord(value)) return ''
+  const parts: string[] = []
+  const walk = speedNumber(value.walk)
+  if (walk !== null) {
+    const condition = isRecord(value.walk) ? stringValue(value.walk.condition) : null
+    parts.push(`${walk} ft.${condition ? ` ${condition}` : ''}`)
+  }
+  for (const mode of ['burrow', 'climb', 'fly', 'swim'] as const) {
+    const raw = value[mode]
+    const feet = speedNumber(raw)
+    if (feet === null) continue
+    let condition = isRecord(raw) ? stringValue(raw.condition) ?? '' : ''
+    if (mode === 'fly' && value.canHover === true && !condition.includes('(hover)')) condition = `${condition} (hover)`.trim()
+    parts.push(`${mode[0].toUpperCase()}${mode.slice(1)} ${feet} ft.${condition ? ` ${condition}` : ''}`)
+  }
+  if (isRecord(value.choose) && Array.isArray(value.choose.from) && typeof value.choose.amount === 'number') {
+    const from = value.choose.from
+      .filter((mode): mode is string => typeof mode === 'string')
+      .map(mode => `${mode[0].toUpperCase()}${mode.slice(1)}`)
+      .join(' or ')
+    parts.push(`${from} ${value.choose.amount} ft. ${stringValue(value.choose.note) ?? ''}`.trim())
+  }
+  return parts.map(part => renderTags(part)).join(', ')
 }
 
 /** Converts a save or skill record to single-key YAML rows with signed values removed. */
@@ -234,7 +302,10 @@ export function gearText(value: unknown): string {
 
 /** Converts 5etools inline tags into clean Markdown or plain text. */
 export function preprocessMonsterTags(value: string): string {
-  return sharedPreprocessTags(value, { monster: true, normalizeWhitespace: 'collapse' })
+  return renderTags(value, { links: true })
+    .replace(/\s+/g, ' ')
+    .replace(/:\s+\./g, ':.')
+    .trim()
 }
 
 /** Alias for hidden-test callers that use the generic tag-preprocessing name. */
@@ -245,22 +316,7 @@ export function preprocessTags(value: string): string {
 /** Renders a 5etools entry array or nested entry structure to Markdown prose. */
 export function entriesText(value: unknown): string {
   if (!Array.isArray(value)) return ''
-  return value
-    .map(entry => {
-      if (typeof entry === 'string') return preprocessMonsterTags(entry)
-      if (!entry || typeof entry !== 'object') return ''
-      const node = entry as Record<string, unknown>
-      if (typeof node.name === 'string' && Array.isArray(node.entries)) {
-        return `${node.name}. ${entriesText(node.entries)}`
-      }
-      if (Array.isArray(node.entries)) return entriesText(node.entries)
-      if (node.type === 'list' && Array.isArray(node.items)) {
-        return node.items.map(item => `- ${entriesText([item])}`).join('\n')
-      }
-      return ''
-    })
-    .filter(Boolean)
-    .join('\n\n')
+  return renderEntries(value, { tags: preprocessMonsterTags, names: 'plain' })
 }
 
 /** Distributes spellcasting entries into the requested statblock sections. */
@@ -275,7 +331,7 @@ export function mergeSpellcasting(
   for (const value of spellcasting) {
     if (!value || typeof value !== 'object') continue
     const entry = value as Record<string, unknown>
-    const name = typeof entry.name === 'string' ? entry.name : 'Spellcasting'
+    const name = typeof entry.name === 'string' ? preprocessMonsterTags(entry.name) : 'Spellcasting'
     const desc = formatSpellcasting(entry)
     const target = typeof entry.displayAs === 'string' ? entry.displayAs : 'action'
     const hidden = Array.isArray(entry.hidden)

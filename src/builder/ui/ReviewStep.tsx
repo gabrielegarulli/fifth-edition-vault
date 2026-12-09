@@ -48,7 +48,7 @@ export function ReviewStep({
 
   return (
     <>
-      <h3 className="bst-cb-h1">Review</h3>
+      <h2 className="bst-cb-h1">Review</h2>
       <p className="bst-cb-lede">
         Everything still open, wherever it is. Nothing here stops a save except a name, a species and a class.
       </p>
@@ -65,16 +65,16 @@ export function ReviewStep({
 
       {errors.length > 0 ? (
         <section aria-labelledby="bst-review-errors">
-          <h4 id="bst-review-errors" className="bst-cb-sub">
+          <h3 id="bst-review-errors" className="bst-cb-sub">
             Needed to save
-          </h4>
+          </h3>
           <ProblemList kind="error" problems={errors} stepLabel={stepLabel} onJump={onJump} />
         </section>
       ) : null}
       <section aria-labelledby="bst-review-warnings">
-        <h4 id="bst-review-warnings" className="bst-cb-sub">
+        <h3 id="bst-review-warnings" className="bst-cb-sub">
           Still to answer
-        </h4>
+        </h3>
         {warnings.length > 0 ? (
           <ProblemList kind="warning" problems={warnings} stepLabel={stepLabel} onJump={onJump} />
         ) : (
@@ -83,9 +83,9 @@ export function ReviewStep({
       </section>
 
       <section aria-labelledby="bst-review-character">
-        <h4 id="bst-review-character" className="bst-cb-sub">
+        <h3 id="bst-review-character" className="bst-cb-sub">
           The character
-        </h4>
+        </h3>
         <dl className="bst-cb-sumlist">
           <dt>Name</dt>
           <dd>{draft.name.trim() || '—'}</dd>
@@ -119,7 +119,7 @@ export function ReviewStep({
         </p>
       ) : sheet ? (
         <section aria-label="The sheet as it will be saved" className="bst-col bst-col--gap">
-          <h4 className="bst-cb-sub">The sheet as it will be saved</h4>
+          <h3 className="bst-cb-sub">The sheet as it will be saved</h3>
           {preview.built && preview.built.missing.length > 0 ? (
             <p className="bst-msg bst-msg--warn">
               <WarningIcon />

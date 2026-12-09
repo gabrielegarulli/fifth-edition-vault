@@ -1,7 +1,7 @@
 // The SRD 5.2.1 notes, packed into the SRD edition's `main.js` (MYDND-185).
 //
 // Obsidian installs only `main.js`, `manifest.json` and `styles.css` from a
-// release, so none of the 1,441 notes and 12 bases reach a user's vault, and the
+// release, so none of the SRD notes and their bases reach a user's vault, and the
 // edition may not download them: it reaches no server (MYDND-133). So the build
 // carries them. Every file is read, sorted, put in one JSON document and
 // compressed with `deflate-raw`; the plugin inflates it with the Web API's
@@ -34,6 +34,8 @@ export const SRD_FOLDERS = [
   'conditions',
   'diseases',
   'variant-rules',
+  // MYDND-340: the public `SRD 5.2.1` gained `languages/` with 0.4.0 (MYDND-332's follow-up).
+  'languages',
 ]
 
 const VIRTUAL_ID = 'virtual:srd-notes'
@@ -56,7 +58,7 @@ const IN_FOLDER = /file\.inFolder\("([^"]*)"\)/g
 
 /**
  * Every note and base under `dir`, checked. Throws, failing the build, unless
- * there are the twelve folders, each with notes, and twelve bases that each
+ * there are the thirteen folders, each with notes, and thirteen bases that each
  * filter on exactly one of them.
  */
 export function readSrdNotes(dir) {

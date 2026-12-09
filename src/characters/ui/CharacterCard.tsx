@@ -105,107 +105,6 @@ export function CharacterCard({ entry, onImport }: { entry: RosterEntry; onImpor
   )
 }
 
-/**
- * The party as one row per character — design C of the same canvas
- * (MYDND-135), for Home's "At the table" when a card each is too much.
- *
- * The portrait in a ring that is its hit points, with the source as a dot on
- * it; the name and the class line; current over maximum with the bar under
- * it; AC; initiative, which rolls. Everything else is the sheet's, a click on
- * the name away. A note whose sheet will not read keeps its row, rose, with
- * Re-sync, as the card does.
- */
-export function CharacterLines({ entries, onImport }: { entries: RosterEntry[]; onImport: ImportFn }) {
-  return (
-    <div className="bst-clines">
-      <div aria-hidden="true" className="bst-cline bst-cline--head">
-        <span />
-        <span>{`PARTY · ${entries.length}`}</span>
-        <span>HIT POINTS</span>
-        <span className="bst-cline-num">AC</span>
-        <span className="bst-cline-num">INIT</span>
-      </div>
-      {entries.map(e => (
-        <CharacterLine key={e.path} entry={e} onImport={onImport} />
-      ))}
-    </div>
-  )
-}
-
-/** The ring's radius in a 44px box, and its length, which the dash is a share of. */
-const RING_R = 19
-const RING = 2 * Math.PI * RING_R
-
-function CharacterLine({ entry, onImport }: { entry: RosterEntry; onImport: ImportFn }) {
-  const link = useRouteLink()
-  const sheet = entry.sheet
-  const local = isLocalId(entry.ddbId)
-  const character = { name: entry.name, notePath: entry.path }
-  const hp = sheet?.hp
-  const tone = hp ? hpTone(hp.current, hp.max) : 'full'
-  const temp = hp ? Math.max(0, hp.temp) : 0
-  // As on the card: with temporaries the bar's scale is max + temp.
-  const scale = hp ? Math.max(1, hp.max + temp) : 1
-  const pct = (n: number): string => `${Math.max(0, Math.min(100, (n / scale) * 100))}%`
-  const ring = hp ? RING * Math.max(0, Math.min(1, hp.current / Math.max(1, hp.max))) : 0
-
-  return (
-    <article aria-label={entry.name} className={sheet ? 'bst-cline' : 'bst-cline bst-cline--broken'}>
-      <span role="img" aria-label={`${entry.name}, ${local ? 'Vault' : 'D&D Beyond'} character`} className="bst-cline-face">
-        <Portrait entry={entry} size="line" />
-        {hp ? (
-          <svg viewBox="0 0 44 44" aria-hidden="true" className="bst-cline-ring">
-            <circle cx="22" cy="22" r={RING_R} className="bst-cline-ring-track" />
-            <circle cx="22" cy="22" r={RING_R} className={`bst-cline-ring-fill bst-cline-ring-fill--${tone}`} strokeDasharray={`${ring.toFixed(1)} ${RING.toFixed(1)}`} />
-          </svg>
-        ) : null}
-        <span aria-hidden="true" className={local ? 'bst-ccard-dot bst-ccard-dot--vault bst-cline-dot' : 'bst-ccard-dot bst-ccard-dot--ddb bst-cline-dot'} />
-      </span>
-
-      <span className="bst-cline-names">
-        <button type="button" {...link(sheetPath(entry.path))} className="bst-plain bst-cline-name">
-          {entry.name}
-        </button>
-        <span className="bst-cline-line">{sheet ? [sheet.race, sheet.classes].filter(Boolean).join(' · ') : `synced ${formatRelativeTime(entry.synced)}`}</span>
-      </span>
-
-      {sheet ? (
-        <>
-          {hp ? (
-            <span role="img" aria-label={`${entry.name}: ${hp.current} of ${hp.max} hit points${temp > 0 ? `, ${temp} temporary` : ''}`} className="bst-cline-hp">
-              <span className="bst-cline-hphead">
-                <span className={`bst-cline-hpnow bst-hp-value--${tone}`}>{hp.current}</span>
-                <span className="bst-cline-hpmax">{`/ ${hp.max}`}</span>
-                <span className="bst-spacer" />
-                {temp > 0 ? <span className="bst-ccard-temp bst-cline-temp">{`+${temp}`}</span> : null}
-              </span>
-              <span className="bst-hp-bar">
-                <span className={`bst-hp-fill bst-hp-fill--${tone}`} style={{ width: pct(hp.current) }} />
-                {temp > 0 ? <span className="bst-hp-fill bst-hp-fill--temp" style={{ width: pct(temp) }} /> : null}
-              </span>
-            </span>
-          ) : (
-            <span />
-          )}
-          <span className="bst-cline-num bst-cline-ac">{typeof sheet.ac === 'number' ? sheet.ac : '—'}</span>
-          <span className="bst-cline-num">
-            {typeof sheet.initiative === 'number' ? (
-              <Rollable value={fmtMod(sheet.initiative)} label={`${entry.name} — Initiative`} character={character} rollType="initiative" className="bst-roll bst-cline-init" />
-            ) : (
-              '—'
-            )}
-          </span>
-        </>
-      ) : (
-        <span className="bst-cline-error">
-          <span>Sheet unreadable</span>
-          <CardActions entry={entry} onImport={onImport} compact />
-        </span>
-      )}
-    </article>
-  )
-}
-
 export type ImportFn = (ddbId: string, targetPath?: string | null) => Promise<boolean>
 
 /** The HP bar's tone: teal at full, orange when hurt, rose at half or below. */
@@ -223,7 +122,6 @@ function portraitUrl(app: ReturnType<typeof useObsidian>, entry: RosterEntry): s
 const PORTRAIT_CLASS = {
   md: 'bst-token bst-roster-token',
   card: 'bst-token bst-ccard-portrait',
-  line: 'bst-token bst-roster-token bst-cline-portrait',
 }
 
 export function Portrait({ entry, size }: { entry: RosterEntry; size: keyof typeof PORTRAIT_CLASS }) {

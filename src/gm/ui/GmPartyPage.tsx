@@ -1,10 +1,11 @@
 // The GM's Party page, at /gm/party: every character's vitals at a glance.
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Notice } from 'obsidian'
 import { xpForLevel, xpProgressForLevel } from '@vault/derive/xpTable.js'
 
 import { budgets, encounterGroups, partyLabel, spentXp, type Difficulty } from '../../catalogs'
+import { conditionsByName, type ConditionRow } from '../../compendium'
 import { useCompendium } from '../../compendium/host'
 import type { RosterEntry } from '../../characterModel'
 import {
@@ -28,6 +29,7 @@ import {
   useObsidian,
   useRouteLink,
 } from '../../platform/host'
+import { catalogRowPath, nameKey } from '../../platform'
 import { useEncounter } from './hooks/useGm'
 import { useRoster, useCharacters, PartyInitiativeButton } from '../../characters/host'
 import { sheetPath } from '../../platform'
@@ -73,6 +75,10 @@ export default function GmPartyPage() {
   const [busy, setBusy] = useState(false)
   const [paneRef, width] = useElementWidth<HTMLDivElement>()
   const narrow = width > 0 && width < WIDE_WIDTH
+  const compendium = useCompendium()
+  const conditionRows = useCatalogRows(() => compendium.conditions.list())
+  // The same name → note answer as the sheet's chips, 2024 first (MYDND-321).
+  const conditionNotes = useMemo(() => conditionsByName(conditionRows), [conditionRows])
 
   const paths = entries.map(e => e.path).join('|')
   const key = `${paths}:${generation}`
@@ -126,7 +132,7 @@ export default function GmPartyPage() {
     <div ref={paneRef} className="bst">
       <header className={narrow ? 'bst-header bst-header--narrow' : 'bst-header'}>
         <div className="bst-titles">
-          <h2 className="bst-title">Party</h2>
+          <h1 className="bst-title">Party</h1>
           <span className="bst-count">{entries.length === 0 ? 'No characters' : partyLabel(levels)}</span>
         </div>
         {!narrow && <span className="bst-spacer" />}
@@ -158,7 +164,7 @@ export default function GmPartyPage() {
       </header>
 
       <div className="bst-body bst-party-body">
-        <main className={narrow ? 'my-dnd-vault__scroll' : 'my-dnd-vault__scroll bst-party-main'}>
+        <div className={narrow ? 'my-dnd-vault__scroll' : 'my-dnd-vault__scroll bst-party-main'}>
           {loading && entries.length === 0 ? (
             <p className="bst-empty">Reading the vault…</p>
           ) : entries.length === 0 ? (
@@ -172,7 +178,15 @@ export default function GmPartyPage() {
                 narrow ? (
                   <NarrowRow key={entry.path} entry={entry} projected={projected} busy={busy} apply={apply} />
                 ) : (
-                  <PartyRow key={entry.path} entry={entry} projected={projected} ready={ready} busy={busy} apply={apply} />
+                  <PartyRow
+                    key={entry.path}
+                    entry={entry}
+                    projected={projected}
+                    ready={ready}
+                    busy={busy}
+                    apply={apply}
+                    conditionNotes={conditionNotes}
+                  />
                 ),
               )}
               {unreadable.map(entry => (
@@ -190,7 +204,7 @@ export default function GmPartyPage() {
               </div>
             </>
           )}
-        </main>
+        </div>
         {!narrow && players.length > 0 && (
           <aside aria-label="Encounter budget" className="my-dnd-vault__scroll bst-party-aside">
             <Budget levels={levels} rows={rows} />
@@ -255,7 +269,14 @@ function HpControls({ entry, busy, apply, compact = false }: { entry: RosterEntr
   )
 }
 
-function Chips({ projected }: { projected: ProjectedVitals }) {
+/**
+ * A character's downed state and conditions. A condition with a note opens
+ * `/conditions` on it (MYDND-321), with Back to this page; one without, a
+ * homebrew name nobody wrote up, stays a plain chip rather than a link to
+ * nothing.
+ */
+function Chips({ projected, notes }: { projected: ProjectedVitals; notes: ReadonlyMap<string, ConditionRow> }) {
+  const link = useRouteLink()
   return (
     <span className="bst-pchips">
       {projected.down && (
@@ -263,11 +284,25 @@ function Chips({ projected }: { projected: ProjectedVitals }) {
           {projected.dead ? 'Dead' : projected.stable ? 'Stable' : 'Dying'} · {projected.deathSaves.successes}✓ {projected.deathSaves.failures}✗
         </span>
       )}
-      {projected.conditions.map(c => (
-        <span key={c} className="bst-pchip">
-          {c}
-        </span>
-      ))}
+      {projected.conditions.map(c => {
+        const note = notes.get(nameKey(c))
+        return note ? (
+          <button
+            key={c}
+            type="button"
+            className="bst-plain bst-pchip bst-pchip--link"
+            aria-label={`${c}, open in Conditions`}
+            title={`${c}: open in Conditions`}
+            {...link(catalogRowPath('/conditions', note.id), { back: 'Party' })}
+          >
+            {c}
+          </button>
+        ) : (
+          <span key={c} className="bst-pchip">
+            {c}
+          </span>
+        )
+      })}
     </span>
   )
 }
@@ -278,12 +313,14 @@ function PartyRow({
   ready,
   busy,
   apply,
+  conditionNotes,
 }: {
   entry: RosterEntry
   projected: ProjectedVitals | null
   ready: boolean
   busy: boolean
   apply: Apply
+  conditionNotes: ReadonlyMap<string, ConditionRow>
 }) {
   const app = useObsidian()
   const link = useRouteLink()
@@ -347,7 +384,7 @@ function PartyRow({
             ) : (
               <span className="bst-prow-line">XP not tracked</span>
             )}
-            <Chips projected={projected} />
+            <Chips projected={projected} notes={conditionNotes} />
           </div>
 
           <div className="bst-prow-acts">
@@ -448,7 +485,7 @@ function Budget({
   return (
     <div className={narrow ? 'bst-budget bst-budget--narrow' : 'bst-budget'}>
       <section aria-label="Budget" className="bst-col bst-col--gap">
-        <h3 className="bst-shelf-title">Encounter budget</h3>
+        <h2 className="bst-shelf-title">Encounter budget</h2>
         <span className="bst-note">{partyLabel(levels)}</span>
         {(['low', 'moderate', 'high'] as const).map(d => (
           <div key={d} className="bst-budget-row">
@@ -469,7 +506,7 @@ function Budget({
         )}
       </section>
       <section aria-label="Party at a glance" className="bst-col">
-        <h3 className="bst-label">Party at a glance</h3>
+        <h2 className="bst-label">Party at a glance</h2>
         <Glance label="Down or dying" value={String(down)} />
         <Glance label="At half HP or below" value={String(low)} warn={low > 0} />
         {dice.length > 0 && (

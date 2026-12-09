@@ -1,3 +1,6 @@
+// Every route the pane can show: the destinations and the nav's groups, the paths
+// to a sheet, a builder or a catalog row, a tab's title, and where a click opens.
+
 import { OMITTED_PAGES, PLUGIN_TITLE } from './edition'
 
 /**
@@ -65,6 +68,14 @@ const ALL_DESTINATIONS: Destination[] = [
   { path: '/magic-items', label: 'Magic Items', icon: 'wand', phase: 2, group: 'library' },
   { path: '/monsters', label: 'Bestiary', icon: 'paw-print', phase: 2, group: 'library' },
   { path: '/classes', label: 'Classes', icon: 'graduation-cap', phase: 2, group: 'library' },
+  // MYDND-306: the three the compendium had always counted and nothing drew.
+  { path: '/species', label: 'Species', icon: 'person-standing', phase: 2, group: 'library' },
+  { path: '/backgrounds', label: 'Backgrounds', icon: 'scroll', phase: 2, group: 'library' },
+  { path: '/conditions', label: 'Conditions', icon: 'eye', phase: 2, group: 'library' },
+  // MYDND-330: what the 5etools importer writes and no exporter does yet.
+  { path: '/optional-features', label: 'Optional features', icon: 'puzzle', phase: 2, group: 'library' },
+  // MYDND-332.
+  { path: '/languages', label: 'Languages', icon: 'languages', phase: 2, group: 'library' },
 
   // Arrived early, with MYDND-7: the roster and the sheet came across from
   // `obsidian-vault-characters` rather than being built here, so Phase 4's
@@ -245,6 +256,37 @@ export function restoredPath(state: unknown): string {
   const path = (state as { path?: unknown } | null | undefined)?.path
   if (typeof path !== 'string' || !path.startsWith('/')) return '/'
   return RETIRED_PATHS[path] ?? path
+}
+
+/**
+ * The query a catalog page opens a row from (MYDND-321): `/conditions?open=poisoned`.
+ *
+ * **The query, not router state**, because a link to a row does not always
+ * stay in its pane: a modified click, a pinned tab and the sheet on an Atlas
+ * card all open a *new* tab, with `setViewState({ path })`, and only the path
+ * crosses. It is also what the tab saves, so a restored tab opens on the row.
+ */
+export const OPEN_ROW_PARAM = 'open'
+
+/** A catalog page's route with one row open: `catalogRowPath('/conditions', 'poisoned')`. */
+export function catalogRowPath(page: string, id: string): string {
+  return `${page}?${OPEN_ROW_PARAM}=${encodeURIComponent(id)}`
+}
+
+/**
+ * What a link leaves in router state for the page it opens: where Back goes,
+ * by name (MYDND-321). State, not the query, because it is only true in the
+ * router it was pushed in. A new tab, the Atlas card's pane or a restored
+ * layout never has it, and has nothing behind it to go back to either.
+ */
+export interface BackState {
+  back: string
+}
+
+/** The label of the page a navigation came from, if it left one. */
+export function backLabel(state: unknown): string | null {
+  const back = (state as Partial<BackState> | null | undefined)?.back
+  return typeof back === 'string' && back.trim() ? back : null
 }
 
 /** Where a navigation should open, when not in the pane it was made from. */

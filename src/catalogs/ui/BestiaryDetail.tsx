@@ -7,9 +7,13 @@ import { abilityMod, fmtMod } from '@vault/derive/dnd5e.js'
 import { crGlyph, formatXp, kindLine } from '../model/bestiary'
 import {
   ABILITY_LABELS,
-  humanise,
   abilitiesOf,
+  crToPb,
   flattenSaves,
+  humanise,
+  isScalableCr,
+  scaledMonsterName,
+  scaleStatblock,
   type MonsterRow,
   type StatblockFence,
 } from '../../compendium'
@@ -18,9 +22,14 @@ import { actionRolls, initiativeMod } from '../model/statblockRolls'
 import { useCompendium } from '../../compendium/host'
 import type { RollContext } from '../../dice/host'
 import { isRollable } from '../../dice'
-import { useDetail, openNote, useObsidian, Markdown } from '../../platform/host'
+import { useCatalogRows, useDetail, openNote, useObsidian, Markdown } from '../../platform/host'
+import { languagesByName } from '../../compendium'
+import { languageSegments } from '../model/languageLinks'
 import { MonsterToken } from './BestiaryCards'
+import { CrScaleIcon, CrScalerTray } from './CrScaler'
+import { MonsterTokenArt } from './TokenArt'
 import { Rollable } from '../../dice/host'
+import type { MonsterEncounter } from './context'
 
 /**
  * One monster, opened from a shelf — design A's right-hand panel (MYDND-64).
@@ -40,19 +49,52 @@ export function MonsterDetail({
   monster,
   onClose,
   encounter,
+  initialScaledCr = null,
+  onScaledCrChange,
 }: {
   monster: MonsterRow
   onClose: () => void
   /** Null when there is no active campaign, which is where an encounter lives. */
-  encounter: { add(): Promise<void>; count: number; busy: boolean } | null
+  encounter: MonsterEncounter | null
+  /** Initial CR override, e.g. a combatant's `scaledCr` on `/gm/encounter`. */
+  initialScaledCr?: number | null
+  /** Called when the GM commits a new CR or resets to base CR. */
+  onScaledCrChange?: (scaledCr: number | null, scaledFence: StatblockFence | null) => void
 }) {
   const app = useObsidian()
   const compendium = useCompendium()
   const { detail, loading } = useDetail(compendium.monsters, monster.id)
-  const fence = detail?.fence ?? null
+  const baseFence = detail?.fence ?? null
   const [adding, setAdding] = useState(false)
+  const [scalerOpen, setScalerOpen] = useState(false)
+  const [targetCr, setTargetCr] = useState<number | null>(() =>
+    isScalableCr(initialScaledCr) && initialScaledCr !== monster.cr ? initialScaledCr : null,
+  )
 
-  const creature: RollContext = { name: monster.name, notePath: monster.path }
+  const baseCr = monster.cr
+  const canScale = isScalableCr(baseCr) && baseFence !== null
+  const activeCr = canScale && targetCr !== null ? targetCr : baseCr
+  const scaledResult =
+    canScale && baseFence !== null && activeCr !== null && activeCr !== baseCr
+      ? scaleStatblock(baseFence, baseCr, activeCr)
+      : null
+  const fence = scaledResult ? scaledResult.fence : baseFence
+  const isScaled = scaledResult?.scaled === true
+  const shownCr = isScaled ? scaledResult.cr : baseCr
+  const shownXp = isScaled ? scaledResult.xp : monster.xp
+  const shownPb = isScalableCr(shownCr) ? crToPb(shownCr) : null
+  const busy = encounter?.busy === true
+
+  const commitCr = (nextCr: number | null): void => {
+    const normalized = nextCr === null || nextCr === baseCr ? null : nextCr
+    setTargetCr(normalized)
+    if (!onScaledCrChange || !baseFence || !isScalableCr(baseCr)) return
+    const nextFence = normalized === null ? baseFence : scaleStatblock(baseFence, baseCr, normalized).fence
+    onScaledCrChange(normalized, nextFence)
+  }
+
+  const rollName = isScaled && shownCr !== null ? scaledMonsterName(monster.name, shownCr) : monster.name
+  const creature: RollContext = { name: rollName, notePath: monster.path }
   const alignment = scalar(fence?.alignment)
   const subtitle = [kindLine(monster), alignment, monster.source].filter(Boolean).join(' · ')
   const prose = detail ? stripPreamble(detail.prose) : ''
@@ -63,7 +105,7 @@ export function MonsterDetail({
         <div className="bst-detail-id">
           <MonsterToken monster={monster} size="lg" />
           <div className="bst-detail-names">
-            <h3 className="bst-detail-name">{monster.name}</h3>
+            <h2 className="bst-detail-name">{monster.name}</h2>
             <span className="bst-detail-sub">{subtitle}</span>
           </div>
           <button type="button" aria-label="Close" className="bst-plain bst-close" onClick={onClose}>
@@ -74,10 +116,29 @@ export function MonsterDetail({
         </div>
 
         <ul aria-label="At a glance" className="bst-chips">
-          <li className="bst-chip bst-chip--accent">
-            CR {crGlyph(monster.cr)}
-            {monster.xp !== null ? ` · ${formatXp(monster.xp)} XP` : ''}
-          </li>
+          {canScale ? (
+            <li>
+              <button
+                type="button"
+                aria-expanded={scalerOpen}
+                aria-label={`Scale CR (currently CR ${crGlyph(shownCr)})`}
+                className="bst-plain bst-cr-btn"
+                onClick={() => setScalerOpen(open => !open)}
+              >
+                <span>
+                  CR {crGlyph(shownCr)}
+                  {shownXp !== null ? ` · ${formatXp(shownXp)} XP` : ''}
+                </span>
+                {shownPb !== null && <span className="bst-cr-pb">PB +{shownPb}</span>}
+                <CrScaleIcon />
+              </button>
+            </li>
+          ) : (
+            <li className="bst-chip bst-chip--accent">
+              CR {crGlyph(shownCr)}
+              {shownXp !== null ? ` · ${formatXp(shownXp)} XP` : ''}
+            </li>
+          )}
           {fence && <InitiativeChip fence={fence} creature={creature} />}
           {senseChips(fence).map(s => (
             <li key={s} className="bst-chip">
@@ -85,6 +146,26 @@ export function MonsterDetail({
             </li>
           ))}
         </ul>
+
+        {canScale && scalerOpen && activeCr !== null && (
+          <CrScalerTray
+            baseCr={baseCr}
+            activeCr={activeCr}
+            isScaled={isScaled}
+            busy={busy}
+            onPreview={cr => setTargetCr(cr === baseCr ? null : cr)}
+            onCommit={commitCr}
+          />
+        )}
+
+        {isScaled && !scalerOpen && baseCr !== null && (
+          <div className="bst-scaled-bar" role="status">
+            <span>Scaled from CR {crGlyph(baseCr)}</span>
+            <button type="button" className="bst-plain bst-scaled-reset" disabled={busy} onClick={() => commitCr(null)}>
+              Reset
+            </button>
+          </div>
+        )}
 
         {fence && <Vitals fence={fence} creature={creature} />}
         {fence && <Abilities fence={fence} creature={creature} />}
@@ -134,7 +215,7 @@ export function MonsterDetail({
             onClick={() => {
               if (!encounter) return
               setAdding(true)
-              void encounter.add().finally(() => setAdding(false))
+              void encounter.add(isScaled ? shownCr : null).finally(() => setAdding(false))
             }}
           >
             {adding ? 'Adding…' : 'Add to an encounter…'}
@@ -143,6 +224,7 @@ export function MonsterDetail({
             Open note
           </button>
         </div>
+        <MonsterTokenArt monster={monster} />
       </div>
     </>
   )
@@ -264,7 +346,6 @@ function Lines({ fence, creature }: { fence: StatblockFence; creature: RollConte
   const saves = Object.entries(flattenSaves(fence.saves))
   const skills = Object.entries(flattenSaves(fence.skillsaves))
   const plain: Array<[string, string | null]> = [
-    ['Languages', scalar(fence.languages)],
     ['Resistances', scalar(fence.resistances)],
     ['Immunities', scalar(fence.immunities)],
     ['Vulnerabilities', scalar(fence.vulnerabilities)],
@@ -277,6 +358,7 @@ function Lines({ fence, creature }: { fence: StatblockFence; creature: RollConte
           different rolls under one name in Atlas' log. */}
       <BonusLine label="Saves" bonuses={saves} creature={creature} rollType="save" suffix=" save" />
       <BonusLine label="Skills" bonuses={skills} creature={creature} rollType="check" />
+      <LanguagesLine text={scalar(fence.languages)} />
       {plain.map(([label, value]) =>
         value ? (
           <p key={label} className="bst-line">
@@ -285,6 +367,31 @@ function Lines({ fence, creature }: { fence: StatblockFence; creature: RollConte
         ) : null,
       )}
     </>
+  )
+}
+
+/**
+ * The languages, each one a language note exists for a link to it (MYDND-332):
+ * the exported ones, an imported book's, a homebrew tongue.
+ */
+function LanguagesLine({ text }: { text: string | null }) {
+  const app = useObsidian()
+  const compendium = useCompendium()
+  const notes = useCatalogRows(() => languagesByName(compendium.languages.list()))
+  if (!text) return null
+  return (
+    <p className="bst-line">
+      Languages ·{' '}
+      {languageSegments(text, notes).map((segment, i) =>
+        segment.path ? (
+          <button key={i} type="button" className="bst-plain bst-link" onClick={() => openNote(app, segment.path!)}>
+            {segment.text}
+          </button>
+        ) : (
+          <span key={i}>{segment.text}</span>
+        ),
+      )}
+    </p>
   )
 }
 
@@ -337,7 +444,7 @@ function Entries({
   if (entries.length === 0) return null
   return (
     <section aria-label={title}>
-      <h4 className="bst-section-title">{title}</h4>
+      <h3 className="bst-section-title">{title}</h3>
       {intro && <Markdown markdown={stripHtml(intro)} sourcePath={path} className="bst-prose bst-entry-desc" />}
       <ol className="bst-entries">
         {entries.map((entry, i) => (
@@ -394,9 +501,9 @@ function EntryRolls({ name, desc, creature }: { name?: string; desc?: string; cr
   )
 }
 
-/** `Melee`, `Ranged`, `Melee or Ranged` — read off the 2024 attack line. */
+/** `Melee`, `Ranged`, `Melee or Ranged` — read off 2024 or 2014 attack lines. */
 function attackKind(desc: string | undefined): string | null {
-  const m = /\*?(Melee or Ranged|Melee|Ranged) (?:Weapon |Spell )?Attack Roll/i.exec(desc ?? '')
+  const m = /\*?(Melee or Ranged|Melee|Ranged) (?:Weapon |Spell )?Attack(?: Roll)?/i.exec(desc ?? '')
   return m ? m[1] : null
 }
 

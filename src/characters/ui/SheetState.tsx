@@ -3,10 +3,10 @@ import { useMemo } from 'react'
 import { activatableBenefits } from '@vault/derive/sheetBenefits.js'
 
 import { useCompendium } from '../../compendium/host'
-import type { ResolvedEffect } from '../../compendium'
-import { nameKey } from '../../platform'
+import { conditionsByName, STANDARD_CONDITIONS, type ResolvedEffect } from '../../compendium'
+import { catalogRowPath, nameKey } from '../../platform'
 import type { Sheet, Vitals } from '../../characterModel'
-import { useCatalogRows, openNote, useObsidian, Icon, MenuButton, type MenuEntry } from '../../platform/host'
+import { useCatalogRows, useRouteLink, Icon, MenuButton, type MenuEntry } from '../../platform/host'
 import { conditionLabel } from '../../dice'
 import { Block } from './CharacterSheet'
 
@@ -23,27 +23,10 @@ import { Block } from './CharacterSheet'
  *
  * The chip says the character is Poisoned; the table says for how long. The
  * part of a condition that is a roll mode is drawn on the rows it changes
- * (`dice/model/rollModes.ts`); the rest is the condition's note, one click away.
+ * (`dice/model/rollModes.ts`); the rest is the condition's rules, one click
+ * away: the chip opens `/conditions` with that condition open (MYDND-321),
+ * and Back there returns here.
  */
-
-/** The 2024 rules' fifteen, offered whether or not the vault has a note for each. */
-export const STANDARD_CONDITIONS = [
-  'blinded',
-  'charmed',
-  'deafened',
-  'exhaustion',
-  'frightened',
-  'grappled',
-  'incapacitated',
-  'invisible',
-  'paralyzed',
-  'petrified',
-  'poisoned',
-  'prone',
-  'restrained',
-  'stunned',
-  'unconscious',
-]
 
 const CHIP = 'inline-flex items-center gap-1 rounded-full border px-2 py-0.5'
 const PLAIN = 'h-auto border-none bg-transparent p-0 shadow-none'
@@ -62,29 +45,22 @@ export function StateRow({
   benefits,
   actions,
   busy,
+  backLabel,
 }: {
   vitals: Vitals
   benefits: readonly ActivatableBenefit[]
   actions: SheetStateActions
   busy: boolean
+  /** What Back on the Conditions page says: the character's name. */
+  backLabel: string
 }) {
-  const app = useObsidian()
+  const link = useRouteLink()
   const compendium = useCompendium()
   const rows = useCatalogRows(() => compendium.conditions.list())
 
   // A condition note per name, the 2024 one first: the picker offers each
-  // name once, and its chip opens the edition the table plays. The exporter
-  // spells 2024 `5.5e` (all 23 notes, measured 2026-10-14).
-  const notes = useMemo(() => {
-    const byName = new Map<string, string>()
-    const modern = (e: string | null) => (e === '5.5e' || e === '2024' ? 1 : 0)
-    const ordered = [...rows].sort((a, b) => modern(b.edition) - modern(a.edition))
-    for (const row of ordered) {
-      const key = nameKey(row.name)
-      if (!byName.has(key)) byName.set(key, row.path)
-    }
-    return byName
-  }, [rows])
+  // name once, and its chip opens the edition the table plays.
+  const notes = useMemo(() => conditionsByName(rows), [rows])
 
   const active = new Set(vitals.conditions.map(c => c.trim().toLowerCase()))
   const offered = [...new Set([...STANDARD_CONDITIONS, ...notes.keys()])].filter(name => !active.has(name)).sort()
@@ -133,15 +109,16 @@ export function StateRow({
 
       {vitals.conditions.map(raw => {
         const name = raw.trim().toLowerCase()
-        const path = notes.get(nameKey(name))
+        const note = notes.get(nameKey(name))
         return (
           <span key={raw} className={`${CHIP} border-obs-yellow/40 bg-obs-yellow/15 text-obs-yellow`}>
-            {path ? (
+            {note ? (
               <button
                 type="button"
-                className={`${PLAIN} font-semibold text-obs-yellow`}
-                title={`Open ${path}`}
-                onClick={() => openNote(app, path)}
+                className={`${PLAIN} min-h-6 font-semibold text-obs-yellow underline underline-offset-2`}
+                aria-label={`${conditionLabel(name)}, open in Conditions`}
+                title={`${conditionLabel(name)}: open in Conditions`}
+                {...link(catalogRowPath('/conditions', note.id), { back: backLabel })}
               >
                 {conditionLabel(name)}
               </button>

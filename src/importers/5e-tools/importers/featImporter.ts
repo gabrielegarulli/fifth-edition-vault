@@ -1,8 +1,8 @@
 import type { NoteFoldersSettings } from '../../../platform'
 import { mapFeat } from '../mappers/featMapper'
-import { fiveEToolsFolderFor } from '../index'
+import type { FiveEToolsEntityKind } from '../entityFolders'
 import type { FiveEToolsRecord, MappedNote } from '../types'
-import { EntityImporter, type ImportCounts, type WritableVault } from './entityImporter'
+import { EntityImporter, type ImportContext, type ImportCounts, type WritableVault } from './entityImporter'
 
 export type FeatVault = WritableVault
 
@@ -19,8 +19,10 @@ export class FeatImporter extends EntityImporter {
     return mapFeat(record)
   }
 
-  protected folderFor(): string {
-    return fiveEToolsFolderFor('feat', this.folders)
+  protected readonly kinds = ['feat'] as const
+
+  protected kindFor(): FiveEToolsEntityKind {
+    return 'feat'
   }
 }
 
@@ -37,6 +39,7 @@ export async function importFeats(
   source: string | Record<string, unknown> | FiveEToolsRecord[],
   folders: NoteFoldersSettings,
   onRecord?: (done: number, total: number) => void,
+  context?: ImportContext,
 ): Promise<FeatImportReport> {
-  return new FeatImporter(vault, folders).import(source, onRecord)
+  return new FeatImporter(vault, folders, context).import(source, onRecord)
 }

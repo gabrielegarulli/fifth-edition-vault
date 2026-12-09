@@ -1,0 +1,15 @@
+/* home.css: Home's header (MYDND-98). Imported, in order, by index.css. Home
+   itself is the vault search since MYDND-334: search.css. */
+
+/* The open campaign, at the right of Home's header. */
+.my-dnd-vault .bst-hm-campaign {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--bst-line);
+  background: var(--bst-surface);
+}
+.my-dnd-vault .bst-hm-campaign .bst-mono { font-size: 11px; }

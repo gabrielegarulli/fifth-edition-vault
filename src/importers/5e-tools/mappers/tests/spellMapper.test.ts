@@ -145,18 +145,108 @@ describe('spell mapper', () => {
     expect(markdown).toContain('in a Sphere')
   })
 
+  // MYDND-292: the dice keys as dnd-rules-engine's spellDice.ts writes them.
+  const cantrip = {
+    name: 'True Strike',
+    source: 'XPHB',
+    level: 0,
+    school: 'D',
+    time: [{ number: 1, unit: 'action' }],
+    range: { type: 'point', distance: { type: 'self' } },
+    components: { s: true, m: 'a weapon' },
+    duration: [{ type: 'instant' }],
+  }
+
+  it('keeps cantrip_dice positional, with "" for a tier that adds nothing', async () => {
+    const markdown = (await mapSpell({
+      ...cantrip,
+      entries: ['You make one attack with the weapon.'],
+      scalingLevelDice: [{ label: 'extra Radiant damage', scaling: { '5': '1d6', '11': '2d6', '17': '3d6' } }],
+    })).markdown
+
+    expect(markdown).toContain('cantrip_dice:\n  - ""\n  - "1d6"\n  - "2d6"\n  - "3d6"')
+  })
+
+  it('reads the first of two scalings, as Toll the Dead, without dropping a repeated die', async () => {
+    const markdown = (await mapSpell({
+      ...cantrip,
+      name: 'Toll the Dead',
+      entries: ['The target takes {@damage 1d8} Necrotic damage, or {@damage 1d12} if it is missing Hit Points.'],
+      scalingLevelDice: [
+        { label: 'Necrotic damage', scaling: { '1': '1d8', '5': '2d8', '11': '3d8', '17': '4d8' } },
+        { label: 'Necrotic damage to wounded creature', scaling: { '1': '1d12', '5': '2d12', '11': '3d12', '17': '4d12' } },
+      ],
+    })).markdown
+
+    expect(markdown).toContain('cantrip_dice:\n  - "1d8"\n  - "2d8"\n  - "3d8"\n  - "4d8"\n')
+    expect(markdown).toContain('damage_dice: "1d8"')
+  })
+
+  it('takes damage_dice from a {@damage} tag, never the first dice in the prose', async () => {
+    const markdown = (await mapSpell({
+      ...acidArrow,
+      name: 'Delayed Blast',
+      entries: ['For {@dice 1d4} rounds nothing happens. Then each creature takes {@damage 12d6} Fire damage.'],
+      entriesHigherLevel: [],
+    })).markdown
+
+    expect(markdown).toContain('damage_dice: "12d6"')
+    expect(markdown).not.toContain('damage_dice: "1d4"')
+  })
+
+  it('writes a heal with its modifier and upcast, as Cure Wounds', async () => {
+    const markdown = (await mapSpell({
+      ...acidArrow,
+      name: 'Cure Wounds',
+      level: 1,
+      entries: ['A creature you touch regains a number of {@variantrule Hit Points|XPHB} equal to {@dice 2d8} plus your spellcasting ability modifier.'],
+      entriesHigherLevel: [{ type: 'entries', name: 'Using a Higher-Level Spell Slot', entries: ['The healing increases by {@scaledice 2d8|1-9|2d8} for each spell slot level above 1.'] }],
+      damageInflict: undefined,
+    })).markdown
+
+    expect(markdown).toContain('heal_dice: "2d8"')
+    expect(markdown).toContain('heal_mod: true')
+    expect(markdown).toContain('upcast_dice: "2d8"')
+    expect(markdown).not.toContain('damage_dice')
+    expect(markdown).not.toContain('upcast_every')
+  })
+
+  it('writes upcast_every when the ranks skip, as Spirit Shroud', async () => {
+    const markdown = (await mapSpell({
+      ...acidArrow,
+      name: 'Spirit Shroud',
+      level: 3,
+      entries: ['Your attacks deal an extra {@damage 1d8} Radiant damage.'],
+      entriesHigherLevel: [{ type: 'entries', name: 'At Higher Levels', entries: ['The damage increases by {@scaledamage 1d8|3,5,7,9|1d8} for every two slot levels above 3rd.'] }],
+    })).markdown
+
+    expect(markdown).toContain('damage_dice: "1d8"')
+    expect(markdown).toContain('upcast_dice: "1d8"')
+    expect(markdown).toContain('upcast_every: 2')
+  })
+
+  it('reads classes from classes.fromClassList (MYDND-291)', async () => {
+    const markdown = (await mapSpell({
+      ...acidArrow,
+      classes: { fromClassList: [{ name: 'Sorcerer', source: 'PHB' }, { name: 'Wizard', source: 'PHB' }] },
+    })).markdown
+
+    expect(markdown).toContain('classes:\n  - "Sorcerer"\n  - "Wizard"')
+  })
+
   it('writes current spells into the configured spells folder and skips existing notes', async () => {
     const created: string[] = []
     const vault: SpellVault = {
       exists: async path => path.endsWith('acid-arrow.md'),
       list: async () => ({ files: [], folders: [] }),
       read: async () => JSON.stringify({ spell: [acidArrow] }),
+      process: async () => { throw new Error('no update expected') },
       create: async path => {
         created.push(path)
       },
     }
 
-    await expect(importSpells(vault, 'spells.json', DEFAULT_NOTE_FOLDERS)).resolves.toEqual({ imported: 0, skipped: 1 })
+    await expect(importSpells(vault, 'spells.json', DEFAULT_NOTE_FOLDERS)).resolves.toEqual({ imported: 0, updated: 0, skipped: 1, reprinted: 0 })
     expect(created).toEqual([])
   })
 })

@@ -48,7 +48,7 @@ export interface SpellRow extends CatalogRow {
   damageTypes: string[]
   /**
    * The dice the spell rolls (MYDND-49) — derived keys the spell exporter writes
-   * from 5e.tools (`mcp-server` `scripts/lib/spellDice.ts`). All null on a note
+   * from 5e.tools (`dnd-rules-engine` `scripts/lib/spellDice.ts`). All null on a note
    * exported before that, which the Cast button reads as "nothing to roll".
    */
   damageDice: string | null

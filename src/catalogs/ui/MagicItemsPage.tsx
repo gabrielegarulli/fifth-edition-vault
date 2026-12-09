@@ -362,7 +362,7 @@ export default function MagicItemsPage() {
         <>
           <header className="bst-header">
             <div className="bst-titles">
-              <h2 className="bst-title">Magic items</h2>
+              <h1 className="bst-title">Magic items</h1>
               <span className="bst-count">{countLabel(catalog.filtered.length, rows.length)}</span>
               <NewNoteButton kind="magic-item" label="magic item" />
             </div>
@@ -433,9 +433,9 @@ export default function MagicItemsPage() {
                     <section key={shelf.id} data-shelf={shelf.id} aria-labelledby={`shelf-${shelf.id}`} className="bst-shelf">
                       <div className="bst-shelf-head">
                         <Dot shelf={shelf} large />
-                        <h3 id={`shelf-${shelf.id}`} className="bst-shelf-title">
+                        <h2 id={`shelf-${shelf.id}`} className="bst-shelf-title">
                           {shelf.label}
-                        </h3>
+                        </h2>
                         <span className="bst-shelf-when">{itemShelfWhen(shelf, onShelf.length, band(shelf))}</span>
                         <span className="bst-spacer" />
                         {onShelf.length > limit && (
@@ -465,7 +465,7 @@ export default function MagicItemsPage() {
         <>
           <header className="bst-header bst-header--narrow">
             <div className="bst-titles">
-              <h2 className="bst-title">Magic items</h2>
+              <h1 className="bst-title">Magic items</h1>
               <span className="bst-count">{catalog.filtered.length.toLocaleString('en-US')}</span>
               <NewNoteButton kind="magic-item" label="magic item" />
               <span className="bst-spacer" />
@@ -499,11 +499,11 @@ export default function MagicItemsPage() {
             {body ??
               shelves.map(({ shelf, rows: onShelf }) => (
                 <section key={shelf.id} data-shelf={shelf.id} aria-labelledby={`shelf-${shelf.id}`}>
-                  <h3 id={`shelf-${shelf.id}`} className="bst-group-head">
+                  <h2 id={`shelf-${shelf.id}`} className="bst-group-head">
                     <Dot shelf={shelf} />
                     {shelf.label}
                     <span className="bst-group-count">{onShelf.length}</span>
-                  </h3>
+                  </h2>
                   {onShelf.map(i => (
                     <MagicItemListRow key={i.id} item={i} selected={i.id === catalog.selectedId} onOpen={() => catalog.select(i.id)} />
                   ))}

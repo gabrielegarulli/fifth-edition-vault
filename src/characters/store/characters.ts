@@ -26,6 +26,7 @@ import {
   DEFAULT_DDB_SETTINGS,
 } from '../../characterModel'
 import { withAtlasMirror } from './atlasMirror'
+import { withSceneEffect, type SceneEffect } from '../../spellEffects'
 import { fromYaml, parseNote, serialiseNote, setFence, toYaml } from '../../platform'
 import type { StateVault } from '../../platform'
 
@@ -278,6 +279,23 @@ export function renderVaultCharacterNote(
   return details && typeof details === 'object' ? writeCharacterDetails(text, details) : text
 }
 
+/**
+ * A note with one row's scene effect set, or cleared with `null` (MYDND-319).
+ *
+ * Pure. Only the ` ```vault-character ` fence changes, and inside it only
+ * `scene_effects`: every other choice is written back as it was read. **A
+ * writer refuses**: a note with no fence, or one that will not parse, throws
+ * rather than write a fence holding nothing but the effect.
+ */
+export function withSceneEffectInNote(markdown: string, key: string, effect: SceneEffect | null): string {
+  const json = readVaultCharacterOrThrow(markdown)
+  const { frontmatter, body } = parseNote(markdown)
+  return serialiseNote({
+    frontmatter,
+    body: setFence(body, VAULT_CHARACTER_FENCE, persistedVaultCharacter(withSceneEffect(json, key, effect))),
+  })
+}
+
 /** Everything a conversion writes, built by the caller from the reviewed plan (MYDND-105). */
 export interface DdbConversion {
   /** The choices, with `ddbImport` stamped. */
@@ -399,6 +417,12 @@ export interface CharacterStore {
     settings: CharacterNoteSettings,
     targetPath?: string | null,
   ): Promise<ConversionResult>
+  /**
+   * Set or clear the scene effect a spell or attack row plays (MYDND-319), in
+   * one file write that touches nothing else. Throws where the note has no
+   * usable vault-character fence.
+   */
+  setSceneEffect(path: string, key: string, effect: SceneEffect | null): Promise<void>
 }
 
 export function createCharacterStore(
@@ -576,6 +600,10 @@ export function createCharacterStore(
     return changed
   }
 
+  const setSceneEffect = async (path: string, key: string, effect: SceneEffect | null): Promise<void> => {
+    await vault.write(path, markdown => withSceneEffectInNote(markdown, key, effect))
+  }
+
   return {
     findByDdbId,
     save,
@@ -584,5 +612,6 @@ export function createCharacterStore(
     findByDdbSource,
     convertFromDdb,
     applyAtlasSettings,
+    setSceneEffect,
   }
 }

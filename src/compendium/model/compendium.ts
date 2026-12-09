@@ -1,14 +1,16 @@
 import { createBackgrounds, createSpecies } from './lineage'
 import { createClasses, createSubclasses } from './classes'
-import { createConditions } from './conditions'
+import { createConditions, createDiseases } from './conditions'
 import { createFeats } from './feats'
 import { createItems, createMagicItems } from './items'
 import { createMonsters } from './monsters'
+import { createLanguages } from './languages'
+import { createOptionalFeatures } from './optionalFeatures'
 import { createSpells } from './spells'
 import type { RuleFolderKey, ParseYaml, VaultSource } from '../../platform'
 
 /**
- * The compendium: the ten rules readers and nothing else (MYDND-199).
+ * The compendium: the thirteen rules readers and nothing else (MYDND-199).
  *
  * Split out of `createContent` so the domain that reads rules has a factory of
  * its own, below everything that uses one. `createContent` (in `./index`, the
@@ -37,6 +39,13 @@ export function createCompendium(source: VaultSource, parseYaml: ParseYaml) {
     species: createSpecies(source, parseYaml),
     backgrounds: createBackgrounds(source, parseYaml),
 
+    // MYDND-330: diseases are exported (Lore, the SRD notes) and imported;
+    // optional features only imported, from 5etools.
+    diseases: createDiseases(source, parseYaml),
+    optionalFeatures: createOptionalFeatures(source, parseYaml),
+    // MYDND-332: exported, imported and built; the builder's pickers read it.
+    languages: createLanguages(source, parseYaml),
+
     /**
      * Where a rules folder is in this vault, for a sentence that names it — an
      * empty state, a "no note in …" hint (MYDND-184). Never for building a path
@@ -50,6 +59,13 @@ export function createCompendium(source: VaultSource, parseYaml: ParseYaml) {
      * already walk it.
      */
     homebrewFolder: (): string => source.homebrewFolder?.() ?? '',
+
+    /**
+     * One rules note's whole text, by the `path` its row carries (MYDND-334):
+     * for reading what a note links, which no reader's `detail()` keeps whole
+     * (a monster's actions are in its fence). Read only, and only on demand.
+     */
+    readNote: (path: string): Promise<string> => source.readBody(path),
   }
 }
 
@@ -67,6 +83,9 @@ export const CATALOG_KEYS = [
   'magicItems',
   'species',
   'backgrounds',
+  'diseases',
+  'optionalFeatures',
+  'languages',
 ] as const satisfies ReadonlyArray<keyof Compendium>
 
 export type CatalogKey = (typeof CATALOG_KEYS)[number]

@@ -8,11 +8,12 @@ import {
   exportHash,
   firstNumber,
   firstString,
-  preprocessTags,
   slug,
   sourceForRecord,
   stringValue,
 } from './mapperHelpers'
+import { renderEntries } from './entries'
+import { renderTags } from './tags'
 
 export { firstNumber, stringValue, firstString }
 
@@ -103,7 +104,9 @@ export function itemTags(itemType: string, _source: string): string[] {
  * @returns Plain text with inline tags removed.
  */
 export function cleanItemTags(value: string): string {
-  return preprocessTags(value, { links: false, normalizeWhitespace: 'collapse' })
+  return renderTags(value)
+    .replace(/\s+/g, ' ')
+    .trim()
 }
 
 /**
@@ -113,35 +116,7 @@ export function cleanItemTags(value: string): string {
  * @returns Clean readable text paragraphs.
  */
 export function itemEntriesText(entries: unknown): string {
-  return renderEntries(entries).replace(/\n{3,}/g, '\n\n').trim()
-}
-
-/**
- * Recursively cleans one nested entry value.
- *
- * @param value Raw nested entry value.
- * @returns Rendered text.
- */
-function renderEntries(value: unknown): string {
-  if (typeof value === 'string') return cleanItemTags(value)
-  if (Array.isArray(value)) return value.map(renderEntries).filter(Boolean).join('\n\n')
-  if (!value || typeof value !== 'object') return ''
-
-  const entry = value as Record<string, unknown>
-  const name = stringValue(entry.name)
-  if (typeof entry.entry === 'string') {
-    const text = cleanItemTags(entry.entry)
-    return name ? `**${cleanItemTags(name)}.** ${text}` : text
-  }
-  if (typeof entry.items === 'string') return cleanItemTags(entry.items)
-  if (Array.isArray(entry.items)) {
-    return entry.items.map(item => `- ${typeof item === 'string' ? cleanItemTags(item) : renderEntries(item)}`).join('\n')
-  }
-  if (Array.isArray(entry.entries)) {
-    const text = renderEntries(entry.entries)
-    return name ? `**${cleanItemTags(name)}.** ${text}` : text
-  }
-  return ''
+  return renderEntries(entries, { tags: cleanItemTags, names: 'bold' })
 }
 
 

@@ -3,10 +3,11 @@
  */
 import {
   exportHash,
-  preprocessTags as sharedPreprocessTags,
   sourceForRecord,
   stringValue,
 } from './mapperHelpers'
+import { renderEntries } from './entries'
+import { renderTags } from './tags'
 
 export { exportHash, sourceForRecord }
 
@@ -160,44 +161,6 @@ export function damageTypesFromRecord(value: unknown): string[] {
 }
 
 /**
- * Extracts the first damage die expression from nested spell prose.
- *
- * @param value Raw entries value.
- * @returns First damage expression or an empty string.
- */
-export function damageDiceFromEntries(value: unknown): string {
-  const text = textFromEntries(value)
-  return text.match(/\b\d+d\d+(?:\s*[+-]\s*\d+)?\b/i)?.[0] ?? ''
-}
-
-/**
- * Extracts cantrip scaling dice from one or more 5etools scaling objects.
- *
- * @param value Raw `scalingLevelDice` value.
- * @returns Dice expressions ordered by character level.
- */
-export function cantripDiceFromRecord(value: unknown): string[] {
-  const scalingObjects = Array.isArray(value) ? value : [value]
-  const diceByLevel: { level: number; dice: string; order: number }[] = []
-  let order = 0
-  for (const scalingValue of scalingObjects) {
-    if (!scalingValue || typeof scalingValue !== 'object') continue
-    const scaling = (scalingValue as Record<string, unknown>).scaling
-    if (!scaling || typeof scaling !== 'object') continue
-    for (const [level, dice] of Object.entries(scaling as Record<string, unknown>)) {
-      if (typeof dice !== 'string' || !Number.isFinite(Number(level))) continue
-      diceByLevel.push({ level: Number(level), dice, order })
-      order += 1
-    }
-  }
-  return [...new Map(
-    diceByLevel
-      .sort((left, right) => left.level - right.level || left.order - right.order)
-      .map(entry => [entry.dice, entry]),
-  ).values()].map(entry => entry.dice)
-}
-
-/**
  * Extracts class names from the common 5etools class representation.
  *
  * @param value Raw classes field.
@@ -206,7 +169,9 @@ export function cantripDiceFromRecord(value: unknown): string[] {
 export function classesFromRecord(value: unknown): string[] {
   if (!value || typeof value !== 'object') return []
   const classes = value as Record<string, unknown>
-  const candidates = Array.isArray(value) ? value : Array.isArray(classes.from) ? classes.from : []
+  const candidates: unknown[] = Array.isArray(value)
+    ? value
+    : [classes.from, classes.fromClassList].flatMap((list): unknown[] => Array.isArray(list) ? list : [])
   return [...new Set(candidates.flatMap(classValue => {
     if (typeof classValue === 'string') return [classValue]
     if (!classValue || typeof classValue !== 'object') return []
@@ -223,37 +188,18 @@ export function classesFromRecord(value: unknown): string[] {
  * @returns Paragraph-separated Markdown prose.
  */
 export function textFromEntries(higherLevel: unknown, entries?: unknown): string {
-  const paragraphs = flattenEntries(entries)
-  const higher = flattenEntries(higherLevel).map(value => value.name ? `${value.name}. ${value.text}` : value.text)
-  return [...paragraphs.map(value => value.text), ...higher].filter(Boolean).join('\n\n')
+  const options = { tags: preprocessTags, names: 'plain' as const }
+  return [renderEntries(entries, options), renderEntries(higherLevel, options)].filter(Boolean).join('\n\n')
 }
 
 /**
- * Converts all supported 5etools inline tags into readable text.
+ * Converts all 5etools inline tags into readable text, without links.
  *
  * @param value Raw 5etools prose.
  * @returns Markdown-safe human-readable prose.
  */
 export function preprocessTags(value: string): string {
-  return sharedPreprocessTags(value, { links: false, dcPrefix: false })
-}
-
-/**
- * Flattens entry strings and named entry groups.
- *
- * @param value Raw entries value.
- * @returns Text and optional heading pairs.
- */
-function flattenEntries(value: unknown): { text: string; name?: string }[] {
-  if (!Array.isArray(value)) return []
-  return value.flatMap(entry => {
-    if (typeof entry === 'string') return [{ text: preprocessTags(entry) }]
-    if (!entry || typeof entry !== 'object') return []
-    const node = entry as Record<string, unknown>
-    if (Array.isArray(node.entries)) return [{ text: textFromEntries(undefined, node.entries), name: stringValue(node.name) ?? undefined }]
-    if (node.type === 'list' && Array.isArray(node.items)) return [{ text: node.items.map(item => `- ${flattenEntries([item]).map(value => value.text).join('\n')}`).join('\n') }]
-    return []
-  })
+  return renderTags(value)
 }
 
 /**

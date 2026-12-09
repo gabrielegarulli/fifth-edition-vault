@@ -1,0 +1,160 @@
+/* spells.css: The spells catalog (MYDND-66). Imported, in order, by index.css. */
+
+/* --- the spells catalog (MYDND-66) ---------------------------------------- */
+/* Everything else on /spells is the Bestiary's classes above; these are the
+   things only the spells canvas draws, sized as drawn. */
+
+.my-dnd-vault .bst-group--levels {
+  gap: 2px;
+}
+.my-dnd-vault .bst-tier--level {
+  min-height: 30px;
+}
+/* A school row: tighter than a level, so "Transmutation" fits beside its icon and count. */
+.my-dnd-vault .bst-tier--school {
+  gap: 8px;
+  padding: 0 4px;
+  font-size: 13px;
+}
+.my-dnd-vault .bst-group--has {
+  gap: 4px;
+}
+.my-dnd-vault .bst-group--has > .bst-label {
+  margin-bottom: 2px;
+}
+.my-dnd-vault .bst-shelves--spells {
+  gap: 26px;
+}
+.my-dnd-vault .bst-card--spell {
+  min-height: 108px;
+}
+/* A spell card's header — icon, name, school and classes — ruled off edge to
+   edge from the rest of the card (MYDND-69). */
+.my-dnd-vault .bst-card-head {
+  margin: 0 -14px;
+  padding: 0 14px 10px;
+  border-bottom: 1px solid var(--bst-line);
+}
+/* "Action · 60 ft", the first line under the header (MYDND-67, MYDND-69). */
+.my-dnd-vault .bst-card-cast {
+  margin-top: 2px;
+  font-family: var(--bst-mono);
+  font-size: 12px;
+  color: var(--bst-text-2);
+}
+
+/* A school: its icon (the splatter is its own circle), or the canvas's two
+   letters in a circle for a school with no icon. */
+.my-dnd-vault .bst-school {
+  display: flex;
+  flex: none;
+  width: 36px;
+  height: 36px;
+}
+.my-dnd-vault .bst-school img {
+  width: 100%;
+  height: 100%;
+}
+.my-dnd-vault .bst-school--xs { width: 24px; height: 24px; }
+.my-dnd-vault .bst-school--sm { width: 32px; height: 32px; }
+.my-dnd-vault .bst-school--lg { width: 56px; height: 56px; }
+.my-dnd-vault .bst-token--code {
+  font-family: var(--bst-mono);
+  font-size: 12px;
+  font-weight: 500;
+}
+.my-dnd-vault .bst-token--code.bst-token--xs { width: 24px; height: 24px; font-size: 11px; }
+.my-dnd-vault .bst-token--code.bst-token--sm { font-size: 11px; }
+.my-dnd-vault .bst-token--code.bst-token--lg { font-size: 15px; }
+
+/* V S M on a card: square pips, centred. */
+.my-dnd-vault .bst-pip--comp {
+  justify-content: center;
+  min-width: 18px;
+  padding: 0 5px;
+  font-size: 10px;
+}
+.my-dnd-vault .bst-flag--ritual {
+  background: var(--bst-fits-bg);
+  color: var(--bst-fits-fg);
+}
+
+/* The open spell. */
+.my-dnd-vault .bst-vital-value--spell {
+  font-size: 15px;
+}
+.my-dnd-vault .bst-components {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.my-dnd-vault .bst-comp {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  border: 1px solid var(--bst-line);
+  color: var(--bst-faint);
+  font-family: var(--bst-mono);
+  font-size: 11px;
+}
+.my-dnd-vault .bst-comp--on {
+  border-color: var(--bst-accent);
+  background: var(--bst-accent);
+  color: var(--bst-on-accent);
+}
+.my-dnd-vault .bst-components-text {
+  min-width: 0;
+  font-size: 12px;
+  color: var(--bst-muted);
+}
+.my-dnd-vault .bst-spell-prose {
+  padding: 14px 22px 4px;
+  line-height: 1.55;
+}
+.my-dnd-vault .bst-spell-prose p {
+  margin: 0 0 10px;
+  line-height: 1.55;
+}
+.my-dnd-vault .bst-ladder-title {
+  padding: 14px 22px 8px;
+}
+.my-dnd-vault .bst-ladder {
+  display: grid;
+  gap: 4px;
+  padding: 0 22px;
+}
+.my-dnd-vault .bst-rung {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+  padding: 6px 0;
+  border-radius: 8px;
+  border: 1px solid var(--bst-line);
+}
+.my-dnd-vault .bst-rung--base {
+  border-color: var(--bst-accent);
+  background: var(--bst-accent-tint);
+}
+.my-dnd-vault .bst-rung-label {
+  font-family: var(--bst-mono);
+  font-size: 10px;
+  color: var(--bst-muted);
+}
+.my-dnd-vault .bst-rung-dice {
+  font-family: var(--bst-mono);
+  font-size: 13px;
+  color: var(--bst-text);
+  white-space: nowrap;
+}
+.my-dnd-vault .bst-ladder-note {
+  margin: 0;
+  padding: 8px 22px 0;
+  font-size: 12px;
+  color: var(--bst-muted);
+}

@@ -1,6 +1,7 @@
 import { createContext, useContext, useMemo, type ReactNode } from 'react'
 
 import type { MonsterRow } from '../../compendium'
+import type { TokenArtHost } from '../model/tokenArt'
 
 /**
  * The open monster's place in the encounter: what `MonsterDetail`'s footer
@@ -8,7 +9,7 @@ import type { MonsterRow } from '../../compendium'
  * encounter lives.
  */
 export interface MonsterEncounter {
-  add(): Promise<void>
+  add(scaledCr?: number | null): Promise<void>
   /** How many of this monster are in the encounter already. */
   count: number
   busy: boolean
@@ -16,7 +17,7 @@ export interface MonsterEncounter {
 
 /**
  * The catalogs domain's slots (MYDND-200): features the catalog pages draw but
- * a domain above them owns. One so far — the bestiary's "Add to an encounter",
+ * a host or a domain above them owns. The first was the bestiary's "Add to an encounter",
  * which is gm's, and gm draws the catalogs' `BestiaryDetail` on its own
  * encounter page, so gm cannot sit below.
  *
@@ -31,6 +32,12 @@ export interface CatalogsHost {
    * build's (ADR 0014). A page draws its "New homebrew …" only when they are.
    */
   noteBuilders: boolean
+  /**
+   * A monster's token art and the handover to Atlas VTT (MYDND-290). The
+   * plugin's, in both editions; `null` on the web build and in the harness,
+   * where the Bestiary draws none of it.
+   */
+  tokenArt: TokenArtHost | null
 }
 
 const CatalogsContext = createContext<CatalogsHost | null>(null)
@@ -38,9 +45,13 @@ const CatalogsContext = createContext<CatalogsHost | null>(null)
 export function CatalogsProvider({
   useMonsterEncounter,
   noteBuilders = false,
+  tokenArt = null,
   children,
-}: Omit<CatalogsHost, 'noteBuilders'> & { noteBuilders?: boolean; children: ReactNode }) {
-  const host = useMemo<CatalogsHost>(() => ({ useMonsterEncounter, noteBuilders }), [useMonsterEncounter, noteBuilders])
+}: Omit<CatalogsHost, 'noteBuilders' | 'tokenArt'> & { noteBuilders?: boolean; tokenArt?: TokenArtHost | null; children: ReactNode }) {
+  const host = useMemo<CatalogsHost>(
+    () => ({ useMonsterEncounter, noteBuilders, tokenArt }),
+    [useMonsterEncounter, noteBuilders, tokenArt],
+  )
   return <CatalogsContext.Provider value={host}>{children}</CatalogsContext.Provider>
 }
 

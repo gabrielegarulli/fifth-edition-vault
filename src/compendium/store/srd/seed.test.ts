@@ -11,7 +11,7 @@ import { bodyHash, decideSrdWrite, inflateSrdArchive, seedSrdNotes, type SrdArch
 
 /**
  * The seeder (MYDND-185). The stamp is computed here with `node:crypto`, the
- * way the mcp-server's `noteGuard.ts` computes it, so the Web Crypto port is
+ * way the dnd-rules-engine's `noteGuard.ts` computes it, so the Web Crypto port is
  * checked against an implementation it does not share.
  */
 const nodeHash = (body: string) =>
@@ -176,10 +176,10 @@ describe('the archive', () => {
         fs.writeFileSync(path.join(dir, `${Name}.base`), base(Name, folder))
       }
       const packed = packSrdNotes(dir)
-      expect(packed).toMatchObject({ notes: 12, bases: 12 })
+      expect(packed).toMatchObject({ notes: SRD_FOLDERS.length, bases: SRD_FOLDERS.length })
 
       const archive = await inflateSrdArchive(packed.data)
-      expect(archive.notes).toHaveLength(12)
+      expect(archive.notes).toHaveLength(SRD_FOLDERS.length)
       expect(archive.notes.find(n => n.folder === 'magic-items')?.text).toContain('# magic-items ✓ ō')
       expect(archive.bases.map(b => b.folder).sort()).toEqual([...SRD_FOLDERS].sort())
     } finally {

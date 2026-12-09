@@ -133,9 +133,10 @@ export function useEncounter(): GmEncounterState {
       setBusy(true)
       void encounters
         .mutate(activeCampaignId, transform)
+        .then(next => setLoaded({ key, value: next }))
         .finally(() => setBusy(false))
     },
-    [activeCampaignId, busy, encounters],
+    [activeCampaignId, busy, encounters, key],
   )
 
   const ready = activeCampaignId === null || loaded?.key === key

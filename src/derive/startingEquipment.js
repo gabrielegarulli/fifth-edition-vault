@@ -1,3 +1,4 @@
+// @ts-check
 
 /** The book the class data was transcribed from, so its rows win a tie. */
 export const PREFERRED_SOURCE = "SRD 5.2.1"
