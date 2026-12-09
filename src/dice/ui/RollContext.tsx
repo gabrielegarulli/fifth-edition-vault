@@ -114,7 +114,13 @@ export interface RollHost {
   setEffects: (effects: readonly ResolvedEffect[], activeKeys: readonly string[]) => void
 }
 
+export interface RollActions {
+  roll: RollHost['roll']
+  setEffects: RollHost['setEffects']
+}
+
 const RollCtx = createContext<RollHost | null>(null)
+const RollActionsCtx = createContext<RollActions | null>(null)
 
 export function modeOf(modifiers?: { shiftKey?: boolean; altKey?: boolean }): RollMode {
   if (modifiers?.shiftKey) return 'advantage'
@@ -323,12 +329,30 @@ export function RollProvider({ children }: { children: ReactNode }) {
     [app, platform],
   )
 
+  const clearLog = useCallback(() => setLog([]), [])
+
+  const actions = useMemo<RollActions>(() => ({ roll, setEffects }), [roll, setEffects])
+
   const host = useMemo<RollHost>(
-    () => ({ roll, log, clearLog: () => setLog([]), pending, setEffects }),
-    [roll, log, pending, setEffects],
+    () => ({ roll, log, clearLog, pending, setEffects }),
+    [roll, log, clearLog, pending, setEffects],
   )
 
-  return <RollCtx.Provider value={host}>{children}</RollCtx.Provider>
+  return (
+    <RollActionsCtx.Provider value={actions}>
+      <RollCtx.Provider value={host}>{children}</RollCtx.Provider>
+    </RollActionsCtx.Provider>
+  )
+}
+
+/**
+ * The roll actions alone (`roll` and `setEffects`), split from `log` and
+ * `pending` so settling a roll re-renders only `<RollLog>` and
+ * `<InterventionPrompt>`, not every `<Rollable>`, `<CastButton>` and
+ * `useVitals` mounted on a character sheet.
+ */
+export function useRollActions(): RollActions {
+  return useContext(RollActionsCtx) ?? FALLBACK_ACTIONS
 }
 
 /**
@@ -355,6 +379,11 @@ const FALLBACK: RollHost = {
   clearLog: () => {},
   pending: null,
   setEffects: () => {},
+}
+
+const FALLBACK_ACTIONS: RollActions = {
+  roll: FALLBACK.roll,
+  setEffects: FALLBACK.setEffects,
 }
 
 /**

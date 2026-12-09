@@ -47,7 +47,7 @@ export function executeAimedCast({
   roll: ReturnType<typeof useRoll>
   onCast: (cost: CastCost) => void
   setFiring: (busy: boolean) => void
-  commit: (option: CastOption, play?: () => void) => void
+  commit: (option: CastOption, play?: () => Promise<void> | void | null) => void
   play: (aim: ReadyAim, targetId: string, miss?: boolean) => Promise<void> | null
   askReaction: ReturnType<typeof useReactionHost>['askReaction']
 }): void {
@@ -87,6 +87,7 @@ export function executeAimedCast({
           new Notice(moved ? pushLine(label, moved, true) : `${label} could not be moved.`)
         })
       }
+      return landed
     })
     return
   }

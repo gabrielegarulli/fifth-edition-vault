@@ -161,3 +161,13 @@ export function isUnderFolder(folder: string, path: string): boolean {
   const root = normaliseFolder(folder)
   return root !== '' && path.startsWith(`${root}/`) && !path.split('/').some(p => p === '..' || p === '.')
 }
+
+/**
+ * Whether a vault event at `path` touches `folder`: the folder itself, or
+ * anything under it. Unlike `isUnderFolder`, an empty folder is the vault root,
+ * which every path touches. What a `useVaultGeneration` `match` asks (MYDND-339).
+ */
+export function touchesFolder(folder: string, path: string): boolean {
+  const root = normaliseFolder(folder)
+  return root === '' || path === root || path.startsWith(`${root}/`)
+}

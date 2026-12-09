@@ -2,9 +2,10 @@ import { createContext, useContext, type ReactNode } from 'react'
 
 /**
  * Whether a cast draws its spell's own animation (MYDND-338, MYDND-339) and
- * the spell catalog prints it. On unless a host says otherwise: the SRD
- * edition's host turns it off (MYDND-340), so a community release casts with
- * Atlas VTT's own effects, as 0.3.1 did, until the animations are ready to ship.
+ * the spell catalog prints it. On unless a host says otherwise. No host does
+ * now: the SRD edition turned it off for 0.4.0 until MYDND-340 shipped the
+ * animations as they are, and the switch stays for an edition that casts with
+ * Atlas VTT's own effects only.
  */
 const SpellAnimationsContext = createContext(true)
 

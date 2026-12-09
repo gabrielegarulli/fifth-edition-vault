@@ -309,7 +309,7 @@ export function TransferForm({
   label: string
   fromPath: string
   fromName: string
-  roster: readonly RosterEntry[]
+  roster: readonly Pick<RosterEntry, 'path' | 'name'>[]
   content: InventoryCatalogs
   onDone: () => void
 }) {

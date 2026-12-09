@@ -87,9 +87,8 @@ export function HostProviders({
         // The effect clips (MYDND-325), the full edition's only: guarded in
         // place, so the SRD edition's fold drops the library with the branch.
         clipLibrary={undefined}
-        // The spells' own animations (MYDND-339) are left out of the community
-        // release until they are ready (MYDND-340): it casts with Atlas's effects.
-        spellAnimations={false}
+        // The spells' own animations (MYDND-339) play in both editions: 0.4.0
+        // ships them as they are (MYDND-340), so no `spellAnimations` is passed.
         // The 5etools import (MYDND-287), in both editions: JSON in the vault
         // into notes under the homebrew folder the settings name.
         importFiveETools={async (path, category, onProgress) => {

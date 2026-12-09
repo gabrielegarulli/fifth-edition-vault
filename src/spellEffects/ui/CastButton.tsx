@@ -148,25 +148,31 @@ export function CastButton({
     if (!activeElement || activeElement === body) el.focus()
   }, [busy, firing, triggerRef])
 
-  const commit = (option: CastOption, play?: () => void): void => {
+  const commit = (option: CastOption, play?: () => Promise<void> | void | null): void => {
     onCast(option.cost)
-    play?.()
-    if (option.roll) {
-      const r = option.roll
-      void roll(
-        r.formula,
-        `${name} ${r.kind === 'heal' ? 'healing' : 'damage'}`,
-        character,
-        undefined,
-        // A heal is not damage: a damage-scoped effect must not reach it.
-        r.kind === 'damage' ? 'damage' : null,
-        r.damageType,
-      )
-    } else {
-      // Said, because a cast that rolls nothing and needs no concentration
-      // changes nothing else on screen but a pip.
-      new Notice(`${name}: ${option.label.toLowerCase()}${option.cost.slot ? ' — slot spent' : ''}`)
+    const played = play?.()
+    const finish = (): void => {
+      if (option.roll) {
+        const r = option.roll
+        void roll(
+          r.formula,
+          `${name} ${r.kind === 'heal' ? 'healing' : 'damage'}`,
+          character,
+          undefined,
+          // A heal is not damage: a damage-scoped effect must not reach it.
+          r.kind === 'damage' ? 'damage' : null,
+          r.damageType,
+        )
+      } else {
+        // Said, because a cast that rolls nothing and needs no concentration
+        // changes nothing else on screen but a pip.
+        new Notice(`${name}: ${option.label.toLowerCase()}${option.cost.slot ? ' — slot spent' : ''}`)
+      }
     }
+    // Wait for the spell effect to finish before launching Atlas dice so 3D
+    // dice throws never contend with the animation (matching `executeAreaCast`).
+    if (played) void Promise.resolve(played).catch(() => undefined).then(finish)
+    else finish()
   }
 
   const castSingleTarget = (option: CastOption, conditionSpec: SpellConditionSpec | null = null, drawn: SceneEffect | null = effect): void => {
@@ -200,7 +206,7 @@ export function CastButton({
   /**
    * The spell's animation spec at this rank, read from its note, or null where
    * the open map cannot draw it, the spell neither harms nor heals, or the
-   * edition leaves animations out (MYDND-340).
+   * host turns animations off (`SpellAnimations`).
    */
   const procedural = (option: CastOption, note: string | null): SpellAnimation | null => {
     if (!animates || !note || !canDrawFx(app)) return null
@@ -230,7 +236,7 @@ export function CastButton({
         const animation = assigned[effectKey('spell', name)]?.clip ? null : procedural(option, note)
         if (!area) {
           if (animation?.shape === 'self' && !condition) {
-            commit(option, () => void playAura(app, character, animation))
+            commit(option, () => playAura(app, character, animation))
             return
           }
           const fallback: SceneEffect = effect ?? { delivery: 'beam', ...defaultAreaLook([animation?.type ?? 'force']) }

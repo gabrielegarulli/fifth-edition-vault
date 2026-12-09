@@ -104,8 +104,11 @@ export async function executeSingleTargetSaveCast({
   play: (aim: ReadyAim, targetId: string) => Promise<void> | null
 }): Promise<void> {
   const label = aim.targets.find(t => t.id === targetId)?.label ?? 'the target'
-  const landed = play(aim, targetId)
-  const saveMod = spec.save ? await aim.saveModOf(targetId, spec.save) : null
+  const landed = Promise.resolve(play(aim, targetId)).catch(() => undefined)
+  const saveModPromise = spec.save ? aim.saveModOf(targetId, spec.save) : Promise.resolve(null)
+  // Let the spell effect finish before Atlas throws damage and save dice,
+  // matching `executeAreaCast` so 3D dice never contend with the animation.
+  const [, saveMod] = await Promise.all([landed, saveModPromise])
   const damage =
     option.roll?.kind === 'damage' ? { formula: option.roll.formula, type: option.roll.damageType ?? null } : null
 
@@ -118,17 +121,10 @@ export async function executeSingleTargetSaveCast({
     rollDamage: (formula, rollLabel, type) => roll(formula, rollLabel, character, undefined, 'damage', type),
     rollSave: (target, ability, dc) =>
       roll(target.saveMod ?? 0, `${target.label} ${ability} save (DC ${dc})`, { name: target.label }, undefined, 'save', null),
-    hurt: async (id, amount, type) => {
-      await landed
-      return aim.hurt(id, amount, type)
-    },
+    hurt: (id, amount, type) => aim.hurt(id, amount, type),
     conditions: activeConditions,
-    inflict: async (id, conds) => {
-      await landed
-      return aim.inflict(id, conds)
-    },
+    inflict: (id, conds) => aim.inflict(id, conds),
   })
 
-  await landed
   new Notice(areaCastSummary(name, result))
 }

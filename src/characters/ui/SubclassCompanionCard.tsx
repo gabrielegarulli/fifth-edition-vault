@@ -44,7 +44,7 @@ export function SubclassCompanionCard({
 }) {
   const app = useObsidian()
   const compendium = useCompendium()
-  const rows = useCatalogRows(() => compendium.monsters.list())
+  const rows = useCatalogRows(() => compendium.monsters.list(), compendium.monsters)
   const [chosen, setChosen] = useState<string | null>(null)
   const id = chosen ?? companion.picked ?? companion.monsters[0] ?? null
   const row = rows.find(r => r.id === id) ?? null

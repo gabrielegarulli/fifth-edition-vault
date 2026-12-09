@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 
 import type { RosterEntry } from '../../../characterModel'
+import { useCompendium } from '../../../compendium/host'
 import { useCharacters } from '../context'
-import { useVaultGeneration } from '../../../platform/host'
+import { normaliseFolder, touchesFolder } from '../../../platform'
+import { useCatalogRows, useOptionalPlatform, useVaultGeneration } from '../../../platform/host'
 
 /**
  * The party — every character note in the vault, with its sheet read.
@@ -56,4 +58,63 @@ export function useRoster(): RosterState {
     entries: loaded?.value ?? [],
     loading: !ready,
   }
+}
+
+export interface CharacterEntryState {
+  entry: RosterEntry | null
+  loading: boolean
+}
+
+/**
+ * One character's entry by note path, without reading or projecting the rest
+ * of the party (MYDND-339).
+ *
+ * A vault with 20+ character notes otherwise re-parses and runs
+ * `deriveCharacterSheet` for every character on every slot spend or HP change
+ * while a sheet is open inside an Atlas card. Re-reads only when this note,
+ * an item catalog note, or a campaign note changes.
+ */
+export function useCharacterEntry(notePath: string | null): CharacterEntryState {
+  const { roster } = useCharacters()
+  const compendium = useCompendium()
+  const platform = useOptionalPlatform()
+  const generation = useVaultGeneration({
+    match: path => {
+      if (notePath && path === notePath) return true
+      if (compendium.items.watchesPath?.(path)) return true
+      if (compendium.magicItems.watchesPath?.(path)) return true
+      const campaigns = platform?.campaigns.folder() ?? ''
+      return normaliseFolder(campaigns) !== '' && touchesFolder(campaigns, path)
+    },
+  })
+  const [loaded, setLoaded] = useState<{ key: string; value: RosterEntry | null } | null>(null)
+  const key = `${notePath ?? ''}:${generation}`
+
+  useEffect(() => {
+    if (!notePath) return
+    const path = notePath
+    let cancelled = false
+    async function run() {
+      const value = roster.entry
+        ? await roster.entry(path)
+        : ((await roster.entries()).find(e => e.path === path) ?? null)
+      if (!cancelled) setLoaded({ key, value })
+    }
+    void run()
+    return () => {
+      cancelled = true
+    }
+  }, [roster, notePath, key])
+
+  const ready = notePath === null || loaded?.key === key
+  return {
+    entry: notePath === null ? null : (loaded?.value ?? null),
+    loading: !ready,
+  }
+}
+
+/** Synchronous frontmatter-only party list (`{ path, name }`) for recipient pickers. */
+export function useRosterList(): { path: string; name: string; ddbId: string; synced: string | null }[] {
+  const { roster } = useCharacters()
+  return useCatalogRows(() => roster.list())
 }

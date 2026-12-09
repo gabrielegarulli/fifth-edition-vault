@@ -58,7 +58,7 @@ export function useSearchEntries(enabled: boolean, builderKinds: readonly string
   const compendium = useCompendium()
   const { roster } = useCharacters()
   const { sessions } = useSessions()
-  const generation = useVaultGeneration()
+  const generation = useVaultGeneration({ match: () => enabled })
 
   const rules = useMemo(
     () =>

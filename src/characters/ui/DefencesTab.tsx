@@ -238,7 +238,7 @@ export function DefencesTab({
 function LanguageList({ languages }: { languages: readonly string[] }) {
   const app = useObsidian()
   const compendium = useCompendium()
-  const notes = useCatalogRows(() => languagesByName(compendium.languages.list()))
+  const notes = useCatalogRows(() => languagesByName(compendium.languages.list()), compendium.languages)
   if (languages.length === 0) return <span className="text-faint">None</span>
   const key = (s: string) => s.trim().toLowerCase().replace(/[’`]/g, "'")
   return (

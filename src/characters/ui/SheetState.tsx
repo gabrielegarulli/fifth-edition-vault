@@ -56,7 +56,7 @@ export function StateRow({
 }) {
   const link = useRouteLink()
   const compendium = useCompendium()
-  const rows = useCatalogRows(() => compendium.conditions.list())
+  const rows = useCatalogRows(() => compendium.conditions.list(), compendium.conditions)
 
   // A condition note per name, the 2024 one first: the picker offers each
   // name once, and its chip opens the edition the table plays.

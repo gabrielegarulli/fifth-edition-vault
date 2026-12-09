@@ -12,7 +12,7 @@ import { MovementRangeProvider, SceneEffectsProvider, type SceneEffects } from '
 import { effectiveSpeeds, sceneEffectsOf, type SceneEffect } from '../../spellEffects'
 import { ActiveBenefits, StateRow, useActivatableBenefits } from './SheetState'
 import { useElementWidth, useVaultGeneration, useRouteLink } from '../../platform/host'
-import { useRoster } from './hooks/useRoster'
+import { useCharacterEntry, useRosterList } from './hooks/useRoster'
 import { useVitals } from './hooks/useVitals'
 import { useCharacters } from './context'
 import { useCompendium } from '../../compendium/host'
@@ -98,15 +98,17 @@ export default function CharacterSheetPage() {
  * and name. Everything that writes stays: the card is the same sheet.
  */
 export function CharacterSheetView({ notePath, inCard = false }: { notePath: string | null; inCard?: boolean }) {
-  const { entries, loading } = useRoster()
+  const { entry, loading } = useCharacterEntry(notePath)
+  const rosterList = useRosterList()
   const link = useRouteLink()
-  const generation = useVaultGeneration()
   const { importCharacter, rebuildVaultCharacter, characters, vitals: vitalsStore } = useCharacters()
   const compendium = useCompendium()
+  const generation = useVaultGeneration({
+    match: path => (notePath !== null && path === notePath) || compendium.feats.watchesPath?.(path) === true,
+  })
   const [ref, width] = useElementWidth<HTMLDivElement>()
   const [tab, setTab] = useState<SheetTab>('combat')
 
-  const entry = entries.find(e => e.path === notePath) ?? null
   const { vitals, projected, effects, actions, busy } = useVitals(notePath, entry?.sheet ?? null, generation)
   const coverage = describeEffectCoverage(effects.effects)
   // A Vault character's own fence, for its familiars (MYDND-51).
@@ -382,7 +384,7 @@ export function CharacterSheetView({ notePath, inCard = false }: { notePath: str
         </TabPanel>
 
         <TabPanel id="inventory" active={active}>
-          <CharacterInventory entry={entry} roster={entries} />
+          <CharacterInventory entry={entry} roster={rosterList} />
         </TabPanel>
 
         {hasCompanions ? (

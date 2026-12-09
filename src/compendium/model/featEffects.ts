@@ -1,6 +1,6 @@
 import { effectKey } from '@vault/derive/effects.js'
 
-import type { FeatBenefit, FeatCatalog, FeatFence } from './feats'
+import { byFeatName, type FeatBenefit, type FeatCatalog, type FeatFence } from './feats'
 
 /**
  * A character's effects, assembled from the feats it names and the catalog's
@@ -123,6 +123,9 @@ export async function resolveFeatEffects(
   const resolved: string[] = []
   const unknown: string[] = []
   const seen = new Set<string>()
+  // List once up front instead of walking `feats/` on every feat name and
+  // again inside `detail(id)`.
+  const allRows = typeof feats.list === 'function' ? feats.list() : null
 
   for (const raw of names) {
     const name = String(raw ?? '').trim()
@@ -131,13 +134,13 @@ export async function resolveFeatEffects(
     if (seen.has(key)) continue
     seen.add(key)
 
-    const row = feats.byName(name)
+    const row = allRows ? byFeatName(allRows, name) : feats.byName(name)
     if (!row) {
       unknown.push(name)
       continue
     }
 
-    const detail = await feats.detail(row.id)
+    const detail = feats.detailFor ? await feats.detailFor(row) : await feats.detail(row.id)
     const fence: FeatFence | null = detail?.fence ?? null
     resolved.push(row.name)
     for (const benefit of fence?.benefits ?? []) {

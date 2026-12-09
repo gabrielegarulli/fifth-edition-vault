@@ -129,8 +129,9 @@ export function createSpells(source: VaultSource, parseYaml: ParseYaml): SpellCa
     },
   })
 
+  const nameCollator = new Intl.Collator()
   const byLevelThenName = (a: SpellRow, b: SpellRow) =>
-    a.level - b.level || a.name.localeCompare(b.name)
+    a.level - b.level || nameCollator.compare(a.name, b.name)
 
   const forClasses = (classNames: string[]): SpellRow[] => {
     const want = new Set(classNames.map(c => c.trim().toLowerCase()).filter(Boolean))

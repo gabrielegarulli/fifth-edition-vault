@@ -1,6 +1,7 @@
 import { CAMPAIGN_VALUE_PERCENT_DEFAULT } from '@vault/derive/campaignPricing.js'
 import { useMemo } from 'react'
 
+import { touchesFolder } from '../../model/folders'
 import type { Campaign } from '../../store/campaigns'
 import { usePlatform } from '../context'
 import { useCatalogRows } from './useVaultGeneration'
@@ -15,7 +16,10 @@ import { useCatalogRows } from './useVaultGeneration'
  */
 export function useCampaigns(): Campaign[] {
   const { campaigns } = usePlatform()
-  return useCatalogRows(() => campaigns.list())
+  return useCatalogRows(
+    () => campaigns.list(),
+    path => touchesFolder(campaigns.folder(), path),
+  )
 }
 
 /**

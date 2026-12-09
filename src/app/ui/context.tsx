@@ -123,7 +123,7 @@ export function DomainProviders({
   clipLibrary?: ClipLibrary
   /**
    * Whether a cast draws its spell's own animation and the spell catalog prints
-   * it (MYDND-339). The SRD edition's host passes false (MYDND-340).
+   * it (MYDND-339). On by default; both editions' hosts leave it so (MYDND-340).
    */
   spellAnimations?: boolean
   children: ReactNode

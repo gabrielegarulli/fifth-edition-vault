@@ -1,4 +1,5 @@
 import { extractFence, proseOf } from './fence'
+import { normaliseFolder, touchesFolder } from './folders'
 import { nameKey } from './names'
 import type { NoteRef, ParseYaml, VaultSource } from './source'
 
@@ -64,6 +65,10 @@ export interface Catalog<R extends CatalogRow, F> {
   byName(name: string): R | undefined
   byNames(names: string[]): R[]
   detail(id: string): Promise<Detail<F> | null>
+  /** Reads a row's body and fence directly from its path without re-scanning the folder. */
+  detailFor?(row: Pick<R, 'id' | 'path'>): Promise<Detail<F> | null>
+  /** Whether a vault path lies inside a folder this catalog reads (its rules folder or homebrew). */
+  watchesPath?(path: string): boolean
 }
 
 export interface CatalogSpec<R extends CatalogRow> {
@@ -142,7 +147,8 @@ export function createCatalog<R extends CatalogRow, F = unknown>(
     }
     // The folder's subfolders, which `notesIn` deliberately excludes: a tagged
     // note in `feats/homebrew/` is admitted, an untagged one is not.
-    for (const note of source.notesUnder(spec.folder)) if (admitted(note)) consider(note)
+    const nested = source.notesInSubfolders ? source.notesInSubfolders(spec.folder) : source.notesUnder(spec.folder)
+    for (const note of nested) if (admitted(note)) consider(note)
     // The homebrew folder, last, so an exported note wins a slug clash
     // (MYDND-234). `notesUnder('')` is `[]`, so a source with no homebrew
     // folder walks nothing (ADR 0013).
@@ -152,6 +158,26 @@ export function createCatalog<R extends CatalogRow, F = unknown>(
   const rows = (): R[] => read().rows
 
   const list = (): R[] => rows().sort(byName)
+
+  const detailFor = async (row: Pick<R, 'id' | 'path'>): Promise<Detail<F> | null> => {
+    const body = await source.readBody(row.path)
+    const raw = extractFence(body, spec.fence)
+    return {
+      id: row.id,
+      prose: proseOf(body),
+      // A malformed fence must not take out the detail view: the prose is
+      // still worth showing, and `fence: null` is a state every caller
+      // already has to handle for notes that have no fence at all.
+      fence: raw === null ? null : (safeParse(parseYaml, raw) as F | null),
+    }
+  }
+
+  // The spec folder, where the settings resolve it, and homebrew. An unset
+  // folder (`''`) watches nothing here, where `touchesFolder` reads it as the root.
+  const watchesPath = (path: string): boolean =>
+    [spec.folder, source.folderFor?.(spec.folder), source.homebrewFolder?.()].some(
+      folder => !!folder && normaliseFolder(folder) !== '' && touchesFolder(folder, path),
+    )
 
   return {
     list,
@@ -167,18 +193,10 @@ export function createCatalog<R extends CatalogRow, F = unknown>(
     },
     detail: async id => {
       const row = rows().find(r => r.id === id)
-      if (!row) return null
-      const body = await source.readBody(row.path)
-      const raw = extractFence(body, spec.fence)
-      return {
-        id: row.id,
-        prose: proseOf(body),
-        // A malformed fence must not take out the detail view: the prose is
-        // still worth showing, and `fence: null` is a state every caller
-        // already has to handle for notes that have no fence at all.
-        fence: raw === null ? null : (safeParse(parseYaml, raw) as F | null),
-      }
+      return row ? detailFor(row) : null
     },
+    detailFor,
+    watchesPath,
   }
 }
 
@@ -190,7 +208,10 @@ function safeParse(parseYaml: ParseYaml, text: string): unknown {
   }
 }
 
-const byName = (a: CatalogRow, b: CatalogRow) => a.name.localeCompare(b.name)
+// Shared collator: `localeCompare` re-resolves locale options on every pair
+// during a 2,000-row sort, whereas one `Intl.Collator` instance is ~10x faster.
+const nameCollator = new Intl.Collator()
+const byName = (a: CatalogRow, b: CatalogRow) => nameCollator.compare(a.name, b.name)
 // Quotes folded, so D&D Beyond's `’` meets the exporter's `'` (MYDND-40).
 const norm = nameKey
 

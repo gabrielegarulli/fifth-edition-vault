@@ -42,6 +42,7 @@ export {
   RULE_FOLDER_KEYS,
   type RuleFolderKey,
   sessionsFolder,
+  touchesFolder,
 } from './model/folders'
 export type { RequestUrlFn, RequestUrlOptions, RequestUrlResult } from './model/http'
 export { exporterSlug, nameKey, noteSlugs } from './model/names'

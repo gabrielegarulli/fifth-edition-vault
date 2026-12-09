@@ -11,6 +11,9 @@ import { ObsidianProvider } from '../../platform/obsidian/ObsidianContext'
 import { RollProvider } from '../../dice/ui/RollContext'
 import * as beam from '../model/beam'
 import { CastButton, type CastOption } from './CastButton'
+import { executeSingleTargetSaveCast } from './conditionCast'
+import type { ReadyAim } from '../obsidian/bridge'
+import * as bridge from '../obsidian/bridge'
 import { SceneEffectsProvider } from './EffectPicker'
 import { StrikeButton } from './StrikeButton'
 
@@ -342,5 +345,140 @@ describe('Token conditions & PC vault-vitals sync (MYDND-323)', () => {
     await waitFor(() => {
       expect(atlas.tokens.goblin.conditions).toEqual(['dnd5e-poisoned'])
     }, { timeout: 3000 })
+  })
+
+  it('executeSingleTargetSaveCast waits for the spell animation to finish before rolling damage and saves (MYDND-339)', async () => {
+    const events: string[] = []
+    let finishFx: (() => void) | null = null
+    const aim = {
+      kind: 'ready',
+      range: 30,
+      targets: [{ id: 'g', label: 'Goblin', feet: 20, hidden: false }],
+      play: () => null,
+      acOf: async () => 13,
+      hurt: async (_id: string, amount: number) => {
+        events.push(`hurt:${amount}`)
+        return { dealt: amount, defence: null, current: 10, max: 14 }
+      },
+      saveModOf: async () => 1,
+      inflict: async () => {
+        events.push('inflict')
+        return [{ condition: 'Prone', status: 'applied' as const }]
+      },
+      reactionsOf: async () => [],
+      playReaction: () => null,
+      push: () => null,
+      pull: () => null,
+      pickOnMap: () => {},
+    } as unknown as ReadyAim
+
+    const run = executeSingleTargetSaveCast({
+      name: 'Sapping Sting',
+      option: {
+        label: 'Cast cantrip',
+        detail: '1d4',
+        cost: {},
+        roll: { kind: 'damage', formula: '1d4', damageType: 'necrotic' },
+        rank: 0,
+      },
+      aim,
+      targetId: 'g',
+      spec: { save: 'CON', halfOnSave: false, trigger: 'save', conditions: ['prone'] },
+      activeConditions: ['prone'],
+      saveDc: 15,
+      roll: (async (_expr, label) => {
+        events.push(`roll:${label}`)
+        return { total: 4, faces: [4], dropped: [], modifier: 0, mode: 'normal', simulated: false }
+      }) as Parameters<typeof executeSingleTargetSaveCast>[0]['roll'],
+      play: () => {
+        events.push('play:start')
+        return new Promise<void>(resolve => {
+          finishFx = () => {
+            events.push('play:end')
+            resolve()
+          }
+        })
+      },
+    })
+
+    // Flush microtasks: saveModOf resolves immediately, but rolls must not start while FX is playing.
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(events).toEqual(['play:start'])
+
+    finishFx!()
+    await run
+    expect(events).toEqual([
+      'play:start',
+      'play:end',
+      'roll:Sapping Sting damage',
+      'roll:Goblin CON save (DC 15)',
+      'hurt:4',
+      'inflict',
+    ])
+  })
+
+  it('CastButton waits for a direct non-attack effect (e.g. Magic Missile) to settle before rolling damage (MYDND-339)', async () => {
+    const events: string[] = []
+    let finishFx: (() => void) | null = null
+    const atlas = fakeAtlas({
+      ilse: { name: 'Ilse', notePath: CASTER.notePath, x: 0, y: 0 },
+      goblin: { name: 'Goblin', statblockPath: 'bestiary/goblin.md', x: 280, y: 0 },
+    })
+    const rollDice: RollDice = formula => {
+      events.push(`roll:${formula}`)
+      return { total: 10, rolls: [{ die: 'd4', value: 3 }, { die: 'd4', value: 3 }, { die: 'd4', value: 4 }] }
+    }
+    const origAimSpell = bridge.aimSpell
+    vi.spyOn(bridge, 'aimSpell').mockImplementation((...args) => {
+      const res = origAimSpell(...args)
+      if (res.kind !== 'ready') return res
+      return {
+        ...res,
+        play: () => {
+          events.push('play:start')
+          return new Promise<void>(resolve => {
+            finishFx = () => {
+              events.push('play:end')
+              resolve()
+            }
+          })
+        },
+      }
+    })
+
+    const option: CastOption = {
+      label: 'Cast at 1st',
+      detail: '4 left · 3d4+3',
+      cost: { slot: { rank: 1, max: 4 }, concentration: null },
+      roll: { kind: 'damage', formula: '3d4+3', damageType: 'force' },
+      rank: 1,
+    }
+
+    render(
+      <ObsidianProvider app={makeApp(atlas, rollDice)}>
+        <RollProvider>
+          <CastButton
+            name="Magic Missile"
+            options={[option]}
+            busy={false}
+            onCast={() => events.push('cast')}
+            character={CASTER}
+            range="120 feet"
+          />
+        </RollProvider>
+      </ObsidianProvider>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cast Magic Missile' }))
+    const menu = await screen.findByRole('group', { name: 'Cast Magic Missile at' })
+    fireEvent.click(within(menu).getByRole('button', { name: /Goblin/ }))
+
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(events).toEqual(['cast', 'play:start'])
+
+    finishFx!()
+    await waitFor(() => expect(events).toEqual(['cast', 'play:start', 'play:end', 'roll:3d4+3']), { timeout: 2000 })
   })
 })

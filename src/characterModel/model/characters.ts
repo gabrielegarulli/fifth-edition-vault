@@ -76,6 +76,11 @@ export interface Roster {
   list(): { path: string; name: string; ddbId: string; synced: string | null }[]
   /** Every character, with its sheet read. One file read per character. */
   entries(): Promise<RosterEntry[]>
+  /**
+   * One character's entry by note path, without reading or projecting the rest
+   * of the party (MYDND-339). Null when no character note sits at `path`.
+   */
+  entry?(path: string): Promise<RosterEntry | null>
 }
 
 /**
@@ -108,38 +113,52 @@ export function createCharacters(
       }))
       .sort((a, b) => a.name.localeCompare(b.name))
 
+  const readEntry = async (
+    note: { path: string; slug: string; frontmatter: Record<string, unknown> },
+    batchItems: ItemDataSource | undefined,
+  ): Promise<RosterEntry> => {
+    const body = await source.readBody(note.path)
+    const { sheet, error } = readSheetWithReason(body, parseYaml)
+    let vitals: Vitals | undefined
+    // Attached after reading and never persisted, so a roll can tell Atlas
+    // which note it came from. See `Sheet.notePath`.
+    if (sheet) {
+      sheet.notePath = note.path
+      await overlayNote(sheet, body, batchItems, undefined, { loadoutSystem: loadoutSystem?.() })
+      // Vitals *after* inventory, because inventory can change the maximum
+      // nothing yet but will (a Belt of Giant Strength), and `hp.current`
+      // is derived from whatever the maximum ended up being.
+      vitals = extractVitalsFromNote(body)
+      applyVitalsToSheet(sheet, vitals)
+    }
+
+    return {
+      path: note.path,
+      name: sheet?.name || str(note.frontmatter.name) || note.slug,
+      sheet,
+      error,
+      synced: str(note.frontmatter.vc_synced),
+      ddbId: idOf(note.frontmatter),
+      ddbSource: str(note.frontmatter[DDB_SOURCE_KEY]),
+      ...(vitals ? { vitals } : {}),
+    }
+  }
+
   return {
     list,
 
-    entries: async () => {
-      const out: RosterEntry[] = []
-      for (const note of notes()) {
-        const body = await source.readBody(note.path)
-        const { sheet, error } = readSheetWithReason(body, parseYaml)
-        let vitals: Vitals | undefined
-        // Attached after reading and never persisted, so a roll can tell Atlas
-        // which note it came from. See `Sheet.notePath`.
-        if (sheet) {
-          sheet.notePath = note.path
-          await overlayNote(sheet, body, items, undefined, { loadoutSystem: loadoutSystem?.() })
-          // Vitals *after* inventory, because inventory can change the maximum
-          // nothing yet but will (a Belt of Giant Strength), and `hp.current`
-          // is derived from whatever the maximum ended up being.
-          vitals = extractVitalsFromNote(body)
-          applyVitalsToSheet(sheet, vitals)
-        }
+    entry: async (path: string) => {
+      const note = notes().find(n => n.path === path)
+      if (!note) return null
+      return readEntry(note, items?.snapshot?.() ?? items)
+    },
 
-        out.push({
-          path: note.path,
-          name: sheet?.name || str(note.frontmatter.name) || note.slug,
-          sheet,
-          error,
-          synced: str(note.frontmatter.vc_synced),
-          ddbId: idOf(note.frontmatter),
-          ddbSource: str(note.frontmatter[DDB_SOURCE_KEY]),
-          ...(vitals ? { vitals } : {}),
-        })
-      }
+    entries: async () => {
+      // One catalog snapshot across the whole party so equipping 30 items does
+      // not re-walk items/ and magic-items/ hundreds of times per vault event.
+      const batchItems = items?.snapshot?.() ?? items
+      const out: RosterEntry[] = []
+      for (const note of notes()) out.push(await readEntry(note, batchItems))
       return out.sort((a, b) => a.name.localeCompare(b.name))
     },
   }

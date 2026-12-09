@@ -147,10 +147,10 @@ export function FeatureList({
   vault?: { json: VaultCharacterJson; notePath: string } | null
 }) {
   const compendium = useCompendium()
-  const classRows = useCatalogRows(() => compendium.classes.list())
-  const subclassRows = useCatalogRows(() => compendium.subclasses.list())
-  const speciesRows = useCatalogRows(() => compendium.species.list())
-  const featRows = useCatalogRows(() => compendium.feats.list())
+  const classRows = useCatalogRows(() => compendium.classes.list(), compendium.classes)
+  const subclassRows = useCatalogRows(() => compendium.subclasses.list(), compendium.subclasses)
+  const speciesRows = useCatalogRows(() => compendium.species.list(), compendium.species)
+  const featRows = useCatalogRows(() => compendium.feats.list(), compendium.feats)
 
   const sources = useMemo(
     () =>

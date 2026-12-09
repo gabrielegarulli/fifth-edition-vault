@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { render, screen, waitFor } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { App as ObsidianApp } from 'obsidian'
 
 import { ObsidianProvider } from '../../platform/obsidian/ObsidianContext'
-import { RollProvider } from './RollContext'
+import { RollProvider, useRollActions, useRollHost } from './RollContext'
 import type { RollOutcome } from './RollContext'
 import { useRoll } from './useRoll'
 
@@ -233,5 +233,59 @@ describe('roll() resolves to its outcome', () => {
 
     await waitFor(() => expect(screen.getByTestId('outcome').textContent).toBe('null'))
     expect(rolled).toEqual([])
+  })
+
+  it('does not re-render useRoll() or useRollActions() consumers when a roll appends to the log (MYDND-339)', async () => {
+    const onRollRender = vi.fn()
+    const onActionRender = vi.fn()
+    const onLogRender = vi.fn()
+
+    function RollConsumer() {
+      const roll = useRoll()
+      useEffect(() => {
+        onRollRender()
+      })
+      return (
+        <button type="button" onClick={() => void roll('+5', 'Stealth')}>
+          roll
+        </button>
+      )
+    }
+
+    function ActionConsumer() {
+      useRollActions()
+      useEffect(() => {
+        onActionRender()
+      })
+      return null
+    }
+
+    function LogConsumer() {
+      const { log } = useRollHost()
+      useEffect(() => {
+        onLogRender()
+      })
+      return <span data-testid="log-count">{log.length}</span>
+    }
+
+    mount(
+      <>
+        <RollConsumer />
+        <ActionConsumer />
+        <LogConsumer />
+      </>,
+      { faces: [14] },
+    )
+
+    expect(onRollRender).toHaveBeenCalledTimes(1)
+    expect(onActionRender).toHaveBeenCalledTimes(1)
+    expect(onLogRender).toHaveBeenCalledTimes(1)
+
+    screen.getByText('roll').click()
+    await waitFor(() => expect(screen.getByTestId('log-count').textContent).toBe('1'))
+
+    expect(onLogRender).toHaveBeenCalledTimes(2)
+    expect(onRollRender).toHaveBeenCalledTimes(1)
+    expect(onActionRender).toHaveBeenCalledTimes(1)
   })
 })
