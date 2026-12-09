@@ -4,6 +4,7 @@ import { type App, Notice, PluginSettingTab, requireApiVersion, SettingGroup, ty
 
 import {
   DEFAULT_NOTE_FOLDERS,
+  homebrewFolder,
   normaliseFolder,
   resolveRuleFolder,
   RULE_FOLDER_KEYS,
@@ -13,6 +14,8 @@ import type { SettingRow, SettingsGroup } from '../../platform/host'
 
 import type MyDndVaultPlugin from '../../main'
 import { VAULT_SHEET_TEMPLATE_ID } from '../../characters'
+import { pickVaultImage } from '../../characters/host'
+import { TYPE_TOKEN_KEYS, type TypeTokenKey } from '../../catalogs'
 
 /**
  * The plugin's settings tab — the D&D Beyond import, absorbed with the plugin
@@ -69,12 +72,16 @@ export class MyDndVaultSettingTab extends PluginSettingTab {
         heading: online ? 'D&D Beyond import' : 'Characters',
         items: [...this.characterRows(online !== undefined), ...(online?.importRows ?? [])],
       },
+      // The three rows about how a character note meets Atlas, apart from where
+      // the notes are and how they arrive (MYDND-299).
+      { type: 'group', heading: 'Atlas VTT', items: this.atlasRows() },
       ...(online ? [online.webSync] : []),
       ...this.noteFolderGroups(),
       // The SRD edition's own notes, written into the folders just above (MYDND-185).
       ...(this.plugin.srdNotes ? [this.plugin.srdNotes.settingsGroup()] : []),
       // Its update check and What's new (MYDND-215); the full plugin has neither.
       ...(this.plugin.updates ? [this.plugin.updates.settingsGroup()] : []),
+      { type: 'group', heading: 'Monster tokens', items: this.typeTokenRows() },
       { type: 'group', heading: 'Appearance', items: this.appearanceRows() },
     ]
   }
@@ -110,8 +117,9 @@ export class MyDndVaultSettingTab extends PluginSettingTab {
         desc: online
           ? 'Where character notes are: a new one is written here, and characters are found in it and ' +
             'its subfolders. One already there is re-synced where it sits — it is identified by its ' +
-            'D&D Beyond id, not by its file name.'
-          : 'Where character notes are: a new one is written here, and characters are found in it and its subfolders.',
+            'D&D Beyond id, not by its file name. Spell it as the folder is, capitals included.'
+          : 'Where character notes are: a new one is written here, and characters are found in it and its ' +
+            'subfolders. Spell it as the folder is, capitals included.',
         render: s => {
           s.addText(t =>
             t.setValue(plugin.settings.ddb.folder).onChange(async v => {
@@ -120,6 +128,14 @@ export class MyDndVaultSettingTab extends PluginSettingTab {
           )
         },
       },
+    ]
+  }
+
+  /** Each character note's statblock flag and template, and the button that applies both now. */
+  private atlasRows(): SettingRow[] {
+    const { plugin } = this
+    return [
+      ...([]),
       {
         name: 'Make characters linkable from Atlas VTT',
         desc:
@@ -221,13 +237,10 @@ export class MyDndVaultSettingTab extends PluginSettingTab {
         type: 'group',
         heading: 'Note folders',
         items: [
-          {
-            name: '',
-            desc:
-              'Where the plugin reads and creates its notes, as paths from the top of the vault. ' +
+          intro(
+            'Where the plugin reads and creates its notes, as paths from the top of the vault. ' +
               'Changing a folder here does not move any note: move the notes yourself, in Obsidian.',
-            searchable: false,
-          },
+          ),
           {
             name: 'Rules folder',
             desc:
@@ -303,13 +316,10 @@ export class MyDndVaultSettingTab extends PluginSettingTab {
         type: 'group',
         heading: 'One folder at a time',
         items: [
-          {
-            name: '',
-            desc:
-              'Give a folder its own path when it is not inside the rules folder. Blank uses the path shown. ' +
+          intro(
+            'Give a folder its own path when it is not inside the rules folder. Blank uses the path shown. ' +
               'A folder set here is the only place that kind of note is read from.',
-            searchable: false,
-          },
+          ),
           ...RULE_FOLDER_KEYS.map(
             (key): SettingRow => ({
               name: RULE_FOLDER_LABELS[key],
@@ -328,6 +338,58 @@ export class MyDndVaultSettingTab extends PluginSettingTab {
           ),
         ],
       },
+    ]
+  }
+
+  /**
+   * The image each creature type's default token is made from (MYDND-290).
+   * The Bestiary's "Give them type tokens" copies it beside every monster of
+   * that type with no art. A field left empty uses the plugin's own token.
+   *
+   * The path saves as it is typed, so it can name an image anywhere in the
+   * vault. **Choose…** lists only named folders (ADR 0013): the bestiary, the
+   * homebrew folder, the portraits folder and Atlas VTT's own.
+   */
+  private typeTokenRows(): SettingRow[] {
+    const { plugin } = this
+    const folders = (): string[] =>
+      [
+        resolveRuleFolder('bestiary', plugin.settings.folders),
+        homebrewFolder(plugin.settings.folders),
+        plugin.settings.ddb.tokenFolder,
+        'atlas-vtt',
+      ].filter(f => f !== '')
+    return [
+      intro(
+        "The image each creature type's token is made from when the Bestiary gives a monster " +
+          'with no art its type token. Any image in the vault will do. Leave a type empty to use ' +
+          "this plugin's own token for it.",
+      ),
+      ...TYPE_TOKEN_KEYS.map(
+        (key): SettingRow => ({
+          name: TYPE_TOKEN_LABELS[key],
+          desc: key === 'other' ? 'A creature of no type, or of a type outside the fourteen.' : '',
+          aliases: ['token', 'monster', 'icon', 'creature type'],
+          render: s => {
+            let input: TextComponent | null = null
+            s.addText(t => {
+              input = t
+              t.setPlaceholder("This plugin's token")
+                .setValue(plugin.settings.typeTokens[key] ?? '')
+                .onChange(async v => {
+                  await plugin.setTypeToken(key, v.trim())
+                })
+            }).addButton(b =>
+              b.setButtonText('Choose…').onClick(async () => {
+                const picked = await pickVaultImage(this.app, folders, `Pick the ${TYPE_TOKEN_LABELS[key].toLowerCase()} token`)
+                if (picked === null) return
+                input?.setValue(picked)
+                await plugin.setTypeToken(key, picked)
+              }),
+            )
+          },
+        }),
+      ),
     ]
   }
 
@@ -386,8 +448,31 @@ export function drawSettingGroups(containerEl: HTMLElement, groups: SettingsGrou
   }
 }
 
+function intro(desc: string): SettingRow {
+  return { name: '', desc, searchable: false, render: () => {} }
+}
+
 function shown(visible: boolean | (() => boolean) | undefined): boolean {
   return typeof visible === 'function' ? visible() : visible !== false
+}
+
+/** What each type token row is called. */
+const TYPE_TOKEN_LABELS: Record<TypeTokenKey, string> = {
+  aberration: 'Aberration',
+  beast: 'Beast',
+  celestial: 'Celestial',
+  construct: 'Construct',
+  dragon: 'Dragon',
+  elemental: 'Elemental',
+  fey: 'Fey',
+  fiend: 'Fiend',
+  giant: 'Giant',
+  humanoid: 'Humanoid',
+  monstrosity: 'Monstrosity',
+  ooze: 'Ooze',
+  plant: 'Plant',
+  undead: 'Undead',
+  other: 'Other creatures',
 }
 
 /** What each rules folder is called in the settings tab. */
@@ -404,4 +489,6 @@ const RULE_FOLDER_LABELS: Record<RuleFolderKey, string> = {
   conditions: 'Conditions folder',
   diseases: 'Diseases folder',
   'variant-rules': 'Variant rules folder',
+  'optional-features': 'Optional features folder',
+  languages: 'Languages folder',
 }

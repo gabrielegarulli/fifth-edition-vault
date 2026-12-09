@@ -1,0 +1,246 @@
+// Pure vitals operations for spell slots, feature uses, rests, casting,
+// concentration, defences, Wild Shape, familiars, inspiration, and conditions.
+
+import { nonNegative, type DefenseType, type Vitals, type WildShapeForm } from './fence'
+
+/** One fewer, and the key gone at zero, so the fence does not carry `3: 0`. */
+function decrement(counts: Record<string, number>, key: string): Record<string, number> {
+  const used = counts[key] ?? 0
+  if (used <= 0) return counts
+  const next = { ...counts }
+  if (used === 1) delete next[key]
+  else next[key] = used - 1
+  return next
+}
+
+/**
+ * Spend one spell slot of a rank, if one is left.
+ *
+ * `max` is passed in rather than read: the sheet states it, and a transform
+ * that went looking for it would be a second reader of the charsheet fence.
+ */
+export function spendSlot(vitals: Vitals, rank: number, max: number): Vitals {
+  const key = String(rank)
+  const used = vitals.spellSlotsUsed[key] ?? 0
+  if (used >= nonNegative(max)) return vitals
+  return { ...vitals, spellSlotsUsed: { ...vitals.spellSlotsUsed, [key]: used + 1 } }
+}
+
+/** Give back one spent slot of a rank. Refunding is never blocked — it corrects a click. */
+export function refundSlot(vitals: Vitals, rank: number): Vitals {
+  return { ...vitals, spellSlotsUsed: decrement(vitals.spellSlotsUsed, String(rank)) }
+}
+
+/** Spend one use of a free cast, if one is left. */
+export function spendUse(vitals: Vitals, key: string, max: number): Vitals {
+  const used = vitals.featureUsesUsed[key] ?? 0
+  if (used >= nonNegative(max)) return vitals
+  return { ...vitals, featureUsesUsed: { ...vitals.featureUsesUsed, [key]: used + 1 } }
+}
+
+export function refundUse(vitals: Vitals, key: string): Vitals {
+  return { ...vitals, featureUsesUsed: decrement(vitals.featureUsesUsed, key) }
+}
+
+/**
+ * Spend several points of a pool at once — Lay on Hands (MYDND-47). Refuses an
+ * amount larger than what is left rather than spending part of it: "heal 7" from
+ * a pool of 5 is a mistake to correct, not 5 to take.
+ */
+export function spendPoints(vitals: Vitals, key: string, amount: number, max: number): Vitals {
+  const n = Math.floor(nonNegative(amount))
+  const used = vitals.featureUsesUsed[key] ?? 0
+  if (n === 0 || used + n > nonNegative(max)) return vitals
+  return { ...vitals, featureUsesUsed: { ...vitals.featureUsesUsed, [key]: used + n } }
+}
+
+/** Refill one pool — the web sheet's per-row restore. */
+export function restoreUses(vitals: Vitals, key: string): Vitals {
+  if (!(key in vitals.featureUsesUsed)) return vitals
+  const featureUsesUsed = { ...vitals.featureUsesUsed }
+  delete featureUsesUsed[key]
+  return { ...vitals, featureUsesUsed }
+}
+
+/**
+ * What a short rest gives back beyond the fixed clears below — worked out from
+ * the sheet by `characterModel/model/spells/slots.ts`'s `shortRestPlan`, and passed in so this module
+ * stays free of the slot rules.
+ */
+export interface ShortRestRecovery {
+  /** Spell slot ranks to refill — a pact-only caster's. */
+  slotRanks?: readonly number[]
+  /** Free casts and class resources that recover on a short rest. */
+  useKeys?: readonly string[]
+  /** Uses handed back on a pool that otherwise waits for a long rest (MYDND-47). */
+  regain?: Readonly<Record<string, number>>
+}
+
+/**
+ * A short rest.
+ *
+ * **It heals nothing on its own**, which is the rule and is worth stating
+ * because it is the first thing that looks like a bug. A short rest is an
+ * *opportunity* to spend hit dice; spending them is a separate, per-die choice
+ * because each one is a roll the player wants to see. So all this does is clear
+ * what a short rest clears.
+ *
+ * Temporary hit points go: they last "until a long or short rest" in nearly
+ * every source that grants them, and the exceptions say so explicitly.
+ */
+export function shortRest(vitals: Vitals, recovery: ShortRestRecovery = {}): Vitals {
+  const spellSlotsUsed = { ...vitals.spellSlotsUsed }
+  for (const rank of recovery.slotRanks ?? []) delete spellSlotsUsed[String(rank)]
+  const featureUsesUsed = { ...vitals.featureUsesUsed }
+  for (const key of recovery.useKeys ?? []) delete featureUsesUsed[key]
+  for (const [key, n] of Object.entries(recovery.regain ?? {})) {
+    const left = (featureUsesUsed[key] ?? 0) - nonNegative(n)
+    if (left > 0) featureUsesUsed[key] = left
+    else delete featureUsesUsed[key]
+  }
+  return { ...vitals, temp: 0, activeEffects: [], spellSlotsUsed, featureUsesUsed }
+}
+
+/**
+ * A long rest: full hit points, temp gone, death saves cleared, every spell slot
+ * back, and **every spent hit die back** ("all spent Hit Point Dice", XPHB).
+ */
+export function longRest(vitals: Vitals): Vitals {
+  return {
+    ...vitals,
+    damage: 0,
+    temp: 0,
+    hitDiceSpent: {},
+    // Every slot and every free cast: a long rest is the reset the rest are
+    // measured against.
+    spellSlotsUsed: {},
+    featureUsesUsed: {},
+    deathSaves: { successes: 0, failures: 0 },
+    activeEffects: [],
+    // Eight hours outlasts nearly every concentration spell, and nobody
+    // concentrates through sleep.
+    concentration: null,
+    // Wild Shape lasts hours equal to half the Druid level; a long rest outlasts it.
+    wildShape: null,
+    // A familiar rests with its master.
+    familiarDamage: {},
+  }
+}
+
+/** Switch an activated effect on or off. The gate `effectApplies` consumes. */
+export function toggleEffect(vitals: Vitals, key: string, on?: boolean): Vitals {
+  const want = on ?? !vitals.activeEffects.includes(key)
+  const without = vitals.activeEffects.filter(k => k !== key)
+  return { ...vitals, activeEffects: want ? [...without, key] : without }
+}
+
+/** What a cast costs (MYDND-46). Each part optional: a cantrip costs nothing. */
+export interface CastCost {
+  /** A spell slot of this rank, against the sheet's maximum for it. */
+  slot?: { rank: number; max: number }
+  /** A free cast — Mystic Arcanum and the like — by its `feature_uses_used` key. */
+  use?: { key: string; max: number }
+  /** The spell's name when it is a concentration spell. */
+  concentration?: string | null
+}
+
+/**
+ * Cast a spell: spend what it costs and, for a concentration spell, start
+ * concentrating on it — **in one write**. Two actions would be two writes, and
+ * the second is refused while the first is busy, so a cast that spent the slot
+ * would silently not start concentrating.
+ *
+ * A slot or use with none left leaves the vitals unchanged and starts nothing:
+ * a cast that could not be paid for did not happen.
+ */
+export function castSpell(vitals: Vitals, cost: CastCost): Vitals {
+  let next = vitals
+  if (cost.slot) {
+    next = spendSlot(next, cost.slot.rank, cost.slot.max)
+    if (next === vitals) return vitals
+  }
+  if (cost.use) {
+    const before = next
+    next = spendUse(next, cost.use.key, cost.use.max)
+    if (next === before) return vitals
+  }
+  const name = cost.concentration?.trim()
+  return name ? { ...next, concentration: name } : next
+}
+
+/** Stop concentrating — a failed save, or the player's choice. */
+export function endConcentration(vitals: Vitals): Vitals {
+  return vitals.concentration === null ? vitals : { ...vitals, concentration: null }
+}
+
+/**
+ * The Constitution save to keep concentrating after taking damage: DC 10 or half
+ * the damage, whichever is higher, to a maximum of 30 (2024).
+ */
+export function concentrationDc(damage: number): number {
+  return Math.min(30, Math.max(10, Math.floor(nonNegative(damage) / 2)))
+}
+
+/**
+ * Set a defence by hand, replacing whatever was stored for that value — one
+ * answer per damage type, the web sheet's `setDefense` rule (MYDND-48).
+ */
+export function setDefense(vitals: Vitals, value: string, type: DefenseType): Vitals {
+  const v = value.trim().toLowerCase()
+  if (!v) return vitals
+  return { ...vitals, defenses: [...vitals.defenses.filter(d => d.value !== v), { type, value: v }] }
+}
+
+/** Withdraw a hand-set defence. A grant on the same value is not stored, so it stays. */
+export function clearDefense(vitals: Vitals, value: string): Vitals {
+  const v = value.trim().toLowerCase()
+  return { ...vitals, defenses: vitals.defenses.filter(d => d.value !== v) }
+}
+
+/**
+ * Take a beast form (MYDND-51), in one write: the form, the temporary hit
+ * points it grants (kept if already higher — they do not stack), and one use of
+ * Wild Shape when the sheet counts them. With no uses left it refuses, as the
+ * web sheet's `wildShapeInto` caps the counter.
+ */
+export function shapeInto(
+  vitals: Vitals,
+  form: WildShapeForm,
+  { tempHp, uses, key = 'wild_shape' }: { tempHp: number; uses: number | null; key?: string },
+): Vitals {
+  let next = vitals
+  if (uses !== null) {
+    next = spendUse(vitals, key, uses)
+    if (next === vitals) return vitals
+  }
+  return { ...next, wildShape: form, temp: Math.max(next.temp, nonNegative(tempHp)) }
+}
+
+/** Back to the Druid. The temporary hit points stay — they are the Druid's now. */
+export function revertShape(vitals: Vitals): Vitals {
+  return vitals.wildShape === null ? vitals : { ...vitals, wildShape: null }
+}
+
+/** Damage or heal a familiar, within its maximum. */
+export function hurtFamiliar(vitals: Vitals, featureId: string, delta: number, max: number): Vitals {
+  const now = vitals.familiarDamage[featureId] ?? 0
+  const next = Math.max(0, Math.min(nonNegative(max), now + Math.trunc(delta)))
+  const familiarDamage = { ...vitals.familiarDamage }
+  if (next === 0) delete familiarDamage[featureId]
+  else familiarDamage[featureId] = next
+  return { ...vitals, familiarDamage }
+}
+
+/** Gain or spend Heroic Inspiration. Not a counter — you have it or you don't. */
+export function setInspiration(vitals: Vitals, on: boolean): Vitals {
+  return vitals.heroicInspiration === on ? vitals : { ...vitals, heroicInspiration: on }
+}
+
+/** Declare or clear a condition. Prose is the final state; see ADR 0003. */
+export function toggleCondition(vitals: Vitals, condition: string, on?: boolean): Vitals {
+  const name = String(condition ?? '').trim()
+  if (name === '') return vitals
+  const want = on ?? !vitals.conditions.includes(name)
+  const without = vitals.conditions.filter(c => c !== name)
+  return { ...vitals, conditions: want ? [...without, name] : without }
+}

@@ -102,7 +102,7 @@ function FamiliarCard({
 }) {
   const app = useObsidian()
   const compendium = useCompendium()
-  const rows = useCatalogRows(() => compendium.monsters.list())
+  const rows = useCatalogRows(() => compendium.monsters.list(), compendium.monsters)
   const d = f.data ?? {}
   const name = f.nickname || f.monsterName || 'Familiar'
   const row = f.monsterId ? rows.find(r => r.id === f.monsterId) : undefined

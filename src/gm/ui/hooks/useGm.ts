@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import type { ActivityEntry, SessionNoteRow } from '../../../platform'
 import type { EncounterState } from '../../store/encounter'
-import { dayKey } from '../../../platform'
+import { dayKey, touchesFolder } from '../../../platform'
 import { emptyEncounter } from '../../store/encounter'
 import { useGmStores } from '../context'
 import { usePlatform, useVaultGeneration } from '../../../platform/host'
@@ -32,7 +32,7 @@ export interface GmLogState {
 
 export function useActivityLog(limitDays = 14): GmLogState {
   const { activity, activeCampaignId } = usePlatform()
-  const generation = useVaultGeneration()
+  const generation = useVaultGeneration({ includeLog: true })
   const [loaded, setLoaded] = useState<{ key: string; entries: ActivityEntry[] } | null>(null)
 
   const key = `${activeCampaignId ?? ''}:${generation}`
@@ -76,7 +76,7 @@ export interface GmSessionsState {
 
 export function useSessions(): GmSessionsState {
   const { activity, activeCampaignId } = usePlatform()
-  const generation = useVaultGeneration()
+  const generation = useVaultGeneration({ match: path => touchesFolder(activity.sessionsFolder(), path) })
 
   // Synchronous — session notes are listed from frontmatter, so this costs no
   // file I/O and needs no loading state. Memoised per vault generation, because
@@ -133,9 +133,10 @@ export function useEncounter(): GmEncounterState {
       setBusy(true)
       void encounters
         .mutate(activeCampaignId, transform)
+        .then(next => setLoaded({ key, value: next }))
         .finally(() => setBusy(false))
     },
-    [activeCampaignId, busy, encounters],
+    [activeCampaignId, busy, encounters, key],
   )
 
   const ready = activeCampaignId === null || loaded?.key === key

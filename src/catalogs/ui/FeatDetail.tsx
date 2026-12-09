@@ -54,7 +54,7 @@ export function FeatDetail({ feat, onClose }: { feat: FeatRow; onClose: () => vo
       <div className="bst-detail-head bst-detail-head--feat">
         <div className="bst-detail-id">
           <div className="bst-detail-names">
-            <h3 className="bst-detail-name">{feat.name}</h3>
+            <h2 className="bst-detail-name">{feat.name}</h2>
             <span className="bst-detail-sub">{[featKindLabel(feat.kind), feat.source].filter(Boolean).join(' · ')}</span>
           </div>
           <button type="button" aria-label="Close" className="bst-plain bst-close" onClick={onClose}>

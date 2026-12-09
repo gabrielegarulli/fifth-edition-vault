@@ -70,6 +70,14 @@ export interface VaultCharacterJson extends Record<string, unknown> {
   masteredWeapons?: Array<{ id: string; name: string }>
   /** The languages picked beside Common. Common itself is the projection's. */
   languages?: string[]
+  /**
+   * The languages a class feature, a subclass feature or a feat lets the
+   * player pick (MYDND-332), by the grant's key (`derive/languages.js`'s
+   * `languageGrantKey`): `feature:rogue:1:thieves-cant`, `feat:linguist`.
+   * Not in `featureChoices`, where Deft Explorer's key already holds its
+   * Expertise.
+   */
+  languagePicks?: Record<string, string[]>
   /** Tool slugs from the background, fixed and picked. */
   backgroundTools?: string[]
   /** Which of `backgroundTools` replace a tool the class grants too (MYDND-275). */

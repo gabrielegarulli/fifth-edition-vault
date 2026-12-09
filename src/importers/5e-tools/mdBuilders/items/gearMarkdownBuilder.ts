@@ -16,9 +16,7 @@ export async function buildGearMarkdown(data: GearMarkdownData): Promise<string>
     subtitle: data.itemType,
     source: data.source,
     bodyText: data.bodyText,
-    vaultItemLines: [
-      ...(data.weight !== null ? [`weight: ${data.weight}`] : []),
-    ],
+    vaultItemData: { weight: data.weight ?? undefined },
   })
 
   return assembleItemNote(
@@ -28,6 +26,10 @@ export async function buildGearMarkdown(data: GearMarkdownData): Promise<string>
       itemType: data.itemType,
       costCp: data.costCp,
       weight: data.weight,
+      extra: {
+        ...(data.scfType ? { scf_type: data.scfType } : {}),
+        ...(data.packContents.length ? { pack_contents: data.packContents } : {}),
+      },
       tags: gearTags(data.itemType, data.source),
     }),
     body,

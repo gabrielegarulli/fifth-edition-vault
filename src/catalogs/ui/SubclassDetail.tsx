@@ -4,6 +4,7 @@ import { useCompendium } from '../../compendium/host'
 import type { SubclassRow } from '../../compendium'
 import { useDetail, openNote, useObsidian, Markdown } from '../../platform/host'
 import { ClassTile } from './ClassCards'
+import { EditNoteButton } from './EditNoteButton'
 import { NoteProblems } from '../../choices/host'
 
 /**
@@ -35,7 +36,7 @@ export function SubclassDetail({
         <div className="bst-detail-id">
           <ClassTile size="lg" />
           <div className="bst-detail-names">
-            <h3 className="bst-detail-name">{sub.name}</h3>
+            <h2 className="bst-detail-name">{sub.name}</h2>
             <span className="bst-detail-sub">
               {[[sub.className, sub.subclassTitle?.toLowerCase() ?? 'subclass'].filter(Boolean).join(' '), sub.source]
                 .filter(Boolean)
@@ -101,6 +102,7 @@ export function SubclassDetail({
           >
             Open note
           </button>
+          <EditNoteButton kind="subclass" path={sub.path} label="subclass" />
         </div>
       </div>
     </>

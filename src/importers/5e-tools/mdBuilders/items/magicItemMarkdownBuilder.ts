@@ -10,11 +10,12 @@ import {
   magicItemTags,
   type MagicItemMarkdownData,
 } from '../../helpers/items/magicItemHelpers'
+import { titleCase } from '../../helpers/mapperHelpers'
 import {
   assembleItemNote,
   buildHeading,
   buildItemFrontmatter,
-  toYaml,
+  buildVaultItemYamlFence,
 } from '../itemMarkdownBuilder'
 
 /**
@@ -32,13 +33,14 @@ export async function buildMagicItemMarkdown(data: MagicItemMarkdownData): Promi
       itemType: data.itemType,
       weight: data.weight,
       extra: {
-        ...(data.wondrous ? { wondrous: true } : {}),
-        ...(data.staff ? { staff: true } : {}),
-        ...(data.sentient ? { sentient: true } : {}),
         rarity: data.rarity,
         requires_attunement: data.requiresAttunement,
         ...(data.attunementRestriction ? { attunement_restriction: data.attunementRestriction } : {}),
-        ...(data.cursed ? { cursed: true } : {}),
+        ...(data.valueCp !== null ? { value_cp: data.valueCp } : {}),
+        cursed: data.cursed,
+        wondrous: data.wondrous,
+        ...(data.staff ? { staff: true } : {}),
+        ...(data.sentient ? { sentient: true } : {}),
         ...(data.charges !== null ? { charges: data.charges } : {}),
         ...(data.recharge ? { recharge: data.recharge } : {}),
         ...(data.rechargeAmount ? { recharge_amount: data.rechargeAmount } : {}),
@@ -57,19 +59,18 @@ export async function buildMagicItemMarkdown(data: MagicItemMarkdownData): Promi
 }
 
 /**
- * Builds the heading, subtitle, description, charge, spell, and vault-magic-item metadata.
+ * Builds the heading, subtitle, description, charge, spell, and vault metadata.
  *
  * @param data Normalized magic-item values.
  * @returns Markdown body excluding frontmatter.
  */
 function buildMagicItemBody(data: MagicItemMarkdownData): string {
-  const attunementSuffix = data.attunementRestriction
-    ? ` (requires attunement ${data.attunementRestriction})`
-    : data.requiresAttunement
-      ? ' (requires attunement)'
-      : ''
-  const subtitle = `${data.itemType}, ${data.rarity}${attunementSuffix}`
-  const lines = [buildHeading(data.name, subtitle, data.source)]
+  const lines = [buildHeading(data.name, titleCase(data.rarity), data.source)]
+  if (data.attunementRestriction) {
+    lines.push('', `*Requires attunement ${data.attunementRestriction}*`)
+  } else if (data.requiresAttunement) {
+    lines.push('', '*Requires attunement*')
+  }
   if (data.description) lines.push('', data.description)
 
   if (data.spellCharges.length) {
@@ -80,11 +81,38 @@ function buildMagicItemBody(data: MagicItemMarkdownData): string {
     lines.push('', '### Variants', '', '| Variant |', '| --- |', ...data.variants.map((variant: string) => `| ${variant} |`))
   }
 
-  if (data.effects.length > 0) {
-    const yaml = toYaml({ effects: data.effects }).trimEnd()
-    lines.push('', '```vault-magic-item', yaml, '```')
+  const vaultData = buildVaultItemData(data)
+  const vaultBlock = buildVaultItemYamlFence(vaultData, 'vault-magic-item')
+  if (vaultBlock.length) {
+    lines.push('', ...vaultBlock)
   }
   return lines.join('\n')
+}
+
+/**
+ * Builds the ```vault-magic-item fence: charges and bonuses, the base item,
+ * and the `effects` the sheet hands the derivation. It was a ```vault-item
+ * fence until MYDND-292, which the magic-items catalog does not read, so none
+ * of it reached the sheet.
+ *
+ * @param data Normalized magic-item values.
+ * @returns Ordered vault-item YAML mapping.
+ */
+function buildVaultItemData(data: MagicItemMarkdownData): Record<string, unknown> {
+  return {
+    ...(data.weight !== null ? { weight: data.weight } : {}),
+    ...(data.charges !== null ? { charges: data.charges } : {}),
+    ...(data.recharge ? { recharge: data.recharge } : {}),
+    ...(data.rechargeAmount ? { recharge_amount: data.rechargeAmount } : {}),
+    ...(data.bonusAc !== null ? { bonus_ac: data.bonusAc } : {}),
+    ...(data.bonusWeapon ? { bonus_weapon: data.bonusWeapon } : {}),
+    ...(data.bonusSavingThrow !== null ? { bonus_saving_throw: data.bonusSavingThrow } : {}),
+    ...(data.bonusSpellAttack !== null ? { bonus_spell_attack: data.bonusSpellAttack } : {}),
+    ...(data.requiresAttunement ? { requires_attunement: data.requiresAttunement } : {}),
+    ...(data.attunementRestriction ? { attunement_restriction: data.attunementRestriction } : {}),
+    ...(data.baseItem ? { base_item: data.baseItem } : {}),
+    ...(data.effects.length ? { effects: data.effects } : {}),
+  }
 }
 
 

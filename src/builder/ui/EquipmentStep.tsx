@@ -47,7 +47,7 @@ export function EquipmentStep({
 
   const header = (
     <>
-      <h3 className="bst-cb-h1">Starting equipment</h3>
+      <h2 className="bst-cb-h1">Starting equipment</h2>
       <p className="bst-cb-lede">Your class and your background each offer a kit, or gold instead. Both are handed over on the first save.</p>
     </>
   )

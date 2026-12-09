@@ -1,6 +1,7 @@
 /**
  * Builds the YAML frontmatter and readable body for an imported spell.
  */
+import type { SpellDice } from '../helpers/spellDice'
 import { buildFrontmatter, buildHeading, renderEntityNote } from './baseMarkdownBuilder'
 
 /**
@@ -31,10 +32,8 @@ export interface SpellMarkdownData {
   ritual: boolean
   /** Damage type metadata. */
   damageTypes: string[]
-  /** First damage dice expression. */
-  damageDice: string
-  /** Character-level scaling dice for cantrips. */
-  cantripDice: string[]
+  /** The derived dice keys (`damage_dice` … `cantrip_dice`), each absent when unrolled. */
+  dice: SpellDice
   /** Classes that can prepare or learn the spell. */
   classes: string[]
   /** Rendered spell prose. */
@@ -69,8 +68,7 @@ export async function buildSpellMarkdown(data: SpellMarkdownData): Promise<strin
         concentration: data.concentration,
         ritual: data.ritual,
         ...(data.damageTypes.length ? { damage_types: data.damageTypes } : {}),
-        ...(data.damageDice ? { damage_dice: data.damageDice } : {}),
-        ...(data.cantripDice.length ? { cantrip_dice: data.cantripDice } : {}),
+        ...data.dice,
         ...(data.classes.length ? { classes: data.classes } : {}),
       },
       tags,

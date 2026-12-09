@@ -5,7 +5,7 @@ import { SpellLink } from '../../../compendium/host'
 import type { SpellRow } from '../../../compendium'
 import { MAX_RANK, slotTable, spellDamageBonus, spellPushFeet, spellRiderBonus, spellRoll } from '../../../characterModel'
 import type { SheetSpellcasting } from '../../../characterModel'
-import { CastButton, castOptions } from '../../../spellEffects/host'
+import { CastButton, castOptions, EffectPicker } from '../../../spellEffects/host'
 import { Rollable } from '../../../dice/host'
 
 import type { SpellPanelProps } from './types'
@@ -77,7 +77,7 @@ export function SpellLine({
   // right (MYDND-53). The concentration row is washed in amber from the left.
   return (
     <div
-      className={`${ROW} ${dim ? 'opacity-60' : ''} ${concentrating ? 'bg-linear-to-r from-obs-yellow/15 to-transparent' : ''}`}
+      className={`${ROW} ${dim ? 'bg-background-secondary/50 text-muted' : ''} ${concentrating ? 'bg-linear-to-r from-obs-yellow/15 to-transparent' : ''}`}
     >
       {cast}
       <SpellLink name={name} row={row} />
@@ -139,6 +139,7 @@ export function castFor(
       ) : null
   return {
     cast: (
+      <>
       <CastButton
         name={name}
         options={options}
@@ -148,8 +149,14 @@ export function castFor(
         range={row?.range}
         pushFeet={spellPushFeet(sheet.spell_pushes, name, row?.id)}
         attack={line ? { bonus: line.attack, characterLevel } : null}
+        spellPath={row?.path}
+        damageTypes={row?.damageTypes}
+        duration={row?.duration}
+        saveDc={line?.dc ?? null}
         noneLeft={`No ${LEVEL_LABEL(level)} slot or higher left`}
       />
+      <EffectPicker kind="spell" name={name} />
+      </>
     ),
     dice: base ? (
       <Rollable

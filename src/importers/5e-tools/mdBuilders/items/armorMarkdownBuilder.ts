@@ -15,10 +15,12 @@ export async function buildArmorMarkdown(data: ArmorMarkdownData): Promise<strin
     name: data.name,
     subtitle: data.itemType,
     source: data.source,
-    vaultItemLines: [
-      ...(data.weight !== null ? [`weight: ${data.weight}`] : []),
-      ...(data.ac !== null ? [`ac: ${data.ac}`] : []),
-    ],
+    vaultItemData: {
+      weight: data.weight ?? undefined,
+      ac: data.ac ?? undefined,
+      strength: data.strength ?? undefined,
+      stealth_disadvantage: data.stealthDisadvantage || undefined,
+    },
   })
 
   return assembleItemNote(
@@ -28,7 +30,11 @@ export async function buildArmorMarkdown(data: ArmorMarkdownData): Promise<strin
       itemType: data.itemType,
       costCp: data.costCp,
       weight: data.weight,
-      extra: { ...(data.ac !== null ? { ac: data.ac } : {}) },
+      extra: {
+        ...(data.ac !== null ? { ac: data.ac } : {}),
+        ...(data.strength !== null ? { strength: data.strength } : {}),
+        ...(data.stealthDisadvantage ? { stealth_disadvantage: true } : {}),
+      },
       tags: armorTags(data.itemType, data.source),
     }),
     body,

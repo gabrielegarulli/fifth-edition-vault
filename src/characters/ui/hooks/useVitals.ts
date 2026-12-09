@@ -39,7 +39,7 @@ import {
   type Vitals,
   type WildShapeForm,
 } from '../../../characterModel'
-import { useRollHost } from '../../../dice/host'
+import { useRollActions } from '../../../dice/host'
 import type { Sheet } from '../../../characterModel'
 import type { HpPanelActions } from '../HpPanel'
 
@@ -134,7 +134,7 @@ function declaredEffects(raw: readonly Record<string, unknown>[]): ResolvedEffec
 export function useVitals(notePath: string | null, sheet: Sheet | null, generation: number): VitalsState {
   const { feats } = useCompendium()
   const { vitals: store } = useCharacters()
-  const { setEffects } = useRollHost()
+  const { setEffects } = useRollActions()
 
   const [loaded, setLoaded] = useState<{ key: string; vitals: Vitals; effects: FeatEffects } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -261,7 +261,13 @@ export function useVitals(notePath: string | null, sheet: Sheet | null, generati
       refundSlot: (rank: number) => mutate(v => refundSlot(v, rank)),
       spendUse: (key: string, max: number) => mutate(v => spendUse(v, key, max)),
       refundUse: (key: string) => mutate(v => refundUse(v, key)),
-      cast: (cost: CastCost) => mutate(v => castSpell(v, cost)),
+      cast: (cost: CastCost) => {
+        // A cantrip or at-will cast with no slot, no use, and no concentration
+        // changes nothing in `vault-vitals` — skip the write so casting
+        // Eldritch Blast or Fire Bolt triggers zero disk I/O and zero vault churn.
+        if (!cost.slot && !cost.use && !cost.concentration?.trim()) return
+        mutate(v => castSpell(v, cost))
+      },
       endConcentration: () => mutate(v => endConcentration(v)),
       spendPoints: (key: string, amount: number, max: number) => mutate(v => spendPoints(v, key, amount, max)),
       restoreUses: (key: string) => mutate(v => restoreUses(v, key)),

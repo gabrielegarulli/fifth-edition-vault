@@ -1,7 +1,7 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 
 import { convertPath } from '../../platform'
-import { useGo } from '../../platform/host'
+import { useFocusReturn, useGo } from '../../platform/host'
 import { extractDdbId } from '../model/fetch'
 
 /**
@@ -25,10 +25,12 @@ export function LinkImport() {
   const [error, setError] = useState<string | null>(null)
   const errorId = useId()
   const noteId = useId()
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
+  useFocusReturn(open, triggerRef)
 
   if (!open) {
     return (
-      <button type="button" className="bst-plain bst-btn-secondary" onClick={() => setOpen(true)}>
+      <button ref={triggerRef} type="button" className="bst-plain bst-btn-secondary" onClick={() => setOpen(true)}>
         Import a character
       </button>
     )

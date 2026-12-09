@@ -1,0 +1,1319 @@
+/* builder.css: The character builder (MYDND-87) and its D&D Beyond-like frame (MYDND-216). Imported, in order, by index.css. */
+
+/* --- the character builder (MYDND-87) ------------------------------------- */
+/* The stepper, the live sheet, the class and ability steps as drawn, and the
+   form primitives every step shares (`choices/ui/fields.tsx`): a field is
+   a mono label over its control, a section a bordered box that turns violet
+   while it still has a question open. */
+
+.my-dnd-vault .bst-note--faint { color: var(--bst-dim); }
+.my-dnd-vault .bst-note--warn { color: var(--bst-over-fg); }
+.my-dnd-vault .bst-note--pre { white-space: pre-wrap; }
+.my-dnd-vault .bst-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.my-dnd-vault .bst-col--gap { gap: 10px; }
+.my-dnd-vault .bst-wrap-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.my-dnd-vault .bst-plainlist {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--bst-muted);
+}
+
+.my-dnd-vault .bst-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--bst-muted);
+}
+.my-dnd-vault .bst-field-label {
+  font-family: var(--bst-mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--bst-muted);
+}
+.my-dnd-vault .bst-input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--bst-control-line);
+  background: var(--bst-surface);
+  box-shadow: none;
+  color: var(--bst-text);
+  font: inherit;
+}
+.my-dnd-vault .bst-input:focus {
+  border-color: var(--bst-accent);
+  box-shadow: none;
+}
+.my-dnd-vault .bst-input:focus-visible {
+  outline: 2px solid var(--bst-accent);
+  outline-offset: 2px;
+}
+.my-dnd-vault .bst-bsection {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--bst-line);
+  background: var(--bst-surface);
+}
+.my-dnd-vault .bst-bsection--open { border-color: var(--bst-accent); }
+
+/* The builder's pickers inside a page that is not a canvas — the level-up
+   panel on the sheet (MYDND-127). `.bst` brings the tokens and the type; this
+   drops the page frame it also draws (full height, clipped, filled), which
+   inside a scrolling sheet would cut the pickers off. Three classes, to
+   outrank `.my-dnd-vault .bst`. */
+.my-dnd-vault .bst.bst-embed {
+  height: auto;
+  overflow: visible;
+  background: transparent;
+  gap: 10px;
+}
+.my-dnd-vault .bst-bsection-title {
+  font-weight: 600;
+  color: var(--bst-text);
+}
+
+.my-dnd-vault .bst-bprogress {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* Hollow when not yet done, as `.bst-meter-seg` is (MYDND-165, MYDND-312). */
+.my-dnd-vault .bst-bprogress-seg {
+  height: 6px;
+  border-radius: 3px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--bst-control-line);
+}
+.my-dnd-vault .bst-bprogress-seg--done { background: var(--bst-teal); box-shadow: none; }
+.my-dnd-vault .bst-bprogress-seg--current { background: var(--bst-accent); box-shadow: none; }
+.my-dnd-vault .bst-bprogress-seg--open { background: var(--bst-orange); box-shadow: none; }
+
+/* A page's main column and footer: the D&D Beyond conversion's and the GM pages'. The builder's own are `bst-cb-*`. */
+.my-dnd-vault .bst-bmain {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+  padding: 20px 24px;
+}
+.my-dnd-vault .bst-bfoot {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--bst-line);
+  background: var(--bst-surface);
+}
+
+/* --- the builder's frame, laid out like D&D Beyond's (MYDND-216) ---------- */
+/* A sticky header outside the page's scroller (invariant 5) in two bands — the
+   step tabs full width, then the name row in the 600px column with the arrows
+   outside it — and below it one centred column with the step and the footer.
+   The 600px is a max-width, not a breakpoint: the same column is a phone's
+   whole width. Its own `bst-cb-*` names, because `bst-bmain` and `bst-bfoot`
+   are shared with the conversion and GM pages. */
+
+.my-dnd-vault .bst-cb { font-size: 16px; line-height: 1.45; }
+.my-dnd-vault .bst-cb-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+.my-dnd-vault .bst-cb-hdr {
+  flex: none;
+  border-bottom: 1px solid var(--bst-line);
+  background: var(--bst-bg);
+}
+.my-dnd-vault .bst-cb-tabbar {
+  padding: 0 16px;
+  border-bottom: 1px solid var(--bst-line);
+  background: var(--bst-surface);
+}
+/* Centred while they fit, scrolling sideways once they do not: auto margins on
+   the ends, because justify-content: center would push the first tab out of
+   reach on the left. */
+.my-dnd-vault .bst-cb-tabs {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 0 0;
+  overflow-x: auto;
+  list-style: none;
+}
+.my-dnd-vault .bst-cb-tabs > li:first-child { margin-left: auto; }
+.my-dnd-vault .bst-cb-tabs > li:last-child { margin-right: auto; }
+.my-dnd-vault .bst-cb-tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 44px;
+  padding: 0 10px;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--bst-muted);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.my-dnd-vault .bst-cb-tab:hover { color: var(--bst-text); }
+.my-dnd-vault .bst-cb-tab:focus-visible { outline-offset: -2px; }
+.my-dnd-vault .bst-cb-tab--current {
+  border-bottom-color: var(--bst-accent);
+  color: var(--bst-text);
+}
+.my-dnd-vault .bst-cb-tab-n {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--bst-muted);
+  font-size: 14px;
+}
+.my-dnd-vault .bst-cb-tab--done .bst-cb-tab-n {
+  border-color: var(--bst-teal);
+  color: var(--bst-teal);
+}
+.my-dnd-vault .bst-cb-tab-ic {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+
+/* The name row: three columns, so the arrows sit outside the 600px column and
+   the portrait and the name line up with the step beneath. */
+.my-dnd-vault .bst-cb-id {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 600px) 52px;
+  justify-content: center;
+  align-items: center;
+  padding: 14px 0;
+}
+.my-dnd-vault .bst-cb-id-mid {
+  min-width: 0;
+  padding: 0 16px;
+}
+.my-dnd-vault .bst-cb-id-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
+}
+.my-dnd-vault .bst-cb-arrow {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  border: 1px solid var(--bst-muted);
+  background: var(--bst-surface);
+  color: var(--bst-accent-text);
+  cursor: pointer;
+}
+.my-dnd-vault .bst-cb-arrow--prev { justify-self: end; }
+.my-dnd-vault .bst-cb-arrow--next { justify-self: start; }
+.my-dnd-vault .bst-cb-arrow:disabled {
+  border-color: var(--bst-line-strong);
+  color: var(--bst-dim);
+  cursor: default;
+}
+.my-dnd-vault .bst-cb-namebox {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.my-dnd-vault .bst-cb-label {
+  display: block;
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--bst-muted);
+}
+.my-dnd-vault .bst-input--err,
+.my-dnd-vault .bst-input--err:focus {
+  border-color: var(--bst-err);
+  box-shadow: 0 0 0 1px var(--bst-err);
+}
+
+/* The portrait: 64px square, 90px while the name's error shows, always 1:1. */
+.my-dnd-vault .bst-cb-portrait {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 2px dashed var(--bst-muted);
+  background: var(--bst-raised);
+  cursor: pointer;
+  transition: width 0.15s, height 0.15s;
+}
+.my-dnd-vault span.bst-cb-portrait { cursor: default; }
+.my-dnd-vault .bst-cb-portrait--tall {
+  width: 90px;
+  height: 90px;
+}
+.my-dnd-vault .bst-cb-portrait--set {
+  border-style: solid;
+  background: var(--bst-avatar-1);
+}
+.my-dnd-vault .bst-cb-portrait-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.my-dnd-vault .bst-cb-portrait-icon {
+  width: 45%;
+  height: 45%;
+  color: var(--bst-muted);
+}
+.my-dnd-vault .bst-cb-portrait-ini {
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--bst-accent-text);
+}
+.my-dnd-vault .bst-cb-portrait-plus {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--bst-accent);
+  color: var(--bst-on-accent);
+}
+/* In the flow, under the name row: a popover would hang off a 380px pane. */
+.my-dnd-vault .bst-cb-portrait-pop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid var(--bst-line-strong);
+  background: var(--bst-surface);
+  font-size: 14px;
+  color: var(--bst-muted);
+}
+.my-dnd-vault .bst-cb-portrait-pop p {
+  flex: 1 1 100%;
+  margin: 0;
+}
+.my-dnd-vault .bst-cb-link {
+  min-height: 24px;
+  padding: 4px 2px;
+  background: none;
+  color: var(--bst-link);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.my-dnd-vault .bst-cb-link:hover { color: var(--bst-link-hover); }
+
+/* The column. */
+.my-dnd-vault .bst-cb-main { display: block; }
+.my-dnd-vault .bst-cb-col {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 600px;
+  margin: 0 auto;
+  padding: 24px 16px 56px;
+}
+.my-dnd-vault .bst-cb-h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--bst-text);
+}
+.my-dnd-vault .bst-cb-lede {
+  margin: -12px 0 0;
+  color: var(--bst-muted);
+}
+.my-dnd-vault .bst-cb-sub {
+  margin: 8px 0;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--bst-accent-text);
+}
+.my-dnd-vault .bst-cb-note {
+  margin: 0;
+  font-size: 14px;
+  color: var(--bst-muted);
+}
+.my-dnd-vault .bst-cb-empty {
+  margin: 0;
+  padding: 16px;
+  border-radius: 8px;
+  border: 1px dashed var(--bst-muted);
+  color: var(--bst-muted);
+  text-align: center;
+}
+.my-dnd-vault .bst-cb-card {
+  padding: 16px;
+  border-radius: 10px;
+  border: 1px solid var(--bst-line);
+  background: var(--bst-surface);
+}
+.my-dnd-vault .bst-cb-card-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--bst-text);
+}
+.my-dnd-vault .bst-cb-card-sub {
+  margin: 0;
+  font-size: 14px;
+  color: var(--bst-muted);
+}
+.my-dnd-vault .bst-cb-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.my-dnd-vault .bst-cb-summary-stats {
+  display: flex;
+  gap: 20px;
+  margin: 0;
+}
+.my-dnd-vault .bst-cb-summary-stats dt {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--bst-muted);
+}
+.my-dnd-vault .bst-cb-summary-stats dd {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+/* The footer: Back, Save, then Next on the right. It wraps rather than
+   squeezing a label in two at 320px. */
+.my-dnd-vault .bst-cb-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--bst-line);
+}
+.my-dnd-vault .bst-cb-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.my-dnd-vault .bst-cb-next {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+/* Errors and warnings: each its own colour and its own icon shape. */
+.my-dnd-vault .bst-ic {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.my-dnd-vault .bst-ic--err { color: var(--bst-err); }
+.my-dnd-vault .bst-ic--err .bst-ic-mark { stroke: var(--bst-on-err); }
+.my-dnd-vault .bst-ic--warn { color: var(--bst-warn); }
+.my-dnd-vault .bst-ic--warn .bst-ic-mark { stroke: var(--bst-on-warn); }
+.my-dnd-vault .bst-msg {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 6px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+.my-dnd-vault .bst-msg .bst-ic { margin-top: 1px; }
+.my-dnd-vault .bst-msg--err { color: var(--bst-err); }
+.my-dnd-vault .bst-msg--warn { color: var(--bst-warn); }
+.my-dnd-vault .bst-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid;
+  font-weight: 600;
+}
+.my-dnd-vault .bst-banner .bst-ic { margin-top: 2px; }
+.my-dnd-vault .bst-banner--err {
+  border-color: var(--bst-err);
+  background: var(--bst-err-bg);
+  color: var(--bst-err);
+}
+.my-dnd-vault .bst-banner--warn {
+  border-color: var(--bst-warn);
+  background: var(--bst-warn-bg);
+  color: var(--bst-warn);
+}
+/* A rules note's silent mistakes, in a catalog's open note (MYDND-238). */
+.my-dnd-vault .bst-note-problems {
+  margin: 14px 22px 0;
+  font-size: 14px;
+  line-height: 20px;
+}
+.my-dnd-vault .bst-class-main > .bst-note-problems,
+.my-dnd-vault .bst-cb-kvcard > .bst-note-problems { margin: 0; }
+.my-dnd-vault .bst-note-problems p { margin: 0; }
+.my-dnd-vault .bst-note-problems ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+/*
+ * A note hidden behind another of its filename, at the top of a catalog page
+ * (MYDND-237). Each path opens its note: the banner's own colour, measured for
+ * MYDND-238, underlined so colour is not what says it is a link. Inline in a
+ * sentence, so 2.5.8's inline exception covers its height.
+ */
+.my-dnd-vault .bst-hidden-notes-path {
+  padding: 0;
+  border: 0;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+/* Review: the legend, the two lists, the summary. */
+.my-dnd-vault .bst-cb-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 0;
+  font-size: 14px;
+  color: var(--bst-muted);
+}
+.my-dnd-vault .bst-cb-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.my-dnd-vault .bst-cb-todo {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.my-dnd-vault .bst-cb-todo-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--bst-line);
+  background: var(--bst-surface);
+  color: var(--bst-text);
+  text-align: left;
+  cursor: pointer;
+}
+.my-dnd-vault .bst-cb-todo-row:hover { border-color: var(--bst-line-strong); }
+.my-dnd-vault .bst-cb-todo-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  font-weight: 600;
+}
+.my-dnd-vault .bst-cb-todo-step {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--bst-muted);
+}
+.my-dnd-vault .bst-cb-sumlist {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 16px;
+  margin: 0;
+}
+.my-dnd-vault .bst-cb-sumlist dt {
+  font-weight: 600;
+  color: var(--bst-muted);
+}
+.my-dnd-vault .bst-cb-sumlist dd { margin: 0; }
+
+/* The lists by book (MYDND-216): a search, the tool row, collapsible shelves. */
+.my-dnd-vault .bst-cb-shelves {
+  display: flex;
+  flex-direction: column;
+}
+.my-dnd-vault .bst-cb-search { position: relative; }
+.my-dnd-vault .bst-cb-search svg {
+  position: absolute;
+  top: 13px;
+  left: 12px;
+  color: var(--bst-muted);
+  pointer-events: none;
+}
+.my-dnd-vault .bst-cb-search .bst-input { padding-left: 40px; }
+.my-dnd-vault .bst-cb-toolrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 8px 0 4px;
+}
+.my-dnd-vault .bst-cb-toolrow-end {
+  display: inline-flex;
+  gap: 12px;
+  margin-left: auto;
+}
+.my-dnd-vault .bst-cb-shelf {
+  padding: 4px 0;
+  border-top: 1px solid var(--bst-line);
+}
+.my-dnd-vault .bst-cb-shelf-h {
+  margin: 0;
+  font-size: inherit;
+}
+.my-dnd-vault .bst-cb-shelf-btn {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 0;
+  background: none;
+  color: var(--bst-text);
+  text-align: left;
+  cursor: pointer;
+}
+.my-dnd-vault .bst-cb-shelf-t {
+  flex: 1;
+  font-size: 18px;
+  font-weight: 700;
+}
+.my-dnd-vault .bst-cb-shelf-n {
+  font-size: 14px;
+  color: var(--bst-muted);
+  white-space: nowrap;
+}
+.my-dnd-vault .bst-cb-chev {
+  flex: none;
+  color: var(--bst-accent-text);
+}
+.my-dnd-vault .bst-cb-rows {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.my-dnd-vault .bst-cb-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--bst-line);
+  background: var(--bst-surface);
+  color: var(--bst-text);
+  text-align: left;
+  cursor: pointer;
+}
+.my-dnd-vault .bst-cb-row:hover { border-color: var(--bst-accent); }
+.my-dnd-vault .bst-cb-row-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.my-dnd-vault .bst-cb-row-name {
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.my-dnd-vault .bst-cb-row-book {
+  font-size: 14px;
+  color: var(--bst-muted);
+}
+
+/* A class's or species' initial, on one of the six banner tints. */
+.my-dnd-vault .bst-cb-ini {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  color: var(--bst-text);
+  font-size: 18px;
+  font-weight: 800;
+}
+.my-dnd-vault .bst-cb-ini--lg {
+  width: 72px;
+  height: 72px;
+  border-radius: 12px;
+  font-size: 32px;
+}
+.my-dnd-vault .bst-cb-ini--1 { background: var(--bst-banner-1); }
+.my-dnd-vault .bst-cb-ini--2 { background: var(--bst-banner-2); }
+.my-dnd-vault .bst-cb-ini--3 { background: var(--bst-banner-3); }
+.my-dnd-vault .bst-cb-ini--4 { background: var(--bst-banner-4); }
+.my-dnd-vault .bst-cb-ini--5 { background: var(--bst-banner-5); }
+.my-dnd-vault .bst-cb-ini--6 { background: var(--bst-banner-6); }
+
+/* The confirm dialog, held inside the pane: absolute over the builder's root,
+   never fixed to the window (invariant 4). */
+.my-dnd-vault .bst-cb-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgb(0 0 0 / 0.6);
+}
+.my-dnd-vault .bst-cb-dialog {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 520px;
+  max-height: calc(100% - 32px);
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid var(--bst-line-strong);
+  background: var(--bst-surface);
+}
+.my-dnd-vault .bst-cb-dlg-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--bst-line);
+  background: var(--bst-raised);
+}
+.my-dnd-vault .bst-cb-dlg-h h3 {
+  margin: 0;
+  font-size: 18px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.my-dnd-vault .bst-cb-dlg-x,
+.my-dnd-vault .bst-cb-iconbtn {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  border: 1px solid var(--bst-muted);
+  background: var(--bst-surface);
+  color: var(--bst-text);
+  cursor: pointer;
+}
+.my-dnd-vault .bst-cb-dlg-b {
+  padding: 16px;
+  overflow: auto;
+}
+.my-dnd-vault .bst-cb-dlg-id {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.my-dnd-vault .bst-cb-dlg-name {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+}
+.my-dnd-vault .bst-cb-dlg-book {
+  margin: 2px 0 8px;
+  font-style: italic;
+  color: var(--bst-muted);
+}
+.my-dnd-vault .bst-cb-dlg-pitch { margin: 0; }
+.my-dnd-vault .bst-cb-facts {
+  display: grid;
+  gap: 4px;
+  margin: 16px 0;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--bst-raised);
+}
+.my-dnd-vault .bst-cb-facts > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.my-dnd-vault .bst-cb-facts dt { font-weight: 700; }
+.my-dnd-vault .bst-cb-facts dd { margin: 0; }
+.my-dnd-vault .bst-cb-dlg-feats {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.my-dnd-vault .bst-cb-dlg-feats > li {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--bst-line);
+}
+.my-dnd-vault .bst-cb-dlg-fn {
+  display: block;
+  font-weight: 700;
+}
+.my-dnd-vault .bst-cb-dlg-ft {
+  font-size: 14px;
+  color: var(--bst-text-2);
+}
+.my-dnd-vault .bst-cb-dlg-ft p { margin: 4px 0 0; }
+.my-dnd-vault .bst-cb-dlg-f {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-top: 1px solid var(--bst-line);
+}
+.my-dnd-vault .bst-cb-dlg-f > button {
+  height: 52px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-align: center;
+  cursor: pointer;
+}
+.my-dnd-vault .bst-cb-dlg-cancel {
+  background: var(--bst-raised);
+  color: var(--bst-text);
+}
+.my-dnd-vault .bst-cb-dlg-ok {
+  background: var(--bst-accent);
+  color: var(--bst-on-accent);
+}
+.my-dnd-vault .bst-cb-dlg-f > button:focus-visible { outline-offset: -4px; }
+
+/* A class's card: its header, then a section per feature. */
+.my-dnd-vault .bst-cb-card-h {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.my-dnd-vault .bst-cb-card-names {
+  min-width: 0;
+}
+.my-dnd-vault .bst-cb-lvl {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+.my-dnd-vault .bst-cb-iconbtn { color: var(--bst-warn); }
+.my-dnd-vault .bst-cb-acc {
+  margin-bottom: 8px;
+  border-radius: 8px;
+  border: 1px solid var(--bst-line);
+  background: var(--bst-surface);
+}
+.my-dnd-vault .bst-cb-acc--need {
+  border-color: var(--bst-warn);
+  box-shadow: 0 0 0 1px var(--bst-warn);
+}
+.my-dnd-vault .bst-cb-acc-hh {
+  margin: 0;
+  font-size: inherit;
+}
+.my-dnd-vault .bst-cb-acc-h {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 12px;
+  background: none;
+  color: var(--bst-text);
+  text-align: left;
+  cursor: pointer;
+}
+.my-dnd-vault .bst-cb-acc-names {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.my-dnd-vault .bst-cb-acc-name { font-weight: 600; }
+.my-dnd-vault .bst-cb-acc-sub {
+  font-size: 14px;
+  color: var(--bst-muted);
+}
+.my-dnd-vault .bst-cb-acc-b {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0 12px 12px;
+}
+.my-dnd-vault .bst-cb-acc-text {
+  font-size: 14px;
+  color: var(--bst-text-2);
+}
+.my-dnd-vault .bst-cb-acc-text p { margin: 0 0 8px; }
+.my-dnd-vault .bst-cb-picks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.my-dnd-vault .bst-cb-picks > legend {
+  margin: 0 0 4px;
+  padding: 0;
+  font-weight: 600;
+}
+.my-dnd-vault .bst-cb-higher {
+  margin: 12px 0 0;
+  font-weight: 600;
+}
+.my-dnd-vault .bst-cb-back { margin: 0; }
+.my-dnd-vault .bst-cb-addclass {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 2px;
+  background: none;
+  color: var(--bst-link);
+  font-weight: 700;
+  cursor: pointer;
+}
+.my-dnd-vault .bst-cb-addclass:disabled {
+  color: var(--bst-dim);
+  cursor: default;
+}
+
+/* Background and species cards: rows of what a pick grants. */
+.my-dnd-vault .bst-cb-kvcard {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.my-dnd-vault .bst-cb-kv {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.my-dnd-vault .bst-cb-kv-k {
+  margin: 0;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--bst-muted);
+}
+.my-dnd-vault .bst-cb-seg {
+  display: inline-flex;
+  align-self: flex-start;
+  overflow: hidden;
+  border-radius: 8px;
+  border: 1px solid var(--bst-muted);
+}
+.my-dnd-vault .bst-cb-seg-btn {
+  min-height: 40px;
+  padding: 0 14px;
+  background: var(--bst-surface);
+  color: var(--bst-text);
+  font-weight: 600;
+  cursor: pointer;
+}
+.my-dnd-vault .bst-cb-seg-btn[aria-pressed='true'] {
+  background: var(--bst-accent);
+  color: var(--bst-on-accent);
+}
+.my-dnd-vault .bst-cb-seg-btn:focus-visible { outline-offset: -3px; }
+.my-dnd-vault .bst-cb-grid2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
+  gap: 12px;
+}
+.my-dnd-vault .bst-cb-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.my-dnd-vault .bst-cb-tag {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--bst-raised);
+  font-size: 14px;
+}
+.my-dnd-vault .bst-cb-textarea {
+  height: auto;
+  min-height: 80px;
+  padding: 8px 12px;
+  resize: vertical;
+}
+.my-dnd-vault .bst-cb-pre { white-space: pre-wrap; }
+
+/* The species step's legacy switch. */
+.my-dnd-vault .bst-cb-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  background: none;
+  color: var(--bst-text);
+  font-weight: 600;
+  cursor: pointer;
+}
+.my-dnd-vault .bst-cb-switch-track {
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 22px;
+  border-radius: 999px;
+  border: 1px solid var(--bst-muted);
+  background: var(--bst-raised);
+}
+.my-dnd-vault .bst-cb-switch-track--on {
+  border-color: var(--bst-accent);
+  background: var(--bst-accent);
+}
+.my-dnd-vault .bst-cb-switch-dot {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--bst-muted);
+  transition: left 0.15s;
+}
+.my-dnd-vault .bst-cb-switch-track--on .bst-cb-switch-dot {
+  left: 20px;
+  background: var(--bst-on-accent);
+}
+
+/* Abilities: the method and its budget, then a grid of blocks. */
+.my-dnd-vault .bst-cb-method {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px;
+}
+.my-dnd-vault .bst-cb-method > * { flex: 1 1 220px; }
+.my-dnd-vault .bst-cb-points-h {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.my-dnd-vault .bst-cb-bar {
+  height: 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  border: 1px solid var(--bst-muted);
+  background: var(--bst-raised);
+}
+.my-dnd-vault .bst-cb-bar-fill {
+  display: block;
+  height: 100%;
+  background: var(--bst-accent);
+}
+.my-dnd-vault .bst-cb-bar-fill--over { background: var(--bst-warn); }
+.my-dnd-vault .bst-cb-abgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(176px, 100%), 1fr));
+  gap: 12px;
+}
+.my-dnd-vault .bst-cb-ab {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1px solid var(--bst-line);
+  background: var(--bst-surface);
+}
+.my-dnd-vault .bst-cb-ab-h {
+  margin: 0;
+  padding: 8px 12px;
+  background: var(--bst-raised);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.my-dnd-vault .bst-cb-ab-tot {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-bottom: 1px solid var(--bst-line);
+  background: var(--bst-accent-tint);
+}
+.my-dnd-vault .bst-cb-ab-tot > div {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 12px;
+}
+.my-dnd-vault .bst-cb-ab-tot span {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--bst-text-2);
+}
+.my-dnd-vault .bst-cb-ab-tot b {
+  font-size: 26px;
+  line-height: 1.1;
+  color: var(--bst-accent-text);
+}
+.my-dnd-vault .bst-cb-ab-why {
+  min-height: 34px;
+  margin: 0;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--bst-line);
+  font-size: 14px;
+  color: var(--bst-muted);
+}
+.my-dnd-vault .bst-cb-ab-rows {
+  margin: 0;
+  padding: 2px 12px 8px;
+}
+.my-dnd-vault .bst-cb-ab-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+  border-bottom: 1px solid var(--bst-line);
+  font-size: 14px;
+}
+.my-dnd-vault .bst-cb-ab-row dt,
+.my-dnd-vault .bst-cb-ab-row label { color: var(--bst-muted); }
+.my-dnd-vault .bst-cb-ab-row dd {
+  margin: 0;
+  font-weight: 700;
+  text-align: right;
+}
+.my-dnd-vault .bst-cb-ab-over {
+  margin-top: auto;
+  padding: 0 12px 8px;
+  border-bottom: 0;
+}
+.my-dnd-vault .bst-cb-ab-in {
+  width: 72px;
+  height: 36px;
+  padding: 0 6px;
+  text-align: center;
+}
+.my-dnd-vault .bst-cb-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.my-dnd-vault .bst-cb-stepper > button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid var(--bst-muted);
+  background: var(--bst-raised);
+  color: var(--bst-text);
+  cursor: pointer;
+}
+.my-dnd-vault .bst-cb-stepper > button:disabled {
+  border-color: var(--bst-line-strong);
+  color: var(--bst-dim);
+  cursor: default;
+}
+.my-dnd-vault .bst-cb-stepper > output {
+  min-width: 28px;
+  font-weight: 700;
+  text-align: center;
+}
+.my-dnd-vault .bst-cb-others { padding: 8px 12px 10px; }
+.my-dnd-vault .bst-cb-others-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  font-size: 14px;
+  color: var(--bst-muted);
+}
+.my-dnd-vault .bst-cb-adj {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
+  border-top: 1px dashed var(--bst-line-strong);
+}
+.my-dnd-vault .bst-cb-adj > .bst-cb-adj-in,
+.my-dnd-vault .bst-cb-adj > .bst-msg { grid-column: 1 / -1; }
+.my-dnd-vault .bst-cb-adj-in {
+  height: 36px;
+  padding: 0 8px;
+  font-size: 14px;
+}
+.my-dnd-vault .bst-cb-adj-in--warn {
+  border-color: var(--bst-warn);
+  box-shadow: 0 0 0 1px var(--bst-warn);
+}
+.my-dnd-vault .bst-cb-adj-x {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid var(--bst-muted);
+  background: none;
+  color: var(--bst-muted);
+  cursor: pointer;
+}
+
+/* Equipment: each kit a card of radio options. */
+.my-dnd-vault .bst-cb-kit {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  min-width: 0;
+}
+.my-dnd-vault .bst-cb-kit > legend {
+  float: left;
+  margin: 0;
+  padding: 0;
+}
+.my-dnd-vault .bst-cb-kit > .bst-cb-link { align-self: flex-start; }
+.my-dnd-vault .bst-cb-opts {
+  display: grid;
+  gap: 8px;
+  clear: both;
+}
+.my-dnd-vault .bst-cb-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid var(--bst-line);
+  background: var(--bst-surface);
+  cursor: pointer;
+}
+.my-dnd-vault .bst-cb-opt--on {
+  border-color: var(--bst-accent);
+  box-shadow: 0 0 0 1px var(--bst-accent);
+}
+.my-dnd-vault .bst-cb-opt input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 3px;
+  accent-color: var(--bst-accent);
+}
+.my-dnd-vault .bst-cb-opt-t {
+  display: block;
+  font-weight: 700;
+}
+.my-dnd-vault .bst-cb-opt-d {
+  display: block;
+  font-size: 14px;
+  color: var(--bst-muted);
+}
+
+.my-dnd-vault .bst-tab--pressable[aria-pressed='true'] {
+  background: var(--bst-accent-tint);
+  color: var(--bst-accent-text);
+  font-weight: 500;
+}
+
+
+/* E: six ability tiles, the points meter, the cost table. */
+/* What a pick does, under its select or its row (MYDND-155). The panels these
+   came from pad their contents to a 22px gutter this box does not have. */
+.my-dnd-vault .bst-bpreview {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bst-sunken);
+}
+.my-dnd-vault .bst-bpreview .bst-prose,
+.my-dnd-vault .bst-bpreview .bst-entries,
+.my-dnd-vault .bst-bpreview .bst-ladder {
+  padding: 0;
+}
+.my-dnd-vault .bst-bpreview .bst-ladder-title,
+.my-dnd-vault .bst-bpreview .bst-ladder-note {
+  padding-left: 0;
+  padding-right: 0;
+}
+.my-dnd-vault .bst-bpreview .bst-entry:first-child { padding-top: 0; }
+.my-dnd-vault .bst-bpreview .bst-entry:last-child { padding-bottom: 0; }
+.my-dnd-vault .bst-bread-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.my-dnd-vault .bst-bread-main {
+  flex: 1;
+  min-width: 0;
+}

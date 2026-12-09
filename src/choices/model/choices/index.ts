@@ -80,11 +80,28 @@ export {
   WEAPON_ITEM_TYPES,
 } from './masteries'
 export {
+  choiceFeatureTypes,
+  type FightingStyleChoiceOption,
+  keepingOptionalFeaturePrerequisites,
+  matchesFeatureTypes,
+  mergeFightingStyleOptions,
+  mergeInvocationOptions,
+  mergeMetamagicOptions,
+  mergeOptionalFeatureOptions,
+  type MetamagicOption,
+  neededOptionalFeatureIds,
+  OPTIONAL_STYLE_ID_PREFIX,
   optionalFeatureAnswer,
+  optionalFeatureCost,
   optionalFeatureCount,
+  optionalFeatureDescription,
+  type OptionalFeatureEntry,
+  optionalFeatureMinLevel,
+  optionalFeatureOffered,
   type OptionalFeatureOption,
   optionalFeatureOptions,
   optionalFeaturePicks,
+  optionalFeatureRequires,
   requiredOptionalFeatures,
 } from './optionalFeatures'
 export {
@@ -101,6 +118,18 @@ export {
   withLanguagePick,
   withToolPick,
 } from './languagesAndTools'
+export {
+  classLanguageGrants,
+  featLanguageGrantsOf,
+  languageChoiceText,
+  languageGrantComplete,
+  languageGrantOptions,
+  type LanguageNote,
+  type LanguageOption,
+  languagePicksAt,
+  languagesHeldBesides,
+  withLanguageGrantPick,
+} from './languageGrants'
 export {
   ABILITY_SCORE_CAP,
   effectiveScores,

@@ -98,7 +98,7 @@ export function ShelfList<R extends ListRow>({
           return (
             <section key={shelf.id} className="bst-cb-shelf" aria-label={single ? undefined : shelf.label}>
               {single ? null : (
-                <h4 className="bst-cb-shelf-h">
+                <h3 className="bst-cb-shelf-h">
                   <button
                     type="button"
                     aria-expanded={open}
@@ -120,7 +120,7 @@ export function ShelfList<R extends ListRow>({
                     </span>
                     <Chevron open={open} />
                   </button>
-                </h4>
+                </h3>
               )}
               {open ? (
                 <ul id={listId} className="bst-cb-rows">

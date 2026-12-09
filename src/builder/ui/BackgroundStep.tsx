@@ -5,12 +5,14 @@ import { backgroundBonusMode, backgroundBonusOptions, withBackgroundSelected } f
 import { ABILITY_FULL } from '@vault/derive/speciesChoices.js'
 import { toolName } from '@vault/derive/tools.js'
 import { blankChoices, originFeatSpec } from '@vault/derive/originFeatChoices.js'
+import type { SourcedLanguageGrant } from '@vault/derive/languages.js'
 
 import {
   LANGUAGE_PICKS,
   ORIGIN_FEAT_OWNER,
   SKILL_NAME,
-  STANDARD_LANGUAGES,
+  languageGrantOptions,
+  type LanguageNote,
   TOOL_CHOICE_LABEL,
   spellListsTaken,
   toolPicksIn,
@@ -41,6 +43,7 @@ import {
   withCurrent,
   type SetDraft,
   OriginFeatChoices,
+  LanguageGrantPicks,
   FeatPreview,
   TraitsPreview,
 } from '../../choices/host'
@@ -72,6 +75,9 @@ export function BackgroundStep({
   open,
   kitOption = null,
   classFences = [],
+  languageNotes = [],
+  featLanguageGrants = [],
+  languagesHeld = () => ({}),
 }: {
   draft: BuilderDraft
   setDraft: SetDraft
@@ -88,6 +94,12 @@ export function BackgroundStep({
   kitOption?: EquipmentOption | null
   /** Every class's fence, by `draft.classes` index: what a doubled tool is found against (MYDND-275). */
   classFences?: ReadonlyArray<{ data?: unknown } | null>
+  /** The vault's language notes: what the pickers offer beside the SRD's tables (MYDND-332). */
+  languageNotes?: readonly LanguageNote[]
+  /** The feats' language grants, each asked here (MYDND-332). */
+  featLanguageGrants?: readonly SourcedLanguageGrant[]
+  /** Every language known besides one grant's picks (`'background'` for the two here), and from where. */
+  languagesHeld?: (exceptKey: string) => Record<string, string>
 }) {
   const compendium = useCompendium()
   // The campaign's books turned off (MYDND-219); the background already chosen stays listed.
@@ -136,7 +148,7 @@ export function BackgroundStep({
 
   return (
     <>
-      <h3 className="bst-cb-h1">Choose a background</h3>
+      <h2 className="bst-cb-h1">Choose a background</h2>
       <p className="bst-cb-lede">Your background sets your ability increases, an Origin feat, two skills and a tool.</p>
       <div>
         <label className="bst-cb-label" htmlFor={selectId}>
@@ -166,7 +178,7 @@ export function BackgroundStep({
       {background ? (
         <section aria-label={background.name} className="bst-cb-card bst-cb-kvcard">
           <div>
-            <h4 className="bst-cb-card-title">{background.name}</h4>
+            <h3 className="bst-cb-card-title">{background.name}</h3>
             <p className="bst-cb-card-sub">{background.source ? sourceLabel(background.source) : 'No book named'}</p>
           </div>
 
@@ -305,16 +317,19 @@ export function BackgroundStep({
             <legend className="bst-cb-kv-k">Languages · Common and two more</legend>
             {Array.from({ length: LANGUAGE_PICKS }, (_, slot) => {
               const current = draft.languages?.[slot] ?? ''
+              // The Standard table and the vault's Standard notes (MYDND-332);
+              // a language known from the species, a class or a feat is
+              // offered as taken, with where from.
+              const held = languagesHeld('background')
               return (
                 <OptionSelect
                   key={slot}
                   label={`Language ${slot + 1}`}
                   value={current}
                   placeholder="— Choose one"
-                  options={STANDARD_LANGUAGES.map(language => ({
-                    value: language,
-                    label: language,
-                    disabled: language !== current && (draft.languages ?? []).includes(language),
+                  options={languageGrantOptions({ category: 'standard', suggested: null }, languageNotes, held, current).map(o => ({
+                    ...o,
+                    disabled: o.disabled || (o.value !== current && (draft.languages ?? []).includes(o.value)),
                   }))}
                   onChange={v => setDraft(d => withLanguagePick(d, slot, v))}
                 />
@@ -322,6 +337,17 @@ export function BackgroundStep({
             })}
             {openText('Languages') ? <Message kind="warning">Choose two languages</Message> : null}
           </fieldset>
+
+          {/* A feat's own language picks (MYDND-332): the origin feat's, the species', one taken at a level. */}
+          {featLanguageGrants
+            .filter(g => g.grant.choice)
+            .map(g => (
+              <fieldset key={g.key} className="bst-cb-kv bst-cb-picks">
+                <legend className="bst-cb-kv-k">Languages · {g.source}</legend>
+                <LanguageGrantPicks grant={g} draft={draft} setDraft={setDraft} notes={languageNotes} held={languagesHeld(g.key)} />
+                {openText(`${g.source} languages`) ? <Message kind="warning">Still to choose</Message> : null}
+              </fieldset>
+            ))}
 
           <div className="bst-cb-kv">
             <p className="bst-cb-kv-k">Equipment</p>
@@ -332,7 +358,7 @@ export function BackgroundStep({
         </section>
       ) : null}
 
-      <h4 className="bst-cb-sub">Character details · all optional</h4>
+      <h3 className="bst-cb-sub">Character details · all optional</h3>
       <Details draft={draft} setDraft={setDraft} />
       <p className="bst-cb-note">
         The short ones are written to the note&apos;s frontmatter, the long ones as headings in its body. They never stop a save.
@@ -377,7 +403,7 @@ function Details({ draft, setDraft }: { draft: BuilderDraft; setDraft: SetDraft 
     const panelId = `${baseId}-panel-${group.keys[0]}`
     return (
       <div key={group.title} className="bst-cb-acc">
-        <h5 className="bst-cb-acc-hh">
+        <h4 className="bst-cb-acc-hh">
           <button
             type="button"
             aria-expanded={isOpen}
@@ -401,7 +427,7 @@ function Details({ draft, setDraft }: { draft: BuilderDraft; setDraft: SetDraft 
             </span>
             <Chevron open={isOpen} />
           </button>
-        </h5>
+        </h4>
         {isOpen ? (
           <div id={panelId} className={group.long ? 'bst-cb-acc-b' : 'bst-cb-acc-b bst-cb-grid2'}>
             {group.keys.map(key => {

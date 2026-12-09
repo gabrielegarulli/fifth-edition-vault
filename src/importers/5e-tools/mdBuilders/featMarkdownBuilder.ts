@@ -4,7 +4,8 @@
  * Frontmatter stays flat for Obsidian properties, while detailed benefits are
  * emitted in the `vault-feat` YAML fence consumed by the feat catalog.
  */
-import { buildFrontmatter, buildHeading, renderEntityNote } from './baseMarkdownBuilder'
+import { abilitiesFromFence, countsFromFence } from '../../../compendium'
+import { buildFrontmatter, buildHeading, renderEntityNote, toYaml } from './baseMarkdownBuilder'
 import type { FeatBenefit, FeatMarkdownData } from '../helpers/featHelpers'
 import { featTags } from '../helpers/featHelpers'
 
@@ -16,11 +17,11 @@ import { featTags } from '../helpers/featHelpers'
  */
 export async function buildFeatMarkdown(data: FeatMarkdownData): Promise<string> {
   const body = buildBody(data)
-  const named = data.benefits.filter(benefit => typeof benefit.name === 'string' && benefit.name.trim() !== '')
-  const listed = named.length > 0 ? named : data.benefits
-  const benefitCount = Math.max(1, listed.length)
-  const modelledCount = listed.filter(benefit => (benefit.effects?.length ?? 0) > 0).length
-
+  // Derived from the fence by the reader's own functions (MYDND-292), so the
+  // list's "2 benefits · 1 on your sheet" counts what the drawer counts.
+  const fence = { benefits: data.benefits }
+  const abilities = abilitiesFromFence(fence)
+  const counts = countsFromFence(fence)
   return renderEntityNote(
     buildFrontmatter({
       title: data.name,
@@ -28,9 +29,10 @@ export async function buildFeatMarkdown(data: FeatMarkdownData): Promise<string>
       extra: {
         kind: data.kind,
         ...(data.prerequisite ? { prerequisite: data.prerequisite } : {}),
-        ...(data.abilityIncrease ? { abilities: data.abilityIncrease.options } : {}),
-        benefit_count: benefitCount,
-        modelled_count: modelledCount,
+        ...(data.prerequisiteClass ? { prerequisite_class: data.prerequisiteClass } : {}),
+        ...(abilities.length ? { abilities } : {}),
+        benefit_count: counts.benefits,
+        modelled_count: counts.modelled,
       },
       tags: featTags(data.kind, data.source),
       aliases: [data.name],
@@ -52,8 +54,7 @@ function buildBody(data: FeatMarkdownData): string {
     data.benefits.map(renderBenefitBody).join('\n\n'),
     '',
     '```vault-feat',
-    'benefits:',
-    ...data.benefits.flatMap(renderBenefitYaml),
+    toYaml({ benefits: data.benefits.map(fenceBenefit) }).trimEnd(),
     '```',
   ].join('\n')
 }
@@ -69,40 +70,18 @@ function renderBenefitBody(benefit: FeatBenefit): string {
 }
 
 /**
- * Renders one benefit as YAML lines in the vault fence.
+ * One benefit as the fence holds it, written by the `yaml` package
+ * (MYDND-292). The hand-rolled writer this replaces printed an effect's object
+ * fields as `[object Object]`, so no nested effect could be written.
  *
  * @param benefit Structured benefit data.
- * @returns Indented YAML lines.
+ * @returns The benefit's fence fields, in order.
  */
-function renderBenefitYaml(benefit: FeatBenefit): string[] {
-  return [
-    `  - key: ${benefit.key}`,
-    ...(benefit.name ? [`    name: ${JSON.stringify(benefit.name)}`] : []),
-    `    text: ${JSON.stringify(benefit.text)}`,
-    ...(benefit.effects ? ['    effects:', ...benefit.effects.flatMap(effect => renderEffectYaml(effect, 6))] : []),
-  ]
-}
-
-/**
- * Renders one structured effect as indented YAML.
- *
- * @param effect Effect object associated with a benefit.
- * @param indent Number of spaces for the effect list.
- * @returns YAML lines for the effect.
- */
-function renderEffectYaml(effect: Record<string, unknown>, indent: number): string[] {
-  const padding = ' '.repeat(indent)
-  return [
-    `${padding}- type: ${JSON.stringify(String(effect.type))}`,
-    ...Object.entries(effect)
-      .filter(([key]) => key !== 'type')
-      .map(([key, value]) => {
-        const formatted = Array.isArray(value)
-          ? `[${value.join(', ')}]`
-          : typeof value === 'string'
-            ? JSON.stringify(value)
-            : String(value)
-        return `${padding}  ${key}: ${formatted}`
-      }),
-  ]
+function fenceBenefit(benefit: FeatBenefit): Record<string, unknown> {
+  return {
+    key: benefit.key,
+    ...(benefit.name ? { name: benefit.name } : {}),
+    text: benefit.text,
+    ...(benefit.effects?.length ? { effects: benefit.effects } : {}),
+  }
 }

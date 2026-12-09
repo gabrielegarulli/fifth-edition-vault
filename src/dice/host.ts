@@ -4,7 +4,7 @@
 
 export { atlasAvailable, resolveAtlasDice, type RollContext } from './obsidian/atlas'
 export { DamageValue, NoRolls, Rollable, useRollsOff } from './ui/Rollable'
-export { RollProvider, useRollHost } from './ui/RollContext'
+export { RollProvider, useRollActions, useRollHost } from './ui/RollContext'
 export { InterventionPrompt, RollLog } from './ui/RollLog'
 export { RollModeProvider, useRollMode } from './ui/RollModeContext'
 export { useAtlasReady, useRoll } from './ui/useRoll'

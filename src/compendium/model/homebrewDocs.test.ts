@@ -74,6 +74,7 @@ describe('the homebrew tutorial (MYDND-235)', () => {
         'feats.md',
         'index.md',
         'items.md',
+        'languages.md',
         'magic-items.md',
         'monsters.md',
         'species.md',

@@ -26,7 +26,7 @@ features:
 A feature with no effects is still shown on the sheet as text. Effects are
 for what the sheet should *do*.
 
-## The ten to learn
+## The eleven to learn
 
 These cover most of what homebrew grants. Abilities are `str`, `dex`, `con`,
 `int`, `wis`, `cha`; skills are lower case with underscores.
@@ -43,6 +43,7 @@ These cover most of what homebrew grants. Abilities are `str`, `dex`, `con`,
 | `sense` | `sense`, `range`, optional `extends` | a sense, such as `darkvision` at `60` feet; `extends: 60` is "if you already have it, its range increases by 60 feet": a character without the sense gets `range`, one with it gets their range plus `extends` |
 | `speed` | `amount`, optional `mode`, optional `add: true` | a speed: `mode` is `fly`, `swim`, `climb` or `burrow` (walking if left out); `add: true` adds to the speed instead of setting it |
 | `feature_resource` | `key`, `name`, `uses`, `resets` | a use counter on the sheet |
+| `language_proficiency` | `language` | a language the character knows, by its name: `"Elvish"`, or your own language note's title |
 
 ```yaml
 effects:
@@ -74,6 +75,9 @@ effects:
 Improvement), the feature carries a `choices` block instead, and the builder
 asks the question: `type: "skill"` with a `count` and `options`, or
 `type: "asi"`. See [Subclasses](subclasses.md) and [Classes](classes.md).
+A language of the player's choice needs no block at all: write it in the
+feature's text as the rules do ("You learn one language of your choice"), and
+the builder reads the sentence and asks for it.
 
 **Spells a subclass grants** go in its `data.additionalSpells`, not in an
 effect. See [Subclasses](subclasses.md).

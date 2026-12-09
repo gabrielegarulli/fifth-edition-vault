@@ -59,13 +59,12 @@ const DAMAGE_TYPES = [
 ] as const
 
 /**
- * `*Melee Attack Roll:* +9` → `9`.
+ * `*Melee Attack Roll:* +9` → `9`, and 2014 `*Melee Weapon Attack:* +10 to hit` → `10`.
  *
- * `[A-Za-z ]*` rather than an alternation of the three measured spellings: all
- * three are letters and spaces followed by the literal `Attack Roll:`, and the
- * colon in `… or Ranged Attack Roll:` is the delimiter that stops it running on.
+ * `[A-Za-z ]*` covers every measured spelling (Melee, Ranged, combined, Weapon,
+ * Spell), and `Attack(?: Roll)?:` stops it running past the label.
  */
-const ATTACK = /\*[A-Za-z ]*Attack Roll:\*\s*([+-]\s*\d+)/
+const ATTACK = /\*[A-Za-z ]*Attack(?: Roll)?:\*\s*([+-]\s*\d+)/
 
 /**
  * One parenthesised dice expression, plus whatever follows its closing bracket.

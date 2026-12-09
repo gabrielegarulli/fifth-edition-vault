@@ -55,6 +55,25 @@ describe('createImportedNotes', () => {
     expect(vault.files.get(`${DIR}/lucky-streak.md`)).not.toContain('export_hash')
   })
 
+  // MYDND-308: stubs, which pass the builders' checks with only a name (and a subclass's class).
+  it('writes a species, background and subclass stub, each listing with its name', async () => {
+    const vault = new MemoryVault()
+    const out = await createImportedNotes(vault, input(), [
+      { kind: 'species', prefill: { name: 'Mossborn' } },
+      { kind: 'background', prefill: { name: 'Lamplighter' } },
+      { kind: 'subclass', prefill: { name: 'Hearthguard', class: 'Fighter', classSource: 'XPHB' } },
+    ])
+    expect(out.map(o => o.outcome)).toEqual(['created', 'created', 'created'])
+    const sub = out[2]
+    if (sub.outcome !== 'created' || sub.kind !== 'subclass') throw new Error('subclass')
+    expect(sub.row).toMatchObject({ className: 'Fighter', path: `${DIR}/hearthguard.md` })
+  })
+
+  it('refuses a subclass stub whose class has no source: the fence would name none', async () => {
+    const out = await createImportedNotes(new MemoryVault(), input(), [{ kind: 'subclass', prefill: { name: 'Hearthguard', class: 'Fighter' } }])
+    expect(out).toEqual([expect.objectContaining({ outcome: 'refused', reason: expect.stringContaining('Pick the class') })])
+  })
+
   it('gives a feat shell one placeholder benefit, which the builder needs', async () => {
     const vault = new MemoryVault()
     await createImportedNotes(vault, input(), [requests[0]])

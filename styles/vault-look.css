@@ -1,0 +1,131 @@
+/* vault-look.css: The Vault look (MYDND-143). Imported, in order, by index.css. */
+
+/* --- The Vault look (MYDND-143) ------------------------------------------ */
+
+/*
+ * Opt-in, from the plugin's settings tab: `my-dnd-vault--vault-look` on the
+ * view root (`view.tsx`). Off, nothing below matches.
+ *
+ * It is the web app's frame, measured from `the-vault`'s `apps/vault`:
+ * `theme.js`'s chrome (#1976d2 light, #1e1e1e dark) as a field, the page as a
+ * sheet inset from it by `SHEET_GAP` (16px) with a 4px radius (`App.jsx`), and
+ * MUI's blue as the accent (#1976d2 light, #90caf9 dark). The plan also named
+ * Bebas Neue; the web app lists `@fontsource/bebas-neue` and uses it nowhere,
+ * so there is no font to bring across.
+ *
+ * Every selector starts `.my-dnd-vault.my-dnd-vault--vault-look`, which the
+ * scoping post-pass leaves alone, and each light twin is the
+ * `:is(.theme-light *)` form `styling.md` explains. A `.bst` token here outranks
+ * the canvas's by one class, so order in this file does not matter.
+ */
+.my-dnd-vault.my-dnd-vault--vault-look {
+  container: mydnd-pane / inline-size;
+  background: #1e1e1e;
+  --interactive-accent: #90caf9;
+  --interactive-accent-hover: #64b5f6;
+  --text-on-accent: #121212;
+}
+
+.my-dnd-vault.my-dnd-vault--vault-look:is(.theme-light *) {
+  background: #1976d2;
+  --interactive-accent: #1976d2;
+  --interactive-accent-hover: #1565c0;
+  --text-on-accent: #ffffff;
+}
+
+/* The embers belong to the plugin's own palette; the web app's sheet has none. */
+.my-dnd-vault.my-dnd-vault--vault-look > .my-dnd-vault__blaze {
+  display: none;
+}
+
+/* The sheet. It paints the page colour itself, as the root does in the frame. */
+.my-dnd-vault.my-dnd-vault--vault-look .my-dnd-vault__main {
+  margin: 0 16px 16px;
+  border-radius: 4px;
+  background: #121212;
+}
+
+.my-dnd-vault.my-dnd-vault--vault-look:is(.theme-light *) .my-dnd-vault__main {
+  background: #f0f2f5;
+}
+
+/* A docked pane is a phone to the web app: no gutter, no radius (its `xs`). */
+@container mydnd-pane (width < 600px) {
+  .my-dnd-vault.my-dnd-vault--vault-look .my-dnd-vault__main {
+    margin: 0;
+    border-radius: 0;
+  }
+}
+
+/* The bar sits on the chrome, not on a strip of its own. */
+.my-dnd-vault.my-dnd-vault--vault-look .app-bar {
+  background: transparent;
+  border-bottom-color: transparent;
+}
+
+.my-dnd-vault.my-dnd-vault--vault-look:is(.theme-light *) .app-bar,
+.my-dnd-vault.my-dnd-vault--vault-look:is(.theme-light *) .my-dnd-vault__group-chips {
+  --text-normal: #ffffff;
+  /* White is 4.6:1 on #1976d2, so anything less is under AA (MYDND-165). A hover
+     darkens for the same reason: it had lightened the field to 3.5:1. */
+  --text-muted: #ffffff;
+  --text-faint: #ffffff;
+  --icon-color: #ffffff;
+  --background-modifier-hover: rgba(0, 0, 0, 0.16);
+  --background-modifier-border: rgba(255, 255, 255, 0.4);
+  --interactive-accent: #ffffff;
+  --text-on-accent: #1976d2;
+  /* The utilities read Tailwind's tokens, which resolve on the root from the
+     variables above, so redefining those variables here reaches only rules
+     that read them directly. The tokens are restated for this subtree too. */
+  --color-normal: #ffffff;
+  --color-muted: #ffffff;
+  --color-faint: #ffffff;
+  --color-background-modifier-hover: rgba(0, 0, 0, 0.16);
+  --color-background-modifier-border: rgba(255, 255, 255, 0.4);
+  --color-interactive-accent: #ffffff;
+  --color-interactive-accent-hover: #ffffff;
+  --color-on-accent: #1976d2;
+  color: #ffffff;
+}
+
+/* The page's own palette, in the web app's blues. */
+.my-dnd-vault.my-dnd-vault--vault-look .bst {
+  --bst-bg: #121212;
+  --bst-surface: #1e1e1e;
+  --bst-raised: #272727;
+  --bst-sunken: #181818;
+  --bst-selected: #162534;
+  --bst-line: #333333;
+  --bst-line-soft: #2a2a2a;
+  --bst-line-strong: #4a4a4a;
+  --bst-control-line: #75757a;
+  --bst-accent: #90caf9;
+  --bst-accent-2: #64b5f6;
+  --bst-on-accent: #121212;
+  --bst-accent-tint: #15283a;
+  --bst-accent-text: #bbdefb;
+  --bst-link: #90caf9;
+  --bst-link-hover: #bbdefb;
+  --bst-violet: #90caf9;
+}
+
+.my-dnd-vault.my-dnd-vault--vault-look:is(.theme-light *) .bst {
+  --bst-bg: #f0f2f5;
+  --bst-surface: #ffffff;
+  --bst-raised: #e8ecf1;
+  --bst-sunken: #e9edf2;
+  --bst-selected: #e3f2fd;
+  --bst-line: #d5dbe3;
+  --bst-line-soft: #e2e7ee;
+  --bst-line-strong: #b9c2ce;
+  --bst-control-line: #7f838c;
+  --bst-accent: #1976d2;
+  --bst-accent-2: #42a5f5;
+  --bst-on-accent: #ffffff;
+  --bst-accent-tint: #e3f2fd;
+  --bst-accent-text: #0d47a1;
+  --bst-link: #1565c0;
+  --bst-link-hover: #0d47a1;
+  --bst-violet: #1976d2;
+}

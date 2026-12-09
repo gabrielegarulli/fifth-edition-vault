@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react'
+import { useState, type ComponentType } from 'react'
 import { useLocation } from 'react-router-dom'
 
 import {
@@ -14,11 +14,16 @@ import { CharactersPage, CharacterSheetPage } from '../../characters/host'
 import { CharacterBuilderPage } from '../../builder/host'
 import { CharacterConvertPage } from '../../ddbConvert/host'
 import {
+  BackgroundsPage,
   ClassesPage,
+  ConditionsPage,
+  OptionalFeaturesPage,
+  LanguagesPage,
   FeatsPage,
   ItemsPage,
   MagicItemsPage,
   MonstersPage,
+  SpeciesPage,
   SpellsPage,
 } from '../../catalogs/host'
 import { GmEncounterPage, GmLogPage, GmNotesPage, GmPartyPage, GmShopPage } from '../../gm/host'
@@ -58,6 +63,11 @@ const PAGES: Record<string, ComponentType> = {
   '/magic-items': MagicItemsPage,
   '/monsters': MonstersPage,
   '/classes': ClassesPage,
+  '/species': SpeciesPage,
+  '/backgrounds': BackgroundsPage,
+  '/conditions': ConditionsPage,
+  '/optional-features': OptionalFeaturesPage,
+  '/languages': LanguagesPage,
   '/characters': CharactersPage,
   [BUILDER_NEW_PATH]: CharacterBuilderPage,
   '/settings': SettingsPage,
@@ -92,6 +102,8 @@ export function App({
   // the first frame — is 0, and draws the row.
   const [mainRef, width] = useElementWidth<HTMLElement>()
   const narrow = width > 0 && width <= NARROW_NAV_WIDTH
+  // The bar's search has its results open (MYDND-334): the page dims under them.
+  const [searching, setSearching] = useState(false)
   // The exact-match table first, then the one parameterised route. A character
   // sheet is addressed by its note's *path* — characters are identified by
   // frontmatter and may live anywhere, so there is no folder to make a slug
@@ -118,10 +130,10 @@ export function App({
       {/* Each slot keeps its place when the layout flips, so `<main>` and the
           page inside it are never remounted by a resize. Over 760px the nav is
           in the bar — this one, or the web build's. */}
-      {navInHeader ? null : <AppBar narrow={narrow} account={account} />}
+      {navInHeader ? null : <AppBar narrow={narrow} account={account} onSearchOpen={setSearching} />}
       {narrow ? <GroupStrip pathname={pathname} /> : null}
 
-      <main ref={mainRef} className="my-dnd-vault__main">
+      <main ref={mainRef} className={searching ? 'my-dnd-vault__main my-dnd-vault__main--searching' : 'my-dnd-vault__main'}>
         {Page ? (
           <Page />
         ) : destination ? (
@@ -129,6 +141,7 @@ export function App({
         ) : (
           <NotFound pathname={pathname} />
         )}
+        {searching ? <div aria-hidden="true" className="vs vs-scrim vs-in-scrim" /> : null}
       </main>
       {narrow && <TabBar pathname={pathname} />}
     </>
@@ -146,7 +159,7 @@ export function App({
 function Stub({ label, path, phase }: { label: string; path: string; phase: number }) {
   return (
     <div className="my-dnd-vault__scroll p-4">
-      <h2 className="text-ui-larger font-bold text-normal">{label}</h2>
+      <h1 className="text-ui-larger font-bold text-normal">{label}</h1>
       <p className="mt-1 text-muted">
         <code>{path}</code> — arrives in phase {phase}.
       </p>
@@ -165,7 +178,7 @@ function NoteBuilderRoute() {
   if (render) return <>{render()}</>
   return (
     <div className="my-dnd-vault__scroll p-4">
-      <h2 className="text-ui-larger font-bold text-normal">Only in Obsidian</h2>
+      <h1 className="text-ui-larger font-bold text-normal">Only in Obsidian</h1>
       <p className="mt-1 text-muted">The note builders write into your vault, so they are in the Obsidian plugin only.</p>
     </div>
   )
@@ -174,7 +187,7 @@ function NoteBuilderRoute() {
 function NotFound({ pathname }: { pathname: string }) {
   return (
     <div className="my-dnd-vault__scroll p-4">
-      <h2 className="text-ui-larger font-bold text-normal">Nothing here</h2>
+      <h1 className="text-ui-larger font-bold text-normal">Nothing here</h1>
       <p className="mt-1 text-muted">
         No destination matches <code>{pathname}</code>.
       </p>

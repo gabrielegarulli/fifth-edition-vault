@@ -1,6 +1,7 @@
 import { invocationsAtLevel } from '@vault/derive/classTable.js'
 import { choicesComplete, originFeatSpec } from '@vault/derive/originFeatChoices.js'
 
+import { nameKey } from '../../../platform'
 import type { SpellRow } from '../../../compendium'
 import { classData, type ClassSource } from '../draft'
 
@@ -94,17 +95,17 @@ export function invocationOffered(
   targetCount: number,
 ): boolean {
   const others = picks.filter((_, i) => i !== slot)
-  const taken = others.filter(p => p.name === option.name).length
+  const taken = others.filter(p => nameKey(p.name) === nameKey(option.name)).length
   if ((option.minLevel ?? 1) > level) return false
-  if (option.requires && !others.some(p => p.name === option.requires)) return false
+  if (option.requires && !others.some(p => nameKey(p.name) === nameKey(option.requires!))) return false
   if (!option.repeatable) return taken === 0
   return !invocationTargetKind(option) || taken < targetCount
 }
 
 /** Picks whose prerequisite is gone, dropped: Eldritch Smite can't outlive Pact of the Blade. */
 export function keepingPrerequisites(picks: readonly InvocationPick[]): InvocationPick[] {
-  const names = new Set(picks.map(p => p.name))
-  const kept = picks.filter(p => !p.requires || names.has(p.requires))
+  const names = new Set(picks.map(p => nameKey(p.name)))
+  const kept = picks.filter(p => !p.requires || names.has(nameKey(p.requires)))
   return kept.length === picks.length ? [...kept] : keepingPrerequisites(kept)
 }
 

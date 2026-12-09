@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
+import { lineageOptions } from '@vault/derive/speciesChoices.js'
 import { mapSpecies } from '../../'
 
 function extractVaultSpeciesFence(markdown: string): Record<string, unknown> {
@@ -85,11 +86,11 @@ describe('species mapper — 2024 edition (Dragonborn / XPHB)', () => {
     // vault-species fence
     expect(note.markdown).toContain('```vault-species')
     expect(note.markdown).toContain('traits:')
-    expect(note.markdown).toContain('  - key: draconic_ancestry')
+    expect(note.markdown).toContain('  - key: "draconic_ancestry"')
     expect(note.markdown).toContain('    name: "Draconic Ancestry"')
-    expect(note.markdown).toContain('  - key: breath_weapon')
+    expect(note.markdown).toContain('  - key: "breath_weapon"')
     expect(note.markdown).toContain('    name: "Breath Weapon"')
-    expect(note.markdown).toContain('  - key: draconic_flight')
+    expect(note.markdown).toContain('  - key: "draconic_flight"')
     expect(note.markdown).toContain('    level: 5')
 
     // Export hash
@@ -134,8 +135,8 @@ describe('species mapper — older edition (ability field ignored)', () => {
     expect(note.markdown).toContain('edition: "5.0e"')
     expect(note.markdown).toContain('size: "Medium"')
     expect(note.markdown).toContain('speed: "25 ft."')
-    expect(note.markdown).toContain('  - key: darkvision')
-    expect(note.markdown).toContain('  - key: dwarven_resilience')
+    expect(note.markdown).toContain('  - key: "darkvision"')
+    expect(note.markdown).toContain('  - key: "dwarven_resilience"')
   })
 })
 
@@ -408,5 +409,36 @@ describe('species mapper — speciesSpellcasting', () => {
       { id: 'thaumaturgy', name: 'Thaumaturgy', level: 1, cantrip: true, kind: 'known' },
     ])
     expect((sc.lineages as Array<Record<string, unknown>>)).toHaveLength(1)
+  })
+})
+
+// MYDND-333: 5etools keeps a subrace apart from its species; it lands as a
+// lineage in the species' fence, in the shape derive's lineageOptions reads.
+describe('species mapper: subraces as lineages', () => {
+  const elf = {
+    name: 'Elf',
+    source: 'PHB',
+    size: ['M'],
+    speed: 30,
+    entries: [{ type: 'entries', name: 'Keen Senses', entries: ['You have proficiency in the {@skill Perception} skill.'] }],
+  }
+  const subraces = [
+    { name: 'Wood', source: 'PHB', raceName: 'Elf', raceSource: 'PHB', entries: [{ type: 'entries', name: 'Fleet of Foot', entries: ['Your base walking speed increases to 35 feet.'] }] },
+    { name: 'High', source: 'PHB', raceName: 'Elf', raceSource: 'PHB', entries: [{ type: 'entries', name: 'Cantrip', entries: ['You know one cantrip of your choice from the wizard spell list.'] }] },
+    { name: '', source: 'PHB', raceName: 'Elf', raceSource: 'PHB', entries: [] },
+    { name: 'Wood', source: 'MPMM', raceName: 'Elf', raceSource: 'MPMM', entries: [] },
+    { name: 'Hill', source: 'PHB', raceName: 'Dwarf', raceSource: 'PHB', entries: [] },
+  ]
+
+  it("offers this species' named subraces, by name, and lineageOptions reads them", async () => {
+    const fence = extractVaultSpeciesFence((await mapSpecies(elf, { subraces })).markdown)
+    const options = lineageOptions({ data: fence })
+    expect(options.map(option => option.name)).toEqual(['High', 'Wood'])
+    expect(options[1].traits).toEqual([expect.objectContaining({ name: 'Fleet of Foot', text: 'Your base walking speed increases to 35 feet.' })])
+  })
+
+  it('writes no subraces key for a species with none', async () => {
+    const fence = extractVaultSpeciesFence((await mapSpecies(elf)).markdown)
+    expect(fence).not.toHaveProperty('subraces')
   })
 })

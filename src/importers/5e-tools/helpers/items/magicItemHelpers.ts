@@ -6,7 +6,8 @@
  * table normalization, and stable export metadata.
  */
 import { firstNumber, itemExportHash, itemSlug, itemSource, itemTypeCode, itemWeight, stringValue } from '../itemHelpers'
-import { preprocessTags } from '../mapperHelpers'
+import { normaliseTable, renderEntries, tableMarkdown } from '../entries'
+import { renderTags } from '../tags'
 
 /** A single 5etools table row normalized for Markdown rendering. */
 export interface MagicItemTableRow {
@@ -48,10 +49,6 @@ export interface MagicItemMarkdownData {
   cursed: boolean
   /** Whether the item is wondrous. */
   wondrous: boolean
-  /** Whether the item is a staff. */
-  staff: boolean
-  /** Whether the item is sentient. */
-  sentient: boolean
   /** Weight in pounds. */
   weight: number | null
   /** Short description used in frontmatter. */
@@ -74,14 +71,24 @@ export interface MagicItemMarkdownData {
   description: string
   /** Spells grouped by charge cost. */
   spellCharges: MagicItemSpellCharge[]
-  /** Formatted spell-cast strings for frontmatter `casts`. */
-  casts: string[]
-  /** Structured effects for the `vault-magic-item` fence. */
-  effects: Record<string, unknown>[]
   /** Additional 5etools tables found in entries. */
   tables: MagicItemTable[]
   /** Variant items declared by an item group. */
   variants: string[]
+  /** 5etools' `staff` flag. */
+  staff: boolean
+  /** 5etools' `sentient` flag. */
+  sentient: boolean
+  /** Value in copper (`record.value`), which 5etools already keeps in copper. */
+  valueCp: number | null
+  /** Spells cast, with costs: `Fireball (1 charge)`; the card's `parseCast` reads them. */
+  casts: string[]
+  /** The mundane item it is made from, for the sheet's dice and armour class. */
+  baseItem: string | null
+  /** What it does to its wearer, in the derive vocabulary (`magicItemEffects`). */
+  effects: Record<string, unknown>[]
+  /** True for a record from 5etools' `itemGroup` array (a variant group). */
+  itemGroup: boolean
 }
 
 /**
@@ -311,10 +318,13 @@ export function firstEntryText(value: unknown): string {
  * @returns Clean Markdown/plain text.
  */
 export function cleanInlineTags(value: string, record?: Record<string, unknown>): string {
-  const expanded = expandVariantPlaceholders(value, record)
-  return preprocessTags(expanded, { links: false, normalizeWhitespace: 'collapse' })
+  return renderTags(expandVariantPlaceholders(value, record)).replace(/\s+/g, ' ').trim()
 }
 
+/**
+ * Fills a magic variant's `{=key}` placeholders from its record, and reads an
+ * `{#itemEntry}` the loader could not expand as its name (fifth-edition-vault#43).
+ */
 function expandVariantPlaceholders(value: string, record?: Record<string, unknown>): string {
   return value
     .replace(/\{#itemEntry\s+([^}|]+)(?:\|[^}]*)?\}/g, (_match, name: string) => {
@@ -341,75 +351,7 @@ function expandVariantPlaceholders(value: string, record?: Record<string, unknow
  * @returns Markdown description.
  */
 export function magicItemEntriesMarkdown(entries: unknown, record?: Record<string, unknown>): string {
-  return renderEntryValue(entries, 0, record).trim()
-}
-
-/**
- * Renders unknown entry values recursively.
- *
- * @param value Entry collection or object.
- * @param depth Current named-heading depth.
- * @returns Rendered Markdown.
- */
-function renderEntryValue(value: unknown, depth: number, record?: Record<string, unknown>): string {
-  if (typeof value === 'string') return cleanInlineTags(value, record)
-  if (Array.isArray(value)) {
-    return value.map(entry => renderEntryValue(entry, depth, record)).filter(Boolean).join('\n\n')
-  }
-  if (!value || typeof value !== 'object') return ''
-  const entry = value as Record<string, unknown>
-  const entryType = typeof entry.type === 'string' ? entry.type.trim().toLowerCase() : ''
-  if (entryType === 'list' && Array.isArray(entry.items)) {
-    return renderListItems(entry.items, depth, record)
-  }
-  if (Array.isArray(entry.rows) && Array.isArray(entry.colLabels)) {
-    return magicItemTableMarkdown(normalizeMagicItemTable(entry, record))
-  }
-  const name = stringValue(entry.name)
-  if (name) {
-    const nested = typeof entry.entries !== 'undefined'
-      ? renderEntryValue(entry.entries, depth + 1, record)
-      : typeof entry.entry === 'string'
-        ? cleanInlineTags(entry.entry, record)
-        : ''
-    const cleanName = cleanInlineTags(name, record).replace(/[.:]$/, '').trim()
-    if (!nested) return `**${cleanName}.**`
-    if (nested.startsWith('- ') || nested.startsWith('| ') || nested.startsWith('**')) {
-      return `**${cleanName}.**\n\n${nested}`
-    }
-    return `**${cleanName}.** ${nested}`
-  }
-  if (typeof entry.entry === 'string') return cleanInlineTags(entry.entry, record)
-  if (typeof entry.entries !== 'undefined') return renderEntryValue(entry.entries, depth, record)
-  return ''
-}
-
-/**
- * Renders all items in a 5etools list object at arbitrary nesting depth.
- *
- * @param items Raw list-item collection.
- * @param depth Current recursive entry depth.
- * @returns Markdown bullet list text.
- */
-function renderListItems(items: unknown[], depth: number, record?: Record<string, unknown>): string {
-  return items.flatMap(item => {
-    if (typeof item === 'string') {
-      const text = cleanInlineTags(item, record).trim()
-      return text ? [`- ${text}`] : []
-    }
-    if (!item || typeof item !== 'object') return []
-    const object = item as Record<string, unknown>
-    if (typeof object.entry === 'string') {
-      const text = cleanInlineTags(object.entry, record).trim()
-      if (!text) return []
-      const nested = Array.isArray(object.entries)
-        ? renderEntryValue(object.entries, depth + 1, record)
-        : ''
-      return [`- ${text}${nested ? `\n\n${nested}` : ''}`]
-    }
-    const rendered = renderEntryValue(object, depth + 1, record).trim()
-    return rendered ? [`- ${rendered}`] : []
-  }).join('\n')
+  return renderEntries(entries, { tags: value => cleanInlineTags(value, record), names: 'bold' })
 }
 
 /**
@@ -449,19 +391,7 @@ function visitTableEntries(value: unknown, tables: MagicItemTable[]): void {
  * @returns Normalized table.
  */
 export function normalizeMagicItemTable(table: Record<string, unknown>, record?: Record<string, unknown>): MagicItemTable {
-  const headers = Array.isArray(table.colLabels)
-    ? table.colLabels.flatMap(label => typeof label === 'string' ? [cleanInlineTags(label, record)] : [])
-    : []
-  const rows = Array.isArray(table.rows)
-    ? table.rows.flatMap(row => {
-      if (!Array.isArray(row)) return []
-      return [{
-        cells: row.map(cell => typeof cell === 'string'
-          ? cleanInlineTags(cell, record)
-          : typeof cell === 'number' ? String(cell) : ''),
-      }]
-    })
-    : []
+  const { headers, rows } = normaliseTable(table, value => cleanInlineTags(value, record))
   return { headers, rows }
 }
 
@@ -473,13 +403,7 @@ export function normalizeMagicItemTable(table: Record<string, unknown>, record?:
  */
 export function magicItemTableMarkdown(table: MagicItemTable): string {
   if (!table.headers.length) return ''
-  const separator = table.headers.map(() => '---')
-  const lines = [
-    `| ${table.headers.join(' | ')} |`,
-    `| ${separator.join(' | ')} |`,
-    ...table.rows.map(row => `| ${row.cells.join(' | ')} |`),
-  ]
-  return lines.join('\n')
+  return tableMarkdown({ caption: '', ...table })
 }
 
 /**
@@ -509,105 +433,11 @@ export function magicItemSpellCharges(record: Record<string, unknown>): MagicIte
     if (!Array.isArray(value)) continue
     for (const spell of value) {
       if (typeof spell !== 'string') continue
-      spells.push({ name: cleanSpellName(spell), chargeCost: cost })
+      const name = spell.split('|', 1)[0]?.replace(/^[^|]*?\./, '').trim() ?? ''
+      spells.push({ name: name ? titleCase(name) : spell, chargeCost: cost })
     }
   }
   return spells
-}
-
-/**
- * Formats attached spells into frontmatter `casts` strings compatible with `parseCast`.
- */
-export function magicItemCasts(record: Record<string, unknown>): string[] {
-  const out: string[] = []
-  if (Array.isArray(record.casts)) {
-    for (const entry of record.casts) {
-      if (typeof entry === 'string' && entry.trim()) out.push(entry.trim())
-    }
-  }
-  const attached = record.attachedSpells
-  if (!attached || typeof attached !== 'object' || Array.isArray(attached)) return [...new Set(out)]
-  const map = attached as Record<string, unknown>
-
-  if (map.charges && typeof map.charges === 'object') {
-    for (const [cost, list] of Object.entries(map.charges as Record<string, unknown>)) {
-      if (!Array.isArray(list)) continue
-      const suffix = cost === '1' ? '1 charge' : `${cost} charges`
-      for (const spell of list) {
-        if (typeof spell === 'string') out.push(`${cleanSpellName(spell)} (${suffix})`)
-      }
-    }
-  }
-  if (map.daily && typeof map.daily === 'object') {
-    for (const [freq, list] of Object.entries(map.daily as Record<string, unknown>)) {
-      if (!Array.isArray(list)) continue
-      const count = freq.replace(/e$/i, '')
-      for (const spell of list) {
-        if (typeof spell === 'string') out.push(`${cleanSpellName(spell)} (${count}/day)`)
-      }
-    }
-  }
-  if (Array.isArray(map.will)) {
-    for (const spell of map.will) {
-      if (typeof spell === 'string') out.push(`${cleanSpellName(spell)} (at will)`)
-    }
-  }
-  return [...new Set(out)]
-}
-
-/**
- * Builds structured `vault-magic-item` effects from 5etools item fields.
- */
-export function magicItemEffects(record: Record<string, unknown>, itemType: string): Record<string, unknown>[] {
-  const effects: Record<string, unknown>[] = []
-  const acBonus = signedNumber(record.bonusAc)
-  if (acBonus !== null && acBonus !== 0) {
-    effects.push({ type: 'ac_bonus', amount: acBonus })
-  }
-
-  const isWeaponLike = /weapon|ammunition|staff/i.test(itemType)
-    || record.weapon === true
-    || record.ammo === true
-    || record.weaponCategory === 'simple'
-    || record.weaponCategory === 'martial'
-  const weaponBonus = signedNumber(record.bonusWeapon)
-  if (weaponBonus !== null && weaponBonus !== 0 && isWeaponLike) {
-    effects.push({ type: 'weapon_attack_bonus', amount: weaponBonus })
-    effects.push({ type: 'weapon_damage_bonus', amount: weaponBonus })
-  } else {
-    const atkBonus = signedNumber(record.bonusWeaponAttack)
-    if (atkBonus !== null && atkBonus !== 0) effects.push({ type: 'weapon_attack_bonus', amount: atkBonus })
-    const dmgBonus = signedNumber(record.bonusWeaponDamage)
-    if (dmgBonus !== null && dmgBonus !== 0) effects.push({ type: 'weapon_damage_bonus', amount: dmgBonus })
-  }
-
-  const spellAtk = signedNumber(record.bonusSpellAttack)
-  if (spellAtk !== null && spellAtk !== 0) {
-    effects.push({ type: 'spell_attack_bonus', amount: spellAtk })
-  }
-  const spellDc = signedNumber(record.bonusSpellSaveDc)
-  if (spellDc !== null && spellDc !== 0) {
-    effects.push({ type: 'spell_save_dc_bonus', amount: spellDc })
-  }
-
-  if (record.ability && typeof record.ability === 'object' && !Array.isArray(record.ability)) {
-    const abilityObj = record.ability as Record<string, unknown>
-    const staticObj = abilityObj.static && typeof abilityObj.static === 'object'
-      ? (abilityObj.static as Record<string, unknown>)
-      : abilityObj
-    for (const ab of ['str', 'dex', 'con', 'int', 'wis', 'cha']) {
-      const score = staticObj[ab]
-      if (typeof score === 'number' && Number.isInteger(score) && score >= 10) {
-        effects.push({ type: 'ability_score_set', ability: ab, score })
-      }
-    }
-  }
-  return effects
-}
-
-function cleanSpellName(spell: string): string {
-  const name = spell.split('|', 1)[0]?.replace(/^[^|]*?\./, '').trim() ?? ''
-  return name ? titleCase(name) : spell
 }
 
 /**
@@ -649,6 +479,7 @@ export function magicItemTags(data: MagicItemMarkdownData): string[] {
   const tags = ['magic-item', `item/${itemSlug(data.itemType)}`, `rarity/${itemSlug(data.rarity)}`]
   if (data.requiresAttunement) tags.push('attunement')
   if (data.cursed) tags.push('cursed')
+  if (data.itemGroup) tags.push('variant-group')
   return tags
 }
 
@@ -697,4 +528,78 @@ function titleCase(value: string): string {
   return value
     .toLowerCase()
     .replace(/(?:^|\s)[a-z]/g, letter => letter.toUpperCase())
+}
+
+const SMALL_WORDS: ReadonlySet<string> = new Set(['a', 'an', 'and', 'as', 'at', 'by', 'for', 'from', 'in', 'of', 'on', 'or', 'the', 'to', 'with'])
+
+/**
+ * `magic missile|xphb` → `Magic Missile`; `bigby's hand#9` → `Bigby's Hand`,
+ * as dnd-rules-engine's `spellName` (MYDND-292): title case, short words small.
+ *
+ * @param ref A 5etools spell reference.
+ * @returns The spell's display name.
+ */
+export function attachedSpellName(ref: string): string {
+  const bare = renderTags(ref).split('|')[0].split('#')[0].trim()
+  return bare
+    .split(/\s+/)
+    .map((word, index) => (index > 0 && SMALL_WORDS.has(word.toLowerCase()) ? word.toLowerCase() : word.charAt(0).toUpperCase() + word.slice(1)))
+    .join(' ')
+}
+
+/**
+ * Every spell the item casts with its cost, as dnd-rules-engine's `castsOf`
+ * (MYDND-292): `Fireball (1 charge)`, `Fly (1/day)`, `Mage Hand (at will)`, and
+ * the name alone where the cost is in the prose. The card reads it back with
+ * `parseCast`.
+ *
+ * @param attached Raw `attachedSpells`, a list or a bucketed object.
+ * @returns The frontmatter `casts` list.
+ */
+export function magicItemCasts(attached: unknown): string[] {
+  if (Array.isArray(attached)) {
+    return [...new Set(attached.filter((ref): ref is string => typeof ref === 'string').map(attachedSpellName).filter(Boolean))]
+  }
+  if (!attached || typeof attached !== 'object') return []
+  const buckets: Record<string, unknown> = { ...attached }
+  const out: string[] = []
+  const add = (refs: unknown, cost: string | null): void => {
+    for (const ref of Array.isArray(refs) ? refs : []) {
+      const name = typeof ref === 'string' ? attachedSpellName(ref) : ''
+      if (name) out.push(cost ? `${name} (${cost})` : name)
+    }
+  }
+  const each = (value: unknown, cost: (key: string) => string): void => {
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      for (const [key, refs] of Object.entries(value)) add(refs, cost(key))
+    }
+  }
+  const per = (key: string, unit: string): string => {
+    const count = Number(key.replace(/e$/, ''))
+    return Number.isFinite(count) ? `${count}/${unit}` : unit
+  }
+  add(buckets.will, 'at will')
+  each(buckets.charges, key => `${key} ${Number(key) === 1 ? 'charge' : 'charges'}`)
+  each(buckets.daily, key => per(key, 'day'))
+  each(buckets.rest, key => per(key, 'rest'))
+  add(buckets.ritual, 'ritual')
+  for (const bucket of ['limited', 'other', 'ability']) {
+    const value = buckets[bucket]
+    if (Array.isArray(value)) add(value, null)
+    else if (value && typeof value === 'object') for (const refs of Object.values(value)) add(refs, null)
+  }
+  return [...new Set(out)]
+}
+
+/**
+ * The mundane item a magic one is made from, for its dice or armour class: the
+ * name of `baseItem` (`longsword|phb` → `longsword`), or a quarterstaff for a
+ * staff that is a melee weapon, as dnd-rules-engine's `baseItemOf`.
+ *
+ * @param record Raw 5etools magic-item record.
+ * @returns The base item's name, or null.
+ */
+export function magicItemBaseItem(record: Record<string, unknown>): string | null {
+  if (typeof record.baseItem === 'string') return renderTags(record.baseItem.split('|')[0]).trim() || null
+  return record.staff === true && itemTypeCode(record.type) === 'M' ? 'quarterstaff' : null
 }

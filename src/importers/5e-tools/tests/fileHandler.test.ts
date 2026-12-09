@@ -53,25 +53,76 @@ describe('5etools file handling', () => {
     await expect(readImportFile(adapter, 'data/items.json')).resolves.toEqual({
       path: 'data/items.json',
       category: 'items',
-      data: { item: [{ name: 'Torch' }] },
       records: [{ name: 'Torch' }],
+      arrays: { item: [{ name: 'Torch' }] },
     })
 
     await expect(readImportFile(adapter, 'data/magicvariants.json')).resolves.toEqual({
       path: 'data/magicvariants.json',
       category: 'items',
-      data: { magicvariant: [{ name: '+1 Weapon' }] },
       records: [{ name: '+1 Weapon' }],
+      arrays: { magicvariant: [{ name: '+1 Weapon' }] },
     })
 
     await expect(readImportFile(adapter, 'data/items.json', 'items')).resolves.toEqual({
       path: 'data/items.json',
       category: 'items',
-      data: { item: [{ name: 'Torch' }] },
       records: [{ name: 'Torch' }],
+      arrays: { item: [{ name: 'Torch' }] },
     })
 
     await expect(readImportFile(adapter, 'data/unknown.json')).resolves.toBeNull()
+  })
+
+  it('keeps every recognized array of a multi-array file, not just the first (MYDND-291)', async () => {
+    const adapter = new FixtureAdapter(
+      {
+        'data/items.json': JSON.stringify({ _meta: {}, item: [{ name: 'Torch' }], itemGroup: [{ name: 'Arcane Focus' }] }),
+        'data/races.json': JSON.stringify({ race: [{ name: 'Elf' }], subrace: [{ name: 'High', raceName: 'Elf' }] }),
+        'data/class/class-wizard.json': JSON.stringify({
+          class: [{ name: 'Wizard' }],
+          subclass: [{ name: 'Evoker' }],
+          classFeature: [{ name: 'Arcane Recovery' }],
+          subclassFeature: [{ name: 'Sculpt Spells' }],
+        }),
+      },
+      ['data', 'data/class'],
+    )
+    const items = await readImportFile(adapter, 'data/items.json')
+    expect(items?.category).toBe('items')
+    expect(items?.records).toEqual([{ name: 'Torch' }, { name: 'Arcane Focus' }])
+    expect(items?.arrays).toEqual({ item: [{ name: 'Torch' }], itemGroup: [{ name: 'Arcane Focus' }] })
+
+    const races = await readImportFile(adapter, 'data/races.json')
+    expect(races).toEqual({
+      path: 'data/races.json',
+      category: 'species',
+      records: [{ name: 'Elf' }],
+      arrays: { race: [{ name: 'Elf' }], subrace: [{ name: 'High', raceName: 'Elf' }] },
+    })
+
+    const wizard = await readImportFile(adapter, 'data/class/class-wizard.json')
+    expect(Object.keys(wizard?.arrays ?? {})).toEqual(['class', 'subclass', 'classFeature', 'subclassFeature'])
+  })
+
+  it('recognizes spells/sources.json by its shape', async () => {
+    const sources = { XPHB: { 'Acid Splash': { class: [{ name: 'Wizard', source: 'XPHB' }] } } }
+    const adapter = new FixtureAdapter({ 'data/spells/sources.json': JSON.stringify(sources) }, ['data', 'data/spells'])
+    await expect(readImportFile(adapter, 'data/spells/sources.json')).resolves.toEqual({
+      path: 'data/spells/sources.json',
+      category: null,
+      records: [],
+      arrays: {},
+      spellSources: sources,
+    })
+  })
+
+  it('reads an explicit category from the first named array when its own key is absent', async () => {
+    const adapter = new FixtureAdapter({ 'brew.json': JSON.stringify({ homebrewSpells: [{ name: 'Zap' }] }) }, [])
+    const parsed = await readImportFile(adapter, 'brew.json', 'spells')
+    expect(parsed?.category).toBe('spells')
+    expect(parsed?.records).toEqual([{ name: 'Zap' }])
+    expect(parsed?.arrays).toEqual({ spell: [{ name: 'Zap' }] })
   })
 
   it('rejects folders with no JSON files', async () => {

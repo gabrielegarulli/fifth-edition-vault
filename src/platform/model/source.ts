@@ -47,6 +47,18 @@ export interface VaultSource {
    */
   notesUnder(folder: string): NoteRef[]
   /**
+   * Every markdown note strictly inside subfolders of `folder` (excluding
+   * direct children). Optional fast path so `createCatalog` does not read
+   * every direct child's frontmatter a second time.
+   */
+  notesInSubfolders?(folder: string): NoteRef[]
+  /**
+   * Whether `folder` contains at least one markdown note at any depth, without
+   * reading frontmatter. Used by `rulesSource` to keep `notesInSubfolders`
+   * fallback identical to `notesUnder`.
+   */
+  hasNotesUnder?(folder: string): boolean
+  /**
    * The homebrew folder from the top of the vault (MYDND-234): where every
    * catalog also looks, at any depth, for a note carrying its bare kind tag.
    * Absent is none, and so is `''`, since `notesUnder('')` answers `[]`.

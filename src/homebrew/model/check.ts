@@ -2,7 +2,9 @@ import { noteProblems } from '@vault/derive/noteProblems.js'
 
 import { createCompendium } from '../../compendium'
 import { fromYaml, type NoteRef, type VaultSource } from '../../platform'
-import { effectFormProblems } from './effects'
+import { resolveToolSlug } from '@vault/derive/tools.js'
+
+import { effectFormProblems, type EffectForm } from './effects'
 import type { BuiltNote } from './emit'
 import type { BuilderForm } from './forms'
 import { BUILDER_CATALOG } from './kinds'
@@ -69,9 +71,48 @@ export function formProblems(form: BuilderForm): string[] {
       })
       break
     }
+    case 'species': {
+      if (form.sizes.length === 0) out.push('Pick a size.')
+      const speed = whole(form.speed)
+      if (speed === null || speed <= 0) out.push('The speed must be a whole number of feet above 0.')
+      if (form.darkvision.trim() !== '' && (whole(form.darkvision) ?? 0) <= 0) out.push('Darkvision must be a whole number of feet above 0, or blank.')
+      if (form.languageChoices.trim() !== '' && (whole(form.languageChoices) ?? -1) < 0) out.push('The languages of choice must be a whole number, or blank.')
+      out.push(...namedListProblems(form.traits, 'Trait'))
+      break
+    }
+    case 'background': {
+      if (form.abilities.length !== 0 && form.abilities.length !== 3) out.push('A background raises three scores, or none.')
+      const unknown = form.tools.filter(t => t.trim() !== '' && resolveToolSlug(t) === null)
+      for (const t of unknown) out.push(`"${t}" is not a tool the sheet knows. Pick one from the list.`)
+      break
+    }
+    case 'subclass': {
+      if (form.className.trim() === '' || form.classSource.trim() === '') out.push('Pick the class it belongs to.')
+      const named = form.features.filter(f => f.name.trim() !== '' || f.text.trim() !== '' || f.effects.length > 0)
+      out.push(...namedListProblems(named, 'Feature'))
+      named.forEach((f, i) => {
+        const level = whole(f.level)
+        if (level === null || level < 1 || level > 20) out.push(`${f.name.trim() ? `"${f.name.trim()}"` : `Feature ${i + 1}`}: the level must be 1 to 20.`)
+      })
+      break
+    }
     case 'condition':
+    case 'language':
       break
   }
+  return out
+}
+
+/** A species' traits or a subclass's features: each one filled in needs a name, and its effects whole. */
+function namedListProblems(list: ReadonlyArray<{ name: string; text: string; effects: EffectForm[] }>, noun: string): string[] {
+  const out: string[] = []
+  list
+    .filter(t => t.name.trim() !== '' || t.text.trim() !== '' || t.effects.length > 0)
+    .forEach((t, i) => {
+      const label = t.name.trim() ? `"${t.name.trim()}"` : `${noun} ${i + 1}`
+      if (t.name.trim() === '') out.push(`${label} needs a name.`)
+      t.effects.forEach((e, j) => out.push(...effectFormProblems(e).map(p => `${label}, effect ${j + 1}: ${p}`)))
+    })
   return out
 }
 
@@ -137,6 +178,12 @@ const ROW_FIELDS: Record<BuiltNote['kind'], ReadonlyArray<[field: string, key: s
     ['upcastEvery', 'upcast_every', 1],
   ],
   condition: [],
+  language: [
+    ['category', 'language_type', null],
+    ['script', 'script', null],
+    ['typicalSpeakers', 'typical_speakers', []],
+    ['origin', 'origin', null],
+  ],
   item: [
     ['itemType', 'item_type', null],
     ['costCp', 'cost_cp', null],
@@ -172,12 +219,26 @@ const ROW_FIELDS: Record<BuiltNote['kind'], ReadonlyArray<[field: string, key: s
     ['benefitCount', 'benefit_count', null],
     ['modelledCount', 'modelled_count', null],
   ],
+  species: [
+    ['size', 'size', null],
+    ['speed', 'speed', null],
+    ['darkvision', 'darkvision', null],
+  ],
+  background: [
+    ['originFeat', 'origin_feat', null],
+    ['abilities', 'abilities', []],
+    ['skillProficiencies', 'skill_proficiencies', []],
+  ],
+  subclass: [
+    ['className', 'class', null],
+    ['subclassTitle', 'subclass_title', null],
+  ],
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 /** The kinds `noteProblems` reads a fence of. */
-const PROBLEM_KINDS = new Set(['feat', 'item', 'magic-item'])
+const PROBLEM_KINDS = new Set(['feat', 'item', 'magic-item', 'species', 'background', 'subclass'])
 
 /**
  * What the catalog's reader says is wrong with `built`, a sentence each. Empty
@@ -205,7 +266,7 @@ export async function readBackProblems(built: BuiltNote): Promise<string[]> {
     if (!same(detail.fence, built.fence)) out.push(`Its ${built.fenceLang} block would not read back as written.`)
   }
   if (PROBLEM_KINDS.has(built.kind)) {
-    out.push(...noteProblems(built.kind as 'feat' | 'item' | 'magic-item', detail?.fence ?? null, fm))
+    out.push(...noteProblems(built.kind as 'feat' | 'item' | 'magic-item' | 'species' | 'background' | 'subclass', detail?.fence ?? null, fm))
   }
   return out
 }

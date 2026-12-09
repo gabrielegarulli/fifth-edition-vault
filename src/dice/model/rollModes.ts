@@ -112,7 +112,7 @@ function abilityCode(value: unknown): string | null {
 /**
  * The `trigger` an effect carries when it holds only on a save to keep
  * concentrating. The exporter writes War Caster's Concentration benefit with
- * exactly this phrase (`localFeatEffects.ts` in `C:\DnD\5etools\mcp-server`,
+ * exactly this phrase (`localFeatEffects.ts` in `C:\DnD\5etools\dnd-rules-engine`,
  * MYDND-118); matched whole, never as a substring of some other prose.
  */
 export const CONCENTRATION_TRIGGER = 'to maintain concentration'

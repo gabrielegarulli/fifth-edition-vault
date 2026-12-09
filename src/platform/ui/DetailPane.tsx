@@ -36,7 +36,7 @@ export function DetailPane({
     <>
       <div className="flex shrink-0 items-start gap-2 border-b border-background-modifier-border px-3 py-2">
         <div className="min-w-0 flex-1">
-          <h3 className="truncate text-ui-medium font-semibold text-normal">{title}</h3>
+          <h2 className="truncate text-ui-medium font-semibold text-normal">{title}</h2>
           {subtitle && <div className="mt-0.5 text-smaller text-muted">{subtitle}</div>}
         </div>
         <button
@@ -75,7 +75,7 @@ export function Section({ title, children }: { title?: string; children: ReactNo
   return (
     <section className="mt-3 border-t border-background-modifier-border pt-2.5 first:mt-0 first:border-none first:pt-0">
       {title && (
-        <h4 className="mb-1 text-smallest uppercase tracking-wider text-faint">{title}</h4>
+        <h3 className="mb-1 text-smallest uppercase tracking-wider text-faint">{title}</h3>
       )}
       {children}
     </section>

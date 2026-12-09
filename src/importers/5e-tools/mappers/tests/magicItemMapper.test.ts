@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { noteProblems } from '@vault/derive/noteProblems.js'
 import {
   cleanMagicItemInlineTags,
   importItems,
@@ -6,7 +7,14 @@ import {
   mapMagicItemRecord,
   type ItemVault,
 } from '../../'
-import { DEFAULT_NOTE_FOLDERS } from '../../../../platform'
+import { DEFAULT_NOTE_FOLDERS, parseNote } from '../../../../platform'
+import { FiveEToolsImportCoordinator } from '../../importCoordinator'
+
+/** Imports one file through the loader, as the plugin's Import does. */
+async function importFolder(vault: ItemVault, file: string) {
+  const adapter: ItemVault = { ...vault, exists: async path => path === file || vault.exists(path) }
+  return new FiveEToolsImportCoordinator(adapter).import(file)
+}
 
 const bagOfHolding = {
   name: 'Bag of Holding',
@@ -86,7 +94,7 @@ const beltOfGiantStrength = {
 }
 
 describe('magic item mapper', () => {
-  it('maps standard magic items with frontmatter and vault-item metadata', async () => {
+  it('maps standard magic items with frontmatter and vault-magic-item metadata', async () => {
     const mapped = await mapItem(bagOfHolding)
     const markdown = mapped.markdown
     expect(mapped.kind).toBe('magicItem')
@@ -101,10 +109,9 @@ describe('magic item mapper', () => {
     expect(markdown).not.toContain('  - "item"\n')
     expect(markdown).not.toContain('item/magic')
     expect(markdown).not.toContain('srd-5-2-1')
-    expect(markdown).toContain('*Wondrous Item, uncommon | Source: XDMG*')
+    expect(markdown).toContain('*Uncommon | Source: XDMG*')
     expect(markdown).toContain('This bag has an extradimensional space.')
-    expect(markdown).not.toContain('```vault-item')
-    expect(markdown).not.toContain('```vault-magic-item')
+    expect(markdown).toContain('```vault-magic-item\nweight: 15\n```')
     expect(markdown).toMatch(/export_hash: "sha256-[0-9a-f]{12}"/)
   })
 
@@ -125,10 +132,10 @@ describe('magic item mapper', () => {
     expect(markdown).toContain('  - "Magic Missile (1 charge)"')
     expect(markdown).toContain('  - "Fireball (5 charges)"')
     expect(markdown).toContain('```vault-magic-item')
-    expect(markdown).toContain('  - type: "ac_bonus"\n    amount: 2')
-    expect(markdown).toContain('  - type: "weapon_attack_bonus"\n    amount: 2')
-    expect(markdown).toContain('  - type: "weapon_damage_bonus"\n    amount: 2')
-    expect(markdown).toContain('  - type: "spell_attack_bonus"\n    amount: 2')
+    // The flat bonuses stay frontmatter, which the sheet states itself; as
+    // fence effects they would apply always (MYDND-292, MYDND-333).
+    expect(markdown).not.toContain('type: "ac_bonus"')
+    expect(markdown).not.toContain('type: "weapon_attack_bonus"')
     expect(markdown).toContain('| Spell | Charge Cost |')
     expect(markdown).toContain('| Magic Missile | 1 |')
     expect(markdown).toContain('| Cone Of Cold | 5 |')
@@ -159,11 +166,12 @@ describe('magic item mapper', () => {
           { ...bagOfHolding, name: 'Skipped SRD Item', srd52: true },
         ],
       }),
+      process: async () => { throw new Error('no update expected') },
       create: async path => {
         created.push(path)
       },
     }
-    await expect(importItems(vault, 'items.json', DEFAULT_NOTE_FOLDERS)).resolves.toEqual({ imported: 1, skipped: 1 })
+    await expect(importItems(vault, 'items.json', DEFAULT_NOTE_FOLDERS)).resolves.toEqual({ imported: 1, updated: 0, skipped: 1, reprinted: 0 })
     expect(created).toEqual(['Homebrew/5etools/magic-items/bag-of-holding.md'])
   })
 
@@ -237,9 +245,9 @@ describe('magic item mapper', () => {
     })
     expect(ring.markdown).toContain('item_type: "Ring"')
     expect(ring.markdown).not.toContain('wondrous: true')
-    expect(ring.markdown).toContain('*Ring, rare (requires attunement) | Source: DMG*')
-    expect(ring.markdown).toContain('```vault-magic-item')
-    expect(ring.markdown).toContain('  - type: "ac_bonus"\n    amount: 1')
+    expect(ring.markdown).toContain('*Rare | Source: DMG*')
+    expect(ring.markdown).toContain('bonus_ac: "+1"')
+    expect(ring.markdown).not.toContain('type: "ac_bonus"')
 
     const genericMagic = await mapMagicItemRecord({
       name: 'Mystery Relic',
@@ -255,6 +263,7 @@ describe('magic item mapper', () => {
     const created: Record<string, string> = {}
     const vault: ItemVault = {
       exists: async path => path in created,
+      process: async () => { throw new Error('no update expected') },
       list: async () => ({ files: [], folders: [] }),
       read: async () => JSON.stringify({
         magicvariant: [
@@ -330,7 +339,10 @@ describe('magic item mapper', () => {
       },
     }
 
-    await expect(importItems(vault, 'magicvariants.json', DEFAULT_NOTE_FOLDERS)).resolves.toEqual({ imported: 3, skipped: 1 })
+    // Variants are flattened, and their copies resolved, by the loader: a
+    // folder import, as the plugin runs it (MYDND-333).
+    const report = await importFolder(vault, 'magicvariants.json')
+    expect(report).toMatchObject({ imported: 3, skipped: 1, reprinted: 1, unresolved: 0 })
     expect(Object.keys(created).sort()).toEqual([
       'Homebrew/5etools/magic-items/acheron-blade.md',
       'Homebrew/5etools/magic-items/base-guardian-blade.md',
@@ -341,8 +353,8 @@ describe('magic item mapper', () => {
     expect(acheron).toContain('item_type: "Weapon"')
     expect(acheron).not.toContain('wondrous: true')
     expect(acheron).toContain('You gain a +1 bonus to attack and damage rolls made with this magic weapon.')
-    expect(acheron).toContain('  - type: "weapon_attack_bonus"\n    amount: 1')
-    expect(acheron).toContain('  - type: "weapon_damage_bonus"\n    amount: 1')
+    expect(acheron).toContain('bonus_weapon: "+1"')
+    expect(acheron).not.toContain('type: "weapon_attack_bonus"')
 
     const studious = created['Homebrew/5etools/magic-items/studious-guardian-blade.md']
     expect(studious).toContain('rarity: "rare"')
@@ -354,6 +366,7 @@ describe('magic item mapper', () => {
     const created: Record<string, string> = {}
     const vault: ItemVault = {
       exists: async path => path in created,
+      process: async () => { throw new Error('no update expected') },
       list: async () => ({ files: [], folders: [] }),
       read: async () => JSON.stringify({
         item: [
@@ -404,7 +417,9 @@ describe('magic item mapper', () => {
       },
     }
 
-    await expect(importItems(vault, 'items.json', DEFAULT_NOTE_FOLDERS)).resolves.toEqual({ imported: 2, skipped: 0 })
+    // The two item groups are written too, as variant groups (MYDND-292).
+    const report = await importFolder(vault, 'items.json')
+    expect(report).toMatchObject({ imported: 4, skipped: 0 })
 
     const tattoo = created['Homebrew/5etools/magic-items/acid-absorbing-tattoo.md']
     expect(tattoo).toContain('Produced by a special needle, this magic tattoo features designs that emphasize one color.')
@@ -415,5 +430,84 @@ describe('magic item mapper', () => {
     const potion = created['Homebrew/5etools/magic-items/potion-of-fire-resistance.md']
     expect(potion).toContain('item_type: "Potion"')
     expect(potion).toContain('When you drink this potion, you gain resistance to one type of damage for 1 hour.')
+  })
+})
+
+// MYDND-292: the fence the catalog reads, and what it carries.
+describe('magic item mapper: effects, casts and flags', () => {
+  const fenceOf = (markdown: string): Record<string, unknown> => {
+    const match = /```vault-magic-item\n([\s\S]*?)\n```/.exec(markdown)
+    if (!match) throw new Error('no vault-magic-item fence')
+    return parseNote(`---\n${match[1]}\n---\n`).frontmatter
+  }
+
+  it('writes structured effects into the vault-magic-item fence, and leaves the flat bonuses to frontmatter', async () => {
+    const markdown = (await mapMagicItemRecord({
+      name: 'Robe of the Archmagi',
+      source: 'XDMG',
+      rarity: 'legendary',
+      wondrous: true,
+      reqAttune: 'by a sorcerer, warlock, or wizard',
+      bonusAc: '+2',
+      bonusSavingThrow: '+2',
+      bonusSpellSaveDc: '+2',
+      bonusSpellAttack: '+2',
+      ability: { static: { int: 19 }, con: 2 },
+      resist: ['fire', { special: 'damage from traps' }],
+      conditionImmune: ['charmed'],
+      modifySpeed: { static: { fly: 60 }, equal: { climb: 'walk' } },
+      entries: ['A robe.'],
+    })).markdown
+
+    expect(markdown).not.toContain('```vault-item')
+    expect(fenceOf(markdown).effects).toEqual([
+      { type: 'ability_score_set', ability: 'int', score: 19 },
+      { type: 'ability_score_bonus', ability: 'con', amount: 2, max: 20 },
+      { type: 'resistance', value: 'fire' },
+      { type: 'condition_immunity', value: 'charmed' },
+      { type: 'spell_save_dc_bonus', amount: 2 },
+      { type: 'speed', mode: 'fly', amount: 60 },
+      { type: 'speed', mode: 'climb', equalsWalk: true },
+    ])
+    expect(parseNote(markdown).frontmatter.bonus_ac).toBe('+2')
+    expect(noteProblems('magic-item', fenceOf(markdown))).toEqual([])
+  })
+
+  it('writes no effects for a potion, or for a manual that raises a score once', async () => {
+    const potion = (await mapMagicItemRecord({ name: 'Potion of Hill Giant Strength', source: 'XDMG', type: 'P|XDMG', rarity: 'uncommon', ability: { static: { str: 21 } }, entries: ['Drink it.'] })).markdown
+    const manual = (await mapMagicItemRecord({ name: 'Manual of Bodily Health', source: 'XDMG', rarity: 'very rare', wondrous: true, ability: { con: 2 }, entries: ['Read it.'] })).markdown
+
+    expect(potion).not.toContain('effects:')
+    expect(manual).not.toContain('effects:')
+  })
+
+  it('writes casts as parseCast reads them, the flags, the value, and the base item', async () => {
+    const note = parseNote((await mapMagicItemRecord(staffOfPower)).markdown)
+
+    expect(note.frontmatter.casts).toEqual([
+      'Magic Missile (1 charge)',
+      'Ray of Enfeeblement (1 charge)',
+      'Fireball (5 charges)',
+      'Cone of Cold (5 charges)',
+    ])
+    expect(note.frontmatter.staff).toBe(true)
+    expect(note.frontmatter.sentient).toBeUndefined()
+    expect(fenceOf(note.body ?? '').base_item).toBe('quarterstaff')
+
+    const sentient = parseNote((await mapMagicItemRecord({
+      name: 'Blackrazor',
+      source: 'DMG',
+      type: 'M',
+      rarity: 'legendary',
+      sentient: true,
+      value: 5000000,
+      baseItem: 'greatsword|phb',
+      attachedSpells: { will: ['haste|phb'], daily: { '1e': ['fly|phb'] }, other: ['speak with dead'] },
+      entries: ['A sword.'],
+    })).markdown)
+    expect(sentient.frontmatter.sentient).toBe(true)
+    expect(sentient.frontmatter.value_cp).toBe(5000000)
+    expect(sentient.frontmatter.casts).toEqual(['Haste (at will)', 'Fly (1/day)', 'Speak with Dead'])
+    expect(fenceOf(sentient.body ?? '').base_item).toBe('greatsword')
   })
 })

@@ -36,6 +36,12 @@ describe('actionRolls — attack bonuses', () => {
     expect(actionRolls('*Melee Attack Roll:* -1, reach 5 ft.').attack).toBe(-1)
   })
 
+  it('reads 2014 weapon and spell attack wording too', () => {
+    expect(actionRolls('*Melee Weapon Attack:* +10 to hit, reach 10 ft., one target.').attack).toBe(10)
+    expect(actionRolls('*Ranged Spell Attack:* +7 to hit, range 60 ft., one target.').attack).toBe(7)
+    expect(actionRolls('*Melee or Ranged Weapon Attack:* +4 to hit, reach 5 ft.').attack).toBe(4)
+  })
+
   it('is null for an action that imposes a save rather than making an attack', () => {
     // A DC is not a roll. Nobody rolls it, and offering it as one would put a
     // clickable 16 on a line that reads "DC 16".

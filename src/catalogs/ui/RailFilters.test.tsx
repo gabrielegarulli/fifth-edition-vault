@@ -31,7 +31,7 @@ describe('FilterGroup (MYDND-163)', () => {
         <span>Strength</span>
       </FilterGroup>,
     )
-    expect(screen.getByRole('heading', { name: /^Raises/ }).tagName).toBe('H3')
+    expect(screen.getByRole('heading', { name: /^Raises/ }).tagName).toBe('H2')
   })
 
   it('says what a folded filter is still doing, and only once it is folded', () => {

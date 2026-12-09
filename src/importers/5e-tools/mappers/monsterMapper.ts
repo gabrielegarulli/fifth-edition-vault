@@ -23,6 +23,8 @@ import {
   sourceForMonster,
   titleJoin,
   walkSpeed,
+  movesOf,
+  speedText,
   type MonsterEntry,
 } from '../helpers/monsterHelpers'
 
@@ -46,12 +48,12 @@ export async function mapMonster(record: FiveEToolsRecord): Promise<MappedNote> 
   const legendary = Array.isArray(record.legendary) && record.legendary.length > 0
   const spellcasting = Array.isArray(record.spellcasting) && record.spellcasting.length > 0
   mergeSpellcasting(record.spellcasting, traits, actions, reactions, legendaryActions)
-  const senses = Array.isArray(record.senses)
+  const senses = normalizeMonsterTags(Array.isArray(record.senses)
     ? record.senses.filter((sense): sense is string => typeof sense === 'string').join(', ')
-    : typeof record.senses === 'string' ? record.senses : ''
-  const languages = Array.isArray(record.languages)
+    : typeof record.senses === 'string' ? record.senses : '')
+  const languages = normalizeMonsterTags(Array.isArray(record.languages)
     ? record.languages.filter((language): language is string => typeof language === 'string').join(', ')
-    : typeof record.languages === 'string' ? record.languages : ''
+    : typeof record.languages === 'string' ? record.languages : '')
   const crTag = `cr${cr.replaceAll('/', '-')}`
   const tags = [
     'monster',
@@ -72,6 +74,8 @@ export async function mapMonster(record: FiveEToolsRecord): Promise<MappedNote> 
     ac: armorClass(record.ac),
     hp: hitPoints(record.hp),
     speed: walkSpeed(record.speed),
+    speedText: speedText(record.speed),
+    moves: movesOf(record.speed),
     hitDice: hitDice(record.hp),
     initiative: initiativeString(record),
     alignment: alignmentName(record.alignment),

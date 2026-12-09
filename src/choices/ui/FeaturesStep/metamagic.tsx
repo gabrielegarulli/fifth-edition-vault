@@ -1,14 +1,16 @@
+import { mergeMetamagicOptions } from '../../model/choices'
 import { SlotSelects } from '../fields'
 
 import type { PickerProps } from './types'
-import { NoteText, type NamedOption, optionsOf } from './shared'
+import { NoteText, type NamedOption } from './shared'
 
 // Metamagic options.
 // One file of the Features step (MYDND-197); index.ts says what the step is.
 
 /** Metamagic — `count` options, none taken twice across the class's three grants. */
-export function MetamagicPicker({ item, answer, set, draft }: PickerProps) {
-  const options = optionsOf(item)
+export function MetamagicPicker({ item, answer, set, draft, optionalFeatures }: PickerProps) {
+  const level = draft.classes[item.classIndex]?.level ?? 1
+  const options = mergeMetamagicOptions(item, optionalFeatures, level)
   const count = Number(item.feature.choices?.count ?? 2)
   const picks = ((answer as { metamagic?: NamedOption[] } | undefined)?.metamagic ?? []).map(p => p.name)
   const elsewhere = new Set(

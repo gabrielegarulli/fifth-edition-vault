@@ -25,6 +25,24 @@ describe('stripPreamble', () => {
     )
   })
 
+  // `lore/backgrounds/acolyte.md`: the list is the background's tools and
+  // equipment, which no frontmatter key carries (MYDND-306).
+  it('keeps the property list when asked to', () => {
+    const prose = [
+      '# Acolyte',
+      '',
+      "*Charisma/Intelligence/Wisdom · Magic Initiate (Cleric) | Source: XPHB (5.5e)*",
+      '',
+      "- **Tool Proficiency:** Calligrapher's Supplies",
+      '- **Equipment:** Choose A or B: (A) Robe, 8 GP; or (B) 50 GP',
+    ].join('\n')
+
+    expect(stripPreamble(prose, { keepProperties: true })).toBe(
+      "- **Tool Proficiency:** Calligrapher's Supplies\n- **Equipment:** Choose A or B: (A) Robe, 8 GP; or (B) 50 GP",
+    )
+    expect(stripPreamble(prose)).toBe('')
+  })
+
   // `lore/classes/bard.md`: the first real paragraph is bold-led, and bold is
   // not what the property rule keys on.
   it('keeps a bold-led paragraph that is prose, not a property', () => {

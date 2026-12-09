@@ -131,7 +131,7 @@ export function FeatQuestions({
   canvas?: boolean
 }) {
   const compendium = useCompendium()
-  const spells = useCatalogRows(() => compendium.spells.list())
+  const spells = useCatalogRows(() => compendium.spells.list(), compendium.spells)
   const spellsFor = (list: string) => {
     const want = list.trim().toLowerCase()
     return spells.filter(s => s.classes.some(c => c.trim().toLowerCase() === want))

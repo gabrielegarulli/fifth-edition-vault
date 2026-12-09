@@ -1,4 +1,4 @@
-import type { FeatRow, ItemRow, MagicItemRow, SpellRow } from '../../compendium'
+import type { BackgroundRow, FeatRow, ItemRow, MagicItemRow, SpeciesRow, SpellRow, SubclassRow } from '../../compendium'
 import type { StateVault } from '../../platform'
 import { formProblems, noteCompendium, readBackProblems } from '../model/check'
 import { nameClash, notePath, type NamedRow } from '../model/destination'
@@ -10,6 +10,7 @@ import { createHomebrewNote } from './create'
 /**
  * The notes a D&D Beyond conversion found none for, written on its save
  * (MYDND-273, ADR 0014's amendment): a feat, spell, item or magic item each,
+ * and since MYDND-308 a species, background or subclass stub,
  * empty shells the GM fills in from the catalog page with Edit.
  *
  * Each goes through what a builder's Save goes through, and nothing less: the
@@ -24,7 +25,7 @@ import { createHomebrewNote } from './create'
  * all: the conversion matches the row that is there.
  */
 
-export type ImportedKind = 'feat' | 'spell' | 'item' | 'magic-item'
+export type ImportedKind = 'feat' | 'spell' | 'item' | 'magic-item' | 'species' | 'background' | 'subclass'
 
 export const IMPORTED_SUBFOLDER = 'Imported from D&D Beyond'
 
@@ -42,6 +43,9 @@ interface RowOf {
   spell: SpellRow
   item: ItemRow
   'magic-item': MagicItemRow
+  species: SpeciesRow
+  background: BackgroundRow
+  subclass: SubclassRow
 }
 
 export type ImportedOutcome = {

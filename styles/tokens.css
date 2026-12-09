@@ -1,0 +1,114 @@
+/* tokens.css: The Tailwind 4 theme: `@theme`, the tokens over Obsidian's variables, and the `border*` utilities. Imported, in order, by index.css. */
+
+@theme {
+  --color-*: initial;
+  --text-*: initial;
+  --radius-*: initial;
+  --z-index-*: initial;
+  --font-weight-*: initial;
+
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  /* Obsidian base palette: renamed to avoid self-reference collision with Obsidian's --color-base-* */
+  --color-obs-base-00: var(--color-base-00);
+  --color-obs-base-05: var(--color-base-05);
+  --color-obs-base-10: var(--color-base-10);
+  --color-obs-base-20: var(--color-base-20);
+  --color-obs-base-25: var(--color-base-25);
+  --color-obs-base-30: var(--color-base-30);
+  --color-obs-base-35: var(--color-base-35);
+  --color-obs-base-40: var(--color-base-40);
+  --color-obs-base-50: var(--color-base-50);
+  --color-obs-base-60: var(--color-base-60);
+  --color-obs-base-70: var(--color-base-70);
+  --color-obs-base-100: var(--color-base-100);
+
+  /* Obsidian theme colors: renamed to avoid collision with Obsidian's --color-* */
+  --color-obs-red: var(--color-red);
+  --color-obs-orange: var(--color-orange);
+  --color-obs-yellow: var(--color-yellow);
+  --color-obs-green: var(--color-green);
+  --color-obs-cyan: var(--color-cyan);
+  --color-obs-blue: var(--color-blue);
+  --color-obs-purple: var(--color-purple);
+  --color-obs-pink: var(--color-pink);
+
+  /* Background tokens */
+  --color-background-primary: var(--background-primary);
+  --color-background-primary-alt: var(--background-primary-alt);
+  --color-background-secondary: var(--background-secondary);
+  --color-background-secondary-alt: var(--background-secondary-alt);
+  --color-background-modifier-hover: var(--background-modifier-hover);
+  --color-background-modifier-border: var(--background-modifier-border);
+  --color-background-modifier-border-hover: var(--background-modifier-border-hover);
+  --color-background-modifier-border-focus: var(--background-modifier-border-focus);
+  --color-background-modifier-error: var(--background-modifier-error);
+  --color-background-modifier-success: var(--background-modifier-success);
+  --color-background-modifier-form-field: var(--background-form-field);
+
+  /* Interactive tokens */
+  --color-interactive-normal: var(--interactive-normal);
+  --color-interactive-hover: var(--interactive-hover);
+  --color-interactive-accent: var(--interactive-accent);
+  --color-interactive-accent-hover: var(--interactive-accent-hover);
+
+  /* Text colors */
+  --color-normal: var(--text-normal);
+  --color-muted: var(--text-muted);
+  --color-faint: var(--text-faint);
+  --color-on-accent: var(--text-on-accent);
+  --color-success: var(--text-success);
+  --color-warning: var(--text-warning);
+  --color-error: var(--text-error);
+  --color-accent: var(--text-accent);
+  --color-accent-hover: var(--text-accent-hover);
+
+  /* Border radius: renamed to avoid collision with Obsidian's --radius-* */
+  --radius-none: 0;
+  --radius-obs-s: var(--radius-s);
+  --radius-obs-m: var(--radius-m);
+  --radius-obs-l: var(--radius-l);
+  --radius-obs-xl: var(--radius-xl);
+  --radius-full: 9999px;
+
+  /* Stacking layers */
+  --z-index-tooltip: var(--layer-tooltip);
+  --z-index-menu: var(--layer-menu);
+  --z-index-notice: var(--layer-notice);
+  --z-index-modal: var(--layer-modal);
+  --z-index-popover: var(--layer-popover);
+  --z-index-cover: var(--layer-cover);
+
+  /* 16px minimum font floor */
+  --text-smallest: max(16px, var(--font-smallest));
+  --text-smaller: max(16px, var(--font-smaller));
+  --text-small: max(16px, var(--font-small));
+  --text-text: max(16px, var(--font-text-size));
+  --text-ui-smaller: max(16px, var(--font-ui-smaller));
+  --text-ui-small: max(16px, var(--font-ui-small));
+  --text-ui-medium: max(18px, var(--font-ui-medium));
+  --text-ui-larger: max(22px, var(--font-ui-larger));
+
+  /* Font weights */
+  --font-weight-normal: var(--font-normal);
+  --font-weight-medium: var(--font-medium);
+  --font-weight-semibold: var(--font-semibold);
+  --font-weight-bold: var(--font-bold);
+
+  /* Obsidian's monospace stack, for numbers that roll (MYDND-44). */
+  --font-mono: var(--font-monospace);
+}
+
+@utility border {
+  border-width: var(--border-width);
+}
+@utility border-b {
+  border-bottom-width: var(--border-width);
+}
+@utility border-t {
+  border-top-width: var(--border-width);
+}
+@utility border-l {
+  border-left-width: var(--border-width);
+}

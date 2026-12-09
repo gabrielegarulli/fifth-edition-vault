@@ -104,7 +104,7 @@ export default function GmLogPage() {
     <div ref={paneRef} className="bst">
       <header className={narrow ? 'bst-header bst-header--narrow' : 'bst-header'}>
         <div className="bst-titles">
-          <h2 className="bst-title">Log</h2>
+          <h1 className="bst-title">Log</h1>
           <span className="bst-count">
             {activeCampaignId} · {allDays.length} {allDays.length === 1 ? 'day' : 'days'}
           </span>
@@ -132,7 +132,7 @@ export default function GmLogPage() {
       <div className="bst-body">
         {!narrow && (
           <nav aria-label="Days" className="my-dnd-vault__scroll bst-rail bst-log-days">
-            <h3 className="bst-label">Days</h3>
+            <h2 className="bst-label">Days</h2>
             {allDays.length === 0 && <p className="bst-note">Nothing logged yet.</p>}
             {allDays.map(d => {
               const n = byDay.get(d)?.length ?? null
@@ -152,7 +152,7 @@ export default function GmLogPage() {
           </nav>
         )}
 
-        <main className="my-dnd-vault__scroll bst-log-main">
+        <div className="my-dnd-vault__scroll bst-log-main">
           <div className="bst-log-compose">
             <input
               type="text"
@@ -193,7 +193,7 @@ export default function GmLogPage() {
           </div>
 
           <div className="bst-log-dayhead">
-            <h3 className="bst-shelf-title">{longDay(day)}</h3>
+            <h2 className="bst-shelf-title">{longDay(day)}</h2>
             {titleOf(day) && <span className="bst-shelf-when">{titleOf(day)}</span>}
             <span className="bst-spacer" />
             <button type="button" className="bst-plain bst-link" onClick={() => openNote(app, dayPath)}>
@@ -231,13 +231,13 @@ export default function GmLogPage() {
               ))}
             </ol>
           )}
-        </main>
+        </div>
 
         {!narrow && (
           <aside aria-label="This day" className="my-dnd-vault__scroll bst-party-aside bst-log-aside">
             <div className="bst-budget">
               <section aria-label="Kinds this day" className="bst-col">
-                <h3 className="bst-label">This day</h3>
+                <h2 className="bst-label">This day</h2>
                 <dl className="bst-log-totals">
                   <Total label="ENTRIES" value={dayEntries.length} />
                   {ACTIVITY_KINDS.filter(k => countOf(k) > 0)
@@ -249,7 +249,7 @@ export default function GmLogPage() {
               </section>
               {people.length > 0 && (
                 <section aria-label="Who" className="bst-col">
-                  <h3 className="bst-label">Who</h3>
+                  <h2 className="bst-label">Who</h2>
                   {people.map(p => (
                     <label key={p} className="bst-check">
                       <input

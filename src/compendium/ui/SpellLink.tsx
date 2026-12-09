@@ -44,7 +44,7 @@ export interface SpellIndex {
  */
 export function useSpellIndex(): SpellIndex | null {
   const compendium = useOptionalCompendium()
-  const rows = useCatalogRows(() => (compendium ? compendium.spells.list() : []))
+  const rows = useCatalogRows(() => (compendium ? compendium.spells.list() : []), compendium?.spells)
   return useMemo(() => {
     if (!compendium) return null
     const byId = new Map<string, SpellRow>()

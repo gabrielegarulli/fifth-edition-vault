@@ -17,6 +17,7 @@ export const ORDER = [
   ['builder'],
   ['catalogs'],
   ['gm'],
+  ['search'],
   ['homebrew'],
   ['ddbConvert'],
   ['app'],

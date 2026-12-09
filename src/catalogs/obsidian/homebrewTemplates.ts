@@ -11,7 +11,7 @@ import {
 
 /**
  * "Add homebrew templates" (MYDND-236), in both editions: a dialog asks for a
- * folder, then the twenty-one templates are written into it for Obsidian's core
+ * folder, then the twenty-three templates are written into it for Obsidian's core
  * Templates plugin. What is written and what is refused is
  * `compendium/model/homebrewTemplates.ts`; the write is
  * `compendium/store/templates.ts`, which never writes over a file.
@@ -87,7 +87,7 @@ class TemplatesFolderModal extends Modal {
     this.contentEl.createEl('p', {
       cls: 'setting-item-description',
       text:
-        'Writes a minimal and a full template for each kind of rules note, and a subclass that casts, twenty-one in all, with the name as {{title}} for ' +
+        'Writes a minimal and a full template for each kind of rules note, and a subclass that casts, twenty-three in all, with the name as {{title}} for ' +
         "Obsidian's Templates plugin. A file already at a template's name is left as it is. Keep the folder outside " +
         'your homebrew and rules folders, or every catalog would list the templates.',
     })

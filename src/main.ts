@@ -40,6 +40,8 @@ import {
 import { bumpVaultGeneration, ObsidianStateVault } from './platform/host'
 import { DEFAULT_DDB_SETTINGS, type DdbSettings, isLocalId } from './characterModel'
 import type { VaultCharacterJson } from './characterModel'
+import type { TypeTokenImages, TypeTokenKey } from './catalogs'
+import { DEFAULT_CLIP_FOLDER } from './spellEffects'
 import { VaultItemView, VIEW_TYPE } from './app/obsidian/view'
 import { Updates } from './app/obsidian/updates'
 import '../styles/index.css'
@@ -107,6 +109,19 @@ export interface MyDndVaultSettings {
    * about this install's authoring, not about a campaign (`state-layer.md`).
    */
   homebrewBuilders: BuilderSettings
+  /**
+   * The image each creature type's default token is made from (MYDND-290):
+   * vault paths, keyed by type and `other`. A key left out draws the plugin's
+   * own token. Here because it is this install's choice of art, read before
+   * any note is written, and no campaign's rule.
+   */
+  typeTokens: TypeTokenImages
+  /**
+   * Where the effect clips are, JB2A's library as a rule (MYDND-325): the
+   * folder the Effect picker browses. Read by the full edition only. Here
+   * because it is this install's art, as `typeTokens` is, and no campaign's.
+   */
+  clipsFolder: string
 }
 
 const DEFAULT_SETTINGS: MyDndVaultSettings = {
@@ -116,6 +131,8 @@ const DEFAULT_SETTINGS: MyDndVaultSettings = {
   embers: false,
   folders: DEFAULT_NOTE_FOLDERS,
   homebrewBuilders: {},
+  typeTokens: {},
+  clipsFolder: DEFAULT_CLIP_FOLDER,
 }
 
 export default class MyDndVaultPlugin extends Plugin {
@@ -173,6 +190,7 @@ export default class MyDndVaultPlugin extends Plugin {
       ddb: { ...DEFAULT_DDB_SETTINGS, ...stored?.ddb },
       folders: mergeNoteFolders(stored?.folders),
       homebrewBuilders: mergeBuilderSettings(stored?.homebrewBuilders),
+      typeTokens: { ...stored?.typeTokens },
     }
 
     this.addSettingTab(new MyDndVaultSettingTab(this.app, this))
@@ -363,6 +381,19 @@ export default class MyDndVaultPlugin extends Plugin {
   async setSettings(patch: Partial<MyDndVaultSettings>): Promise<void> {
     this.settings = { ...this.settings, ...patch }
     await this.saveData(this.settings)
+  }
+
+  /** Sets or clears (an empty path) the image one creature type's token is made from (MYDND-290). */
+  async setTypeToken(key: TypeTokenKey, path: string): Promise<void> {
+    const typeTokens: TypeTokenImages = { ...this.settings.typeTokens }
+    if (path === '') delete typeTokens[key]
+    else typeTokens[key] = path
+    await this.setSettings({ typeTokens })
+  }
+
+  /** The folder the Effect picker browses for clips (MYDND-325); blank goes back to JB2A's. */
+  async setClipsFolder(folder: string): Promise<void> {
+    await this.setSettings({ clipsFolder: folder.trim() || DEFAULT_CLIP_FOLDER })
   }
 
   /** Turns the Vault look on or off, and repaints every open pane at once. */

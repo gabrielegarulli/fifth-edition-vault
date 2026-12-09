@@ -1,36 +1,39 @@
 import type { NoteFoldersSettings } from '../../../platform'
 import { mapBackground } from '../mappers/backgroundMapper'
-import { fiveEToolsFolderFor } from '../index'
+import type { FiveEToolsEntityKind } from '../entityFolders'
 import type { FiveEToolsRecord, MappedNote } from '../types'
-import { EntityImporter, type ImportCounts, type WritableVault } from './entityImporter'
+import { EntityImporter, type ImportContext, type ImportCounts, type WritableVault } from './entityImporter'
 
 export type BackgroundVault = WritableVault
 
 export type BackgroundImportReport = ImportCounts
 
 /**
- * Imports current backgrounds from one 5e-tools JSON file.
+ * Imports backgrounds (fifth-edition-vault#38) into
+ * `<homebrew>/5etools/backgrounds`.
  */
 export class BackgroundImporter extends EntityImporter {
   protected readonly recordKeys = ['background']
   protected readonly entityName = 'background'
+  protected readonly kinds = ['background'] as const
 
   protected map(record: FiveEToolsRecord): Promise<MappedNote> {
     return mapBackground(record)
   }
 
-  protected folderFor(): string {
-    return fiveEToolsFolderFor('background', this.folders)
+  protected kindFor(): FiveEToolsEntityKind {
+    return 'background'
   }
 }
 
 /**
- * Imports current backgrounds from one 5e-tools JSON file.
+ * Imports backgrounds from resolved records, a parsed file or a vault path.
  *
- * @param vault   Writable vault adapter.
- * @param source  Vault path to a background JSON file, parsed container, or record array.
+ * @param vault Writable vault adapter.
+ * @param source Resolved records, a parsed container, or a JSON path.
  * @param folders Configured rules-folder settings.
  * @param onRecord Optional per-record progress callback.
+ * @param context What the coordinator knows across files.
  * @returns Import counts.
  */
 export async function importBackgrounds(
@@ -38,6 +41,7 @@ export async function importBackgrounds(
   source: string | Record<string, unknown> | FiveEToolsRecord[],
   folders: NoteFoldersSettings,
   onRecord?: (done: number, total: number) => void,
+  context?: ImportContext,
 ): Promise<BackgroundImportReport> {
-  return new BackgroundImporter(vault, folders).import(source, onRecord)
+  return new BackgroundImporter(vault, folders, context).import(source, onRecord)
 }

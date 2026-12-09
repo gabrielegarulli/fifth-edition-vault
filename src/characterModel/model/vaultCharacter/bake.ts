@@ -5,6 +5,7 @@ import { effectSourceIds, flattenResolvedEffects, proficiencyBaseline } from '@v
 import { subclassDicePool, withDicePool } from '@vault/derive/classTable.js'
 import { originFeatEffects } from '@vault/derive/originFeatChoices.js'
 import { speciesProficiencies, type DraftRace } from '@vault/derive/speciesChoices.js'
+import { featLanguageGrants, featureLanguageGrants, grantedLanguages, languageEffects } from '@vault/derive/languages.js'
 import { adjustmentEffects } from './adjustments'
 
 import type {
@@ -16,6 +17,7 @@ import type {
   FeatCatalog,
   SpeciesCatalog,
   SpellCatalog,
+  LanguageCatalog,
 } from '../../../compendium'
 import {
   additionalSpellsAnswer,
@@ -72,6 +74,12 @@ export interface BakeCatalogs {
    * so. Without it, a grant is a cantrip only when its entry is marked `#c`.
    */
   spells?: Pick<SpellCatalog, 'list'>
+  /**
+   * Read only for the names of the vault's own languages (MYDND-332), so a
+   * feature's "You know Gutterspeak" is a grant when a note says Gutterspeak
+   * is a language. Without it, only the SRD's tables are.
+   */
+  languages?: Pick<LanguageCatalog, 'list'>
 }
 
 export interface BakeResult {
@@ -85,9 +93,12 @@ export interface BakeResult {
    */
   abilityBonusSources: Array<string | null>
   /**
-   * The species' languages, fixed and picked (MYDND-243). Beside the effects
-   * rather than in them, because no effect type carries a language; the
-   * projection adds them to the background's.
+   * Every language the notes grant, fixed and picked: the species'
+   * (MYDND-243), then each class and subclass feature's and each feat's
+   * (MYDND-332, `derive/languages.js`). Beside the effects rather than read
+   * off them, because most grants are prose and a pick is in
+   * `json.languagePicks`; the projection adds them to Common and the
+   * background's.
    */
   languages: string[]
   /**
@@ -253,6 +264,15 @@ export function followedChoices(
   return out
 }
 
+/** The option rows a `feature_option` answer picked: those grant like features (MYDND-332). */
+const chosenOptions = (featureChoices: Record<string, unknown>): Set<string> =>
+  new Set(
+    Object.values(featureChoices)
+      .map(a => (a as { type?: unknown; optionId?: unknown } | null))
+      .filter(a => a?.type === 'feature_option' && typeof a.optionId === 'string')
+      .map(a => a!.optionId as string),
+  )
+
 const upToLevel = (features: readonly FenceFeature[] | undefined, level: number): FenceFeature[] =>
   (features ?? []).filter(f => typeof f?.level === 'number' && f.level <= level)
 
@@ -377,6 +397,8 @@ export async function bakeVaultCharacter(json: VaultCharacterJson, catalogs: Bak
     ...(json.featureChoices ?? {}),
   }
 
+  const known = (catalogs.languages?.list() ?? []).map(l => l.name)
+
   const flat = flattenResolvedEffects({
     feats,
     race,
@@ -410,7 +432,18 @@ export async function bakeVaultCharacter(json: VaultCharacterJson, catalogs: Bak
     ],
     proficiencyBaseline: proficiencyBaseline({ classRows, featureLists }),
     abilityBonusSources: abilityBonusSources(raw),
-    languages: race ? speciesProficiencies(race, json.race as DraftRace | null | undefined, 'language') : [],
+    languages: [
+      ...(race ? speciesProficiencies(race, json.race as DraftRace | null | undefined, 'language') : []),
+      // A homebrew species' trait may carry a `language_proficiency` effect (the note builder's).
+      ...languageEffects((race?.data as { effects?: unknown } | undefined)?.effects),
+      ...grantedLanguages(
+        [
+          ...featureLists.flatMap(rows => featureLanguageGrants(rows, { chosen: chosenOptions(featureChoices), known })),
+          ...featLanguageGrants(feats, { known }),
+        ],
+        json.languagePicks,
+      ),
+    ].filter((l, i, all) => all.findIndex(o => o.toLowerCase() === l.toLowerCase()) === i),
     missing,
   }
 }

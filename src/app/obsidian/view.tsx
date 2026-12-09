@@ -43,7 +43,7 @@ export const VIEW_TYPE = 'my-dnd-vault-view'
  * `.my-dnd-vault` on the root is load-bearing — it is the selector Tailwind's
  * `important` setting scopes every utility to. Without it no utility applies.
  */
-/** On the view root when the Vault look is on. `styles/index.css` keys every rule of it off this. */
+/** On the view root when the Vault look is on. `styles/vault-look.css` keys every rule of it off this. */
 export const VAULT_LOOK_CLASS = 'my-dnd-vault--vault-look'
 
 export class VaultItemView extends ItemView {
@@ -76,9 +76,13 @@ export class VaultItemView extends ItemView {
     this.pane = paneHost(plugin, () => this.leaf.getViewState().pinned === true)
   }
 
-  /** The route this tab shows — for the plugin, to find a tab already on a section. */
+  /**
+   * The section this tab shows — for the plugin, to find a tab already on a
+   * section. The pathname alone: a Conditions tab with a row open
+   * (`/conditions?open=prone`, MYDND-321) is still the Conditions tab.
+   */
   get route(): string {
-    return this.path
+    return this.path.split(/[?#]/)[0]
   }
 
   getViewType(): string {
@@ -111,7 +115,7 @@ export class VaultItemView extends ItemView {
   async onOpen(): Promise<void> {
     // Obsidian pads `.view-content`, which framed the ember background in a
     // strip of the theme's colour (MYDND-121). A class, which
-    // `styles/index.css` unpads (the directory refuses inline styles): the stylesheet can't reach it, because the scoping post-pass
+    // `styles/components.css` unpads (the directory refuses inline styles): the stylesheet can't reach it, because the scoping post-pass
     // prefixes every selector with `.my-dnd-vault`, and this is its parent.
     this.contentEl.addClass('my-dnd-vault-host')
     // `--frame`: the root that carries `App` and so `<main>`, which the
@@ -192,9 +196,14 @@ export class VaultItemView extends ItemView {
   }
 }
 
-/** Tells the view where its router went, so the tab's state follows it. */
+/**
+ * Tells the view where its router went, so the tab's state follows it. The
+ * query too (MYDND-321): a catalog's open row is `?open=<id>`, so a tab saved
+ * with a condition open reopens on it. Not the hash, which is a builder step
+ * a tab should not reopen on.
+ */
 function RouteReporter({ onChange }: { onChange: (path: string) => void }) {
-  const { pathname } = useLocation()
-  useEffect(() => onChange(pathname), [pathname, onChange])
+  const { pathname, search } = useLocation()
+  useEffect(() => onChange(pathname + search), [pathname, search, onChange])
   return null
 }

@@ -48,7 +48,7 @@ export interface SpellRow extends CatalogRow {
   damageTypes: string[]
   /**
    * The dice the spell rolls (MYDND-49) — derived keys the spell exporter writes
-   * from 5e.tools (`mcp-server` `scripts/lib/spellDice.ts`). All null on a note
+   * from 5e.tools (`dnd-rules-engine` `scripts/lib/spellDice.ts`). All null on a note
    * exported before that, which the Cast button reads as "nothing to roll".
    */
   damageDice: string | null
@@ -129,8 +129,9 @@ export function createSpells(source: VaultSource, parseYaml: ParseYaml): SpellCa
     },
   })
 
+  const nameCollator = new Intl.Collator()
   const byLevelThenName = (a: SpellRow, b: SpellRow) =>
-    a.level - b.level || a.name.localeCompare(b.name)
+    a.level - b.level || nameCollator.compare(a.name, b.name)
 
   const forClasses = (classNames: string[]): SpellRow[] => {
     const want = new Set(classNames.map(c => c.trim().toLowerCase()).filter(Boolean))

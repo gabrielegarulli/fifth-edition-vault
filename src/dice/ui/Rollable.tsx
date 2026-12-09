@@ -104,7 +104,7 @@ export function Rollable({
       // to "Obsidian owns how a control looks": a roll has to look like a roll
       // in every theme, and it is still the theme's own accent.
       className={className}
-      aria-label={`Roll ${label || value}`}
+      aria-label={label ? `Roll ${label}, ${value}` : `Roll ${value}`}
       title={marker ?? undefined}
       // `void`: `roll` resolves to the outcome since MYDND-16, and a clickable
       // number is the one caller with no use for it. Returning the promise from

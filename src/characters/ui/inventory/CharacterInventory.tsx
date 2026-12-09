@@ -41,12 +41,12 @@ import { Loadout } from './loadout'
 
 export interface CharacterInventoryProps {
   entry: RosterEntry
-  roster: readonly RosterEntry[]
+  roster: readonly Pick<RosterEntry, 'path' | 'name'>[]
 }
 
 export function CharacterInventory({ entry, roster }: CharacterInventoryProps) {
   const compendium = useCompendium()
-  const generation = useVaultGeneration()
+  const generation = useVaultGeneration({ match: path => path === entry.path })
   const campaign = useActiveCampaign()
   const loadout = campaign?.loadoutSystem === true
   const { inventory, loading } = useInventory(entry.path, generation)
@@ -56,8 +56,8 @@ export function CharacterInventory({ entry, roster }: CharacterInventoryProps) {
 
   // Catalog lookups go through `useCatalogRows` and a map — never `byId` in a
   // render, which walks every note in the folder (content-layer rule 1).
-  const items = useCatalogRows(() => compendium.items.list())
-  const magicItems = useCatalogRows(() => compendium.magicItems.list())
+  const items = useCatalogRows(() => compendium.items.list(), compendium.items)
+  const magicItems = useCatalogRows(() => compendium.magicItems.list(), compendium.magicItems)
   // `source` reads an item's fence when a write needs its dice or AC (MYDND-57).
   const catalogs = useMemo(
     () => ({ ...lookup(items, magicItems), source: itemDataSource(compendium) }),
@@ -97,7 +97,7 @@ export function CharacterInventory({ entry, roster }: CharacterInventoryProps) {
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-1.5" aria-label="Coin pouch">
+      <div role="group" className="flex flex-wrap items-center gap-1.5" aria-label="Coin pouch">
         {(['pp', 'gp', 'sp', 'cp'] as const).map(k => (
           <span key={k} className="chip-compact">
             <span className="text-smallest uppercase text-faint">{k}</span>

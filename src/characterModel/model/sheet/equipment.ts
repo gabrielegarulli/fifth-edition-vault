@@ -4,7 +4,8 @@ import { normalizeItemData } from '@vault/derive/itemData.js'
 import { sheetEquipment } from '@vault/derive/itemBenefits.js'
 import { isWeaponCatalogRow } from '@vault/derive/weaponActions.js'
 
-import { chargeCount, type ItemCatalog, type ItemFence, type MagicItemCatalog, type MagicItemRow } from '../../../compendium'
+import { chargeCount, type ItemCatalog, type ItemFence, type ItemRow, type MagicItemCatalog, type MagicItemRow } from '../../../compendium'
+import { nameKey } from '../../../platform'
 import {
   hydrateRow,
   type CharacterInventory,
@@ -37,6 +38,12 @@ export type EquippedRow = HydratedRow
 export interface ItemDataSource {
   item(key: string): Promise<ItemCatalogLookupInfo | null>
   magicItem(key: string): Promise<MagicItemCatalogLookupInfo | null>
+  /**
+   * Optional per-batch view (used across one `roster.entries()` or
+   * `preloadCatalogs` pass) that indexes the item catalogs once and caches
+   * resolved notes instead of re-scanning every folder per equipped item.
+   */
+  snapshot?(): ItemDataSource
 }
 
 /**
@@ -66,27 +73,74 @@ export function itemDataFromFence(fence: ItemFence | null | undefined): Record<s
   })
 }
 
+/** Indexes a catalog's rows by id and normalised name once per batch. */
+function indexCatalog<R extends { id: string; name: string }>(rows: readonly R[]) {
+  const byId = new Map<string, R>()
+  const byName = new Map<string, R>()
+  for (const row of rows) {
+    if (!byId.has(row.id)) byId.set(row.id, row)
+    const k = nameKey(row.name)
+    if (!byName.has(k)) byName.set(k, row)
+  }
+  return (key: string): R | undefined => byId.get(key) ?? byName.get(nameKey(key))
+}
+
 /** The source over the content layer's two item catalogs. */
 export function itemDataSource(content: { items: ItemCatalog; magicItems: MagicItemCatalog }): ItemDataSource {
-  const item = async (key: string): Promise<ItemCatalogLookupInfo | null> => {
-    const row = content.items.byId(key) ?? content.items.byName(key)
-    if (!row) return null
-    const fence = (await content.items.detail(row.id))?.fence ?? null
-    return {
-      id: row.id,
-      name: row.name,
-      itemType: row.itemType,
-      weaponCategory: row.weaponCategory,
-      costCp: row.costCp,
-      data: itemDataFromFence(fence),
+  const build = (indexed: boolean): ItemDataSource => {
+    let findItem: ((key: string) => ItemRow | undefined) | null = null
+    let findMagic: ((key: string) => MagicItemRow | undefined) | null = null
+    const itemCache = indexed ? new Map<string, Promise<ItemCatalogLookupInfo | null>>() : null
+    const magicCache = indexed ? new Map<string, Promise<MagicItemCatalogLookupInfo | null>>() : null
+
+    const lookupItem = (key: string): ItemRow | undefined => {
+      if (indexed && typeof content.items.list === 'function') {
+        if (!findItem) findItem = indexCatalog(content.items.list())
+        return findItem(key)
+      }
+      return content.items.byId(key) ?? content.items.byName(key)
     }
-  }
-  return {
-    item,
-    async magicItem(key) {
-      const row = content.magicItems.byId(key) ?? content.magicItems.byName(key)
+
+    const lookupMagic = (key: string): MagicItemRow | undefined => {
+      if (indexed && typeof content.magicItems.list === 'function') {
+        if (!findMagic) findMagic = indexCatalog(content.magicItems.list())
+        return findMagic(key)
+      }
+      return content.magicItems.byId(key) ?? content.magicItems.byName(key)
+    }
+
+    const loadItem = async (key: string): Promise<ItemCatalogLookupInfo | null> => {
+      const row = lookupItem(key)
       if (!row) return null
-      const fence = ((await content.magicItems.detail(row.id))?.fence ?? null)
+      const detail = content.items.detailFor ? await content.items.detailFor(row) : await content.items.detail(row.id)
+      const fence = detail?.fence ?? null
+      return {
+        id: row.id,
+        name: row.name,
+        itemType: row.itemType,
+        weaponCategory: row.weaponCategory,
+        costCp: row.costCp,
+        data: itemDataFromFence(fence),
+      }
+    }
+
+    const item = (key: string): Promise<ItemCatalogLookupInfo | null> => {
+      if (!itemCache) return loadItem(key)
+      let pending = itemCache.get(key)
+      if (!pending) {
+        pending = loadItem(key)
+        itemCache.set(key, pending)
+      }
+      return pending
+    }
+
+    const loadMagicItem = async (key: string): Promise<MagicItemCatalogLookupInfo | null> => {
+      const row = lookupMagic(key)
+      if (!row) return null
+      const detail = content.magicItems.detailFor
+        ? await content.magicItems.detailFor(row)
+        : await content.magicItems.detail(row.id)
+      const fence = detail?.fence ?? null
       // The weapon or armour it is made from (MYDND-278). `export:items` writes
       // it into the fence (`base_item: dagger`) or, on some notes, as flat
       // frontmatter; only a row's own `base_content_item_id` used to reach the
@@ -113,8 +167,27 @@ export function itemDataSource(content: { items: ItemCatalog; magicItems: MagicI
         charges: chargeCount(row),
         data: { effects },
       }
-    },
+    }
+
+    const magicItem = (key: string): Promise<MagicItemCatalogLookupInfo | null> => {
+      if (!magicCache) return loadMagicItem(key)
+      let pending = magicCache.get(key)
+      if (!pending) {
+        pending = loadMagicItem(key)
+        magicCache.set(key, pending)
+      }
+      return pending
+    }
+
+    const source: ItemDataSource = {
+      item,
+      magicItem,
+      snapshot: () => (indexed ? source : build(true)),
+    }
+    return source
   }
+
+  return build(false)
 }
 
 /** `"+2"` → 2; anything that is not a whole, non-zero number → null. */
@@ -275,12 +348,13 @@ export async function preloadCatalogs(
 ): Promise<InventoryCatalogs> {
   const plain = new Map<string, ItemCatalogLookupInfo | null>()
   const magic = new Map<string, MagicItemCatalogLookupInfo | null>()
-  if (source) {
+  const scoped = source?.snapshot?.() ?? source
+  if (scoped) {
     for (const it of items) {
       for (const key of [it.content_item_id, it.base_content_item_id]) {
-        if (key && !plain.has(key)) plain.set(key, await source.item(key))
+        if (key && !plain.has(key)) plain.set(key, await scoped.item(key))
       }
-      if (it.magic_item_id && !magic.has(it.magic_item_id)) magic.set(it.magic_item_id, await source.magicItem(it.magic_item_id))
+      if (it.magic_item_id && !magic.has(it.magic_item_id)) magic.set(it.magic_item_id, await scoped.magicItem(it.magic_item_id))
     }
   }
   return {

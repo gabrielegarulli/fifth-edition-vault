@@ -6,7 +6,6 @@ import { buildClassMarkdown } from '../mdBuilders/classMarkdownBuilder'
 import {
   buildClassData,
   buildProgressionTable,
-  classFileName,
   classHitDie,
   classSavingThrows,
   formatMulticlassSummary,
@@ -51,7 +50,6 @@ export async function mapClass(
   return {
     kind: 'class',
     name: record.name,
-    fileName: classFileName(record.name),
     markdown: await buildClassMarkdown({
       name: record.name,
       source,

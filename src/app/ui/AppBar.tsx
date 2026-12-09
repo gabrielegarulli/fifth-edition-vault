@@ -1,8 +1,11 @@
 import { useState } from 'react'
+import { useLocation } from 'react-router-dom'
 
 import { useRouteLink, Icon, focusFirstButton, usePopup } from '../../platform/host'
 import { PLUGIN_TITLE } from '../../platform'
+import { HeaderSearch } from '../../search/host'
 import { MainNav } from './MainNav'
+import { useBuilderKinds } from './context'
 import { VaultMark } from './VaultMark'
 import type { AccountHost } from '../../platform/host'
 
@@ -24,13 +27,27 @@ export type { AccountHost }
  * It is not `WebBar`, and the two share only the mark. `WebBar` lives outside
  * `.my-dnd-vault`, is styled by `theme.css` and counts the change log, which
  * the plugin does not have. This one is inside the root, so its look is
- * `styles/index.css`'s `.app-bar` block, which copies `theme.css`'s numbers.
+ * `styles/frame.css`'s `.app-bar` block, which copies `theme.css`'s numbers.
+ *
+ * The vault search sits between the nav and the menu on every page but Home
+ * (MYDND-334), a search button at 760px and under.
  *
  * `narrow` comes from the frame, which measures `<main>`: the bar spans the
  * same width, so the two agree on which side of the line they are.
  */
-export function AppBar({ narrow, account }: { narrow: boolean; account?: AccountHost }) {
+export function AppBar({
+  narrow,
+  account,
+  onSearchOpen,
+}: {
+  narrow: boolean
+  account?: AccountHost
+  /** The bar's search opened or closed its results: the frame dims the page under them. */
+  onSearchOpen?: (open: boolean) => void
+}) {
   const link = useRouteLink()
+  const { pathname } = useLocation()
+  const builderKinds = useBuilderKinds()
   const [email, setEmail] = useState<string | null>(null)
   const { open, toggle, close, rootRef, triggerRef } = usePopup()
 
@@ -53,6 +70,8 @@ export function AppBar({ narrow, account }: { narrow: boolean; account?: Account
         <span className="app-bar__name">{PLUGIN_TITLE}</span>
       </button>
       <div className="app-bar__nav">{!narrow && <MainNav withHome={false} />}</div>
+      {/* Board B of the search canvas (MYDND-334), on every page but Home, which is the search. */}
+      {pathname === '/' ? null : <HeaderSearch narrow={narrow} builderKinds={builderKinds} onOpenChange={onSearchOpen} />}
 
       {account && (
         <div ref={rootRef} className="app-bar__menu-slot">

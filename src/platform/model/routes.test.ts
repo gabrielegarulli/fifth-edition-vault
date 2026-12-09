@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  backLabel,
   BUILDER_NEW_PATH,
+  catalogRowPath,
   builderEditPath,
   convertPath,
   DESTINATIONS,
@@ -110,5 +112,23 @@ describe('the narrow nav’s groups (MYDND-122)', () => {
 
   it('lights no tab for a path nobody claims', () => {
     expect(groupFor('/map')).toBeUndefined()
+  })
+})
+
+describe('a catalog row in the route (MYDND-321)', () => {
+  it('names the row in the query, encoded, so any tab can open on it', () => {
+    expect(catalogRowPath('/conditions', 'prone')).toBe('/conditions?open=prone')
+    expect(catalogRowPath('/conditions', 'a&b c')).toBe('/conditions?open=a%26b%20c')
+  })
+
+  it('keeps the query out of the tab’s title', () => {
+    expect(tabFor(catalogRowPath('/conditions', 'prone')).title).toBe('Conditions')
+  })
+
+  it('reads Back’s label only from state a link left', () => {
+    expect(backLabel({ back: 'Gibbs' })).toBe('Gibbs')
+    expect(backLabel(null)).toBeNull()
+    expect(backLabel({ back: '  ' })).toBeNull()
+    expect(backLabel({ back: 3 })).toBeNull()
   })
 })

@@ -64,6 +64,18 @@ export class ObsidianStateVault implements StateVault {
     // the normal first-run state rather than an error. `create` does not make
     // parents.
     await this.ensureFolder(target)
+    // `create` asks the disk, and `getFileByPath` above asks Obsidian's index,
+    // which matches capitals exactly where macOS and Windows do not. A file the
+    // index has not got under this spelling would be refused with Obsidian's
+    // bare "File already exists." and no path (MYDND-299): say which, and why.
+    const { adapter } = this.app.vault
+    if (await adapter.exists(target)) {
+      throw new Error(
+        (await adapter.exists(target, true))
+          ? `${target} is on disk, but Obsidian has not indexed it yet. Wait a moment and try again.`
+          : `a file named ${target} with different capitals is already on disk. Rename or move it, then try again.`,
+      )
+    }
     await this.app.vault.create(target, transform(''))
   }
 
@@ -77,12 +89,28 @@ export class ObsidianStateVault implements StateVault {
    * wanted either way, so the throw carries no information worth propagating;
    * anything else fails the `create` immediately afterwards, where the error is
    * about the actual problem.
+   *
+   * **Except a folder spelled with other capitals (MYDND-299).** A folder
+   * setting of `characters` in a vault whose folder is `Characters` finds no
+   * folder in the index, and on macOS or Windows the note is then written
+   * into `Characters/` on disk, where every lookup by `characters/` misses it:
+   * the character is converted and nowhere to be seen, and the next attempt
+   * fails on the file it left. Refused before anything is written, naming the
+   * setting to change. The case-sensitive `exists` tells it from a folder the
+   * index has not caught up with yet, which is the race above.
    */
   private async ensureFolder(path: string): Promise<void> {
+    const { adapter } = this.app.vault
     const parts = path.split('/').slice(0, -1)
     for (let i = 1; i <= parts.length; i += 1) {
       const folder = parts.slice(0, i).join('/')
       if (folder === '' || this.app.vault.getFolderByPath(folder)) continue
+      if ((await adapter.exists(folder)) && !(await adapter.exists(folder, true))) {
+        throw new Error(
+          `the folder "${folder}" is spelled with different capitals in this vault. ` +
+            "Set this plugin's folder to the folder's exact name, in its settings.",
+        )
+      }
       try {
         await this.app.vault.createFolder(folder)
       } catch {

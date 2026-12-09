@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Point, RawToken } from './beam'
-import { crosses, planPush, pushLine, tooBigToPush, type RawWall } from './push'
+import { crosses, planPush, pushLine, spellPull, tooBigToPush, type RawWall } from './push'
 
 const CELL = 140
 const scale = { cell: CELL, feetPerCell: 5 }
@@ -105,6 +105,12 @@ describe('what stops it', () => {
     expect(plan({ x: 840, y: 0 }, { walls: wallAt(910, { type: 'door' }) }).stop).toBe('wall')
   })
 
+  it('passes a wall Atlas draws to stop only sight or light, and stops at one for movement', () => {
+    expect(plan({ x: 840, y: 0 }, { walls: wallAt(910, { blocks: 'sight' }) }).stop).toBeNull()
+    expect(plan({ x: 840, y: 0 }, { walls: wallAt(910, { blocks: 'light' }) }).stop).toBeNull()
+    expect(plan({ x: 840, y: 0 }, { walls: wallAt(910, { blocks: 'movement' }) }).stop).toBe('wall')
+  })
+
   it('takes no notice of a wall shrunk to a point', () => {
     const point = { type: 'solid', p1: { x: 910, y: 0 }, p2: { x: 910, y: 0 } }
     expect(plan({ x: 840, y: 0 }, { walls: { w: point } }).stop).toBeNull()
@@ -200,5 +206,55 @@ describe('what it says', () => {
     [{ feet: 0, stop: null }, 'Ogre did not move'],
   ] as const)('%o', (pushed, line) => {
     expect(pushLine('Ogre', pushed)).toBe(line)
+  })
+})
+
+describe('a pull (MYDND-319)', () => {
+  const pull = (target: RawToken, rest: { walls?: Record<string, RawWall>; feet?: number; me?: RawToken } = {}) =>
+    planPush({
+      tokens: { me: rest.me ?? { x: 0, y: 0 }, t: target },
+      walls: rest.walls,
+      targetId: 't',
+      from: CASTER,
+      feet: rest.feet ?? 10,
+      scale,
+      onSquares: true,
+      snap: onCell,
+      pull: true,
+      casterId: 'me',
+    })
+
+  it('goes two squares straight toward the caster', () => {
+    expect(pull({ x: 840, y: 0 })).toEqual({ at: { x: 560, y: 0 }, feet: 10, stop: null })
+    expect(pull({ x: 0, y: -840 }).at).toEqual({ x: 0, y: -560 })
+  })
+
+  // Thorn Whip pulls "closer": it never lands on the caster, or reports the
+  // caster as a creature in the way.
+  it('stops beside the caster, never on it', () => {
+    expect(pull({ x: 280, y: 0 })).toEqual({ at: { x: 140, y: 0 }, feet: 5, stop: null })
+    expect(pull({ x: 140, y: 0 })).toEqual({ at: { x: 140, y: 0 }, feet: 0, stop: null })
+    expect(pull({ x: 420, y: 420 }).at).toEqual({ x: 140, y: 140 })
+  })
+
+  it("stops beside a big caster's footprint", () => {
+    // A 3x3 caster reaches a square and a half from its centre.
+    expect(pull({ x: 840, y: 0 }, { me: { x: 0, y: 0, size: 2 }, feet: 30 }).at).toEqual({ x: 280, y: 0 })
+  })
+
+  it('stops at a wall between them', () => {
+    expect(pull({ x: 840, y: 0 }, { walls: wallAt(630) })).toEqual({ at: { x: 700, y: 0 }, feet: 5, stop: 'wall' })
+  })
+
+  it('says pulled', () => {
+    expect(pushLine('Goblin', { feet: 10, stop: null }, true)).toBe('Goblin pulled 10 ft')
+    expect(pushLine('Ogre', { feet: 0, stop: 'too-big' }, true)).toBe('Ogre is too big to pull')
+  })
+
+  it('knows the spells that pull, and on what', () => {
+    expect(spellPull('Thorn Whip')).toEqual({ feet: 10, on: 'hit' })
+    expect(spellPull('lightning lure')).toEqual({ feet: 10, on: 'save' })
+    expect(spellPull('Grasp of Hadar')?.on).toBe('save')
+    expect(spellPull('Eldritch Blast')).toBeNull()
   })
 })

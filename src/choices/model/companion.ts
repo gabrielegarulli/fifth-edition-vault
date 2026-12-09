@@ -7,7 +7,7 @@ import { ARMOR_TRAINING_TIERS, getCompanionScaling } from '@vault/derive/tamerSc
  *
  * The web app reads the list from `content_familiar_improvement`; here the
  * exporter writes it onto the familiar's own bestiary note (`export:monsters`,
- * `companionImprovements.ts` in the mcp-server), bespoke tree first, then the
+ * `companionImprovements.ts` in the dnd-rules-engine), bespoke tree first, then the
  * six universal rows. The slugs are `the-vault`'s, because
  * `@vault/derive/tamerScaling.js` applies an improvement by its slug.
  *

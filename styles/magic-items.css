@@ -1,0 +1,277 @@
+/* magic-items.css: The magic-items catalog (MYDND-76). Imported, in order, by index.css. */
+
+/* --- the magic-items catalog (MYDND-76) ----------------------------------- */
+/* Everything else on /magic-items is the Bestiary's and the spells' classes
+   above; these are the things only the magic-items canvas draws, sized as
+   drawn. Rarity is a colour and its tint, the canvas's: grey common, teal
+   uncommon, blue rare, violet very rare, orange legendary, rose artifact. */
+
+.my-dnd-vault .bst {
+  --bst-r-common: #a4a4ab;
+  --bst-r-common-bg: #26262b;
+  --bst-r-common-fg: #c9c9ce;
+  --bst-r-uncommon: #5ec8b4;
+  --bst-r-uncommon-bg: #1f3a35;
+  --bst-r-uncommon-fg: #9ee6d6;
+  --bst-r-rare: #7aa7f5;
+  --bst-r-rare-bg: #1e2a40;
+  --bst-r-rare-fg: #b9d0fa;
+  --bst-r-veryrare: #a78bfa;
+  --bst-r-veryrare-bg: #2e2742;
+  --bst-r-veryrare-fg: #ddd6fe;
+  --bst-r-legendary: #f0a35e;
+  --bst-r-legendary-bg: #3d2a1c;
+  --bst-r-legendary-fg: #f5c08f;
+  --bst-r-artifact: #f08a9a;
+  --bst-r-artifact-bg: #3d2128;
+  --bst-r-artifact-fg: #f9c0ca;
+  --bst-r-none: #8c8c92;
+  --bst-r-none-bg: #26262b;
+  --bst-r-none-fg: #c9c9ce;
+}
+.my-dnd-vault:is(.theme-light *) .bst {
+  --bst-r-common: #6c6c74;
+  --bst-r-common-bg: #efeff3;
+  --bst-r-common-fg: #3d3d45;
+  --bst-r-uncommon: #187a69;
+  --bst-r-uncommon-bg: #dff5ef;
+  --bst-r-uncommon-fg: #146b5b;
+  --bst-r-rare: #2f6fd6;
+  --bst-r-rare-bg: #e3ecfc;
+  --bst-r-rare-fg: #1d4c9c;
+  --bst-r-veryrare: #7c5ce6;
+  --bst-r-veryrare-bg: #ece6fd;
+  --bst-r-veryrare-fg: #4c2fb8;
+  --bst-r-legendary: #a35a1f;
+  --bst-r-legendary-bg: #fdebdc;
+  --bst-r-legendary-fg: #8a4a12;
+  --bst-r-artifact: #ae4257;
+  --bst-r-artifact-bg: #fbe3e8;
+  --bst-r-artifact-fg: #9c2a40;
+  --bst-r-none: #6c6c72;
+  --bst-r-none-bg: #efeff3;
+  --bst-r-none-fg: #3d3d45;
+}
+
+.my-dnd-vault .bst-dot--r-common { background: var(--bst-r-common); }
+.my-dnd-vault .bst-dot--r-uncommon { background: var(--bst-r-uncommon); }
+.my-dnd-vault .bst-dot--r-rare { background: var(--bst-r-rare); }
+.my-dnd-vault .bst-dot--r-veryrare { background: var(--bst-r-veryrare); }
+.my-dnd-vault .bst-dot--r-legendary { background: var(--bst-r-legendary); }
+.my-dnd-vault .bst-dot--r-artifact { background: var(--bst-r-artifact); }
+.my-dnd-vault .bst-dot--r-none {
+  box-sizing: border-box;
+  border: 1px solid var(--bst-faint);
+  background: transparent;
+}
+
+/* An item's tile: its icon in the rarity's colour, on the rarity's tint. */
+.my-dnd-vault .bst-itile {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+}
+.my-dnd-vault .bst-itile--sm { width: 36px; height: 36px; border-radius: 8px; }
+.my-dnd-vault .bst-itile--lg { width: 56px; height: 56px; border-radius: 12px; }
+.my-dnd-vault .bst-itile--common { background: var(--bst-r-common-bg); color: var(--bst-r-common); }
+.my-dnd-vault .bst-itile--uncommon { background: var(--bst-r-uncommon-bg); color: var(--bst-r-uncommon); }
+.my-dnd-vault .bst-itile--rare { background: var(--bst-r-rare-bg); color: var(--bst-r-rare); }
+.my-dnd-vault .bst-itile--veryrare { background: var(--bst-r-veryrare-bg); color: var(--bst-r-veryrare); }
+.my-dnd-vault .bst-itile--legendary { background: var(--bst-r-legendary-bg); color: var(--bst-r-legendary); }
+.my-dnd-vault .bst-itile--artifact { background: var(--bst-r-artifact-bg); color: var(--bst-r-artifact); }
+.my-dnd-vault .bst-itile--none { background: var(--bst-r-none-bg); color: var(--bst-r-none); }
+
+/* A card: name and kind, the mono effect line (or the first sentence), then
+   the flags and the weight at its foot. */
+.my-dnd-vault .bst-card--item {
+  min-height: 108px;
+}
+.my-dnd-vault .bst-item-line {
+  line-height: 1.4;
+}
+.my-dnd-vault .bst-item-summary {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--bst-text-2);
+}
+.my-dnd-vault .bst-item-foot {
+  gap: 6px;
+}
+.my-dnd-vault .bst-flag--attune { background: var(--bst-accent-tint); color: var(--bst-accent-text); }
+.my-dnd-vault .bst-flag--charges { background: var(--bst-fits-bg); color: var(--bst-fits-fg); }
+.my-dnd-vault .bst-flag--neutral { background: var(--bst-raised); color: var(--bst-text-2); }
+.my-dnd-vault .bst-flag--curse { background: var(--bst-over-bg); color: var(--bst-over-fg); }
+.my-dnd-vault .bst-item-weight {
+  font-family: var(--bst-mono);
+  font-size: 11px;
+  color: var(--bst-dim);
+  white-space: nowrap;
+}
+
+/* The rail: the attunement counts under its toggles. */
+
+/* The open item. */
+.my-dnd-vault .bst-chip--rarity {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.my-dnd-vault .bst-chip--common { background: var(--bst-r-common-bg); color: var(--bst-r-common-fg); }
+.my-dnd-vault .bst-chip--uncommon { background: var(--bst-r-uncommon-bg); color: var(--bst-r-uncommon-fg); }
+.my-dnd-vault .bst-chip--rare { background: var(--bst-r-rare-bg); color: var(--bst-r-rare-fg); }
+.my-dnd-vault .bst-chip--veryrare { background: var(--bst-r-veryrare-bg); color: var(--bst-r-veryrare-fg); }
+.my-dnd-vault .bst-chip--legendary { background: var(--bst-r-legendary-bg); color: var(--bst-r-legendary-fg); }
+.my-dnd-vault .bst-chip--artifact { background: var(--bst-r-artifact-bg); color: var(--bst-r-artifact-fg); }
+.my-dnd-vault .bst-chip--none { background: var(--bst-raised); color: var(--bst-text); }
+.my-dnd-vault .bst-chip--curse { background: var(--bst-over-bg); color: var(--bst-over-fg); }
+
+/* Charges as pips: full in the rarity's colour, spent as an outline. */
+.my-dnd-vault .bst-charges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.my-dnd-vault .bst-charge-pips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.my-dnd-vault .bst-charge {
+  box-sizing: border-box;
+  flex: none;
+  width: 14px;
+  height: 20px;
+  border-radius: 3px;
+  border: 1px solid var(--bst-line-strong);
+  background: transparent;
+}
+.my-dnd-vault .bst-charge--on { border-color: transparent; }
+.my-dnd-vault .bst-charge--on.bst-charge--common { background: var(--bst-r-common); }
+.my-dnd-vault .bst-charge--on.bst-charge--uncommon { background: var(--bst-r-uncommon); }
+.my-dnd-vault .bst-charge--on.bst-charge--rare { background: var(--bst-r-rare); }
+.my-dnd-vault .bst-charge--on.bst-charge--veryrare { background: var(--bst-r-veryrare); }
+.my-dnd-vault .bst-charge--on.bst-charge--legendary { background: var(--bst-r-legendary); }
+.my-dnd-vault .bst-charge--on.bst-charge--artifact { background: var(--bst-r-artifact); }
+.my-dnd-vault .bst-charge--on.bst-charge--none { background: var(--bst-r-none); }
+.my-dnd-vault .bst-charges-note {
+  font-size: 12px;
+  color: var(--bst-muted);
+}
+.my-dnd-vault .bst-item-art {
+  display: flex;
+  justify-content: center;
+  padding: 14px 22px 0;
+}
+.my-dnd-vault .bst-item-art img {
+  max-width: 100%;
+  max-height: 180px;
+  border-radius: 8px;
+  object-fit: contain;
+}
+.my-dnd-vault .bst-ladder--charges {
+  gap: 6px;
+}
+.my-dnd-vault .bst-rung--item {
+  gap: 2px;
+  padding: 8px 0;
+}
+.my-dnd-vault .bst-ladder-note--top {
+  padding-top: 0;
+}
+
+/* "Casts": each spell as a row that opens it. */
+.my-dnd-vault .bst-casts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 22px;
+}
+.my-dnd-vault .bst-cast {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--bst-line);
+  background: var(--bst-sunken);
+  color: var(--bst-text);
+}
+.my-dnd-vault button.bst-cast:hover {
+  border-color: var(--bst-line-strong);
+}
+.my-dnd-vault .bst-cast--plain {
+  color: var(--bst-muted);
+}
+.my-dnd-vault .bst-cast-icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--bst-accent-tint);
+  color: var(--bst-link);
+}
+.my-dnd-vault .bst-cast-names {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.my-dnd-vault .bst-cast-name {
+  font-weight: 600;
+}
+.my-dnd-vault .bst-cast-sub {
+  font-size: 12px;
+  color: var(--bst-muted);
+}
+
+/* The load. */
+.my-dnd-vault .bst-load {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 150px;
+  padding: 6px 14px;
+  border-radius: 8px;
+  background: var(--bst-raised);
+}
+.my-dnd-vault .bst-load-head {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--bst-mono);
+  font-size: 10px;
+  color: var(--bst-muted);
+}
+.my-dnd-vault .bst-load-bar {
+  display: flex;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--bst-control-line);
+}
+.my-dnd-vault .bst-load-fill {
+  border-radius: 3px;
+  background: var(--bst-teal);
+}
+.my-dnd-vault .bst-load-fill--over {
+  background: var(--bst-over-fg);
+}
+/* Thirteen item types in half a rail: a little less padding than a school. */

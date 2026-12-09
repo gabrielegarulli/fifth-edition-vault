@@ -51,6 +51,8 @@ function Fields({ effect, set }: { effect: EffectForm; set: (patch: Partial<Effe
       )
     case 'skill_proficiency':
       return <SelectField label="Skill" value={effect.skill} options={SKILLS.map(s => ({ value: s.slug, label: s.name }))} onChange={skill => set({ skill })} />
+    case 'language_proficiency':
+      return <TextField label="Language" value={effect.language} hint="As its note is titled: Elvish, Emberspeech." onChange={language => set({ language })} />
     case 'saving_throw_proficiency':
       return <SelectField<Ability> label="Saving throw" value={effect.ability} options={ABILITY_OPTIONS} onChange={ability => set({ ability })} />
     case 'weapon_proficiency':
@@ -104,6 +106,8 @@ function Fields({ effect, set }: { effect: EffectForm; set: (patch: Partial<Effe
     case 'spell_attack_bonus':
     case 'spell_save_dc_bonus':
       return <TextField label="Bonus" value={effect.amount} inputMode="numeric" onChange={amount => set({ amount })} />
+    case 'hp_bonus_per_level':
+      return <TextField label="Hit points per level" value={effect.amount} inputMode="numeric" onChange={amount => set({ amount })} />
   }
 }
 

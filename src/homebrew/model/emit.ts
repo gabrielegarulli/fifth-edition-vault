@@ -1,7 +1,26 @@
+// A builder's form as the note it writes (MYDND-233), one function per kind, in the
+// shape of its full template; species, background and subclass since MYDND-308.
+
+import { toolName } from '@vault/derive/tools.js'
+
 import { abilitiesFromFence, countsFromFence } from '../../compendium'
 import { exporterSlug, serialiseNote, setFence } from '../../platform'
-import { effectToFence, keyPart } from './effects'
-import { isArmorType, isWeaponType, type BuilderForm, type ConditionForm, type FeatForm, type ItemForm, type MagicItemForm, type SpellForm } from './forms'
+import { ABILITIES, ABILITY_NAMES, effectToFence, keyPart, SKILLS, type Ability } from './effects'
+import {
+  isArmorType,
+  isWeaponType,
+  type BackgroundForm,
+  type BuilderForm,
+  type ConditionForm,
+  type FeatForm,
+  type ItemForm,
+  type LanguageForm,
+  type MagicItemForm,
+  type SpeciesForm,
+  type SpellForm,
+  type SubclassForm,
+  type TraitForm,
+} from './forms'
 import type { BuilderKind } from './kinds'
 
 /**
@@ -47,15 +66,27 @@ function compact(record: Record<string, unknown>): Record<string, unknown> {
 /** The filename's stem for `name`: `Hearthbound Resolve` → `hearthbound-resolve`. Empty for a name with no letters. */
 export const slugOf = (name: string): string => exporterSlug(name)
 
-function note(form: BuilderForm, fm: Record<string, unknown>, facts: string, fence: Record<string, unknown> | null, lang: string | null): BuiltNote {
+/**
+ * `tail` is prose the builder writes from other fields, after the description:
+ * a species' traits, a background's list, a subclass's features (MYDND-308).
+ * `parse.ts` takes it off again (`tailOf`) to find the description.
+ */
+function note(
+  form: BuilderForm,
+  fm: Record<string, unknown>,
+  facts: string,
+  fence: Record<string, unknown> | null,
+  lang: string | null,
+  extra: { tail?: string; aliases?: string[] } = {},
+): BuiltNote {
   const name = trim(form.name)
   const slug = slugOf(name)
   const frontmatter = compact({
     ...fm,
     tags: [...((fm.tags as string[] | undefined) ?? []), 'homebrew'],
-    aliases: [name],
+    aliases: [name, ...(extra.aliases ?? [])],
   })
-  const parts = [`# ${name}`, facts ? `*${facts}*` : '', form.description.trim()].filter(Boolean)
+  const parts = [`# ${name}`, facts ? `*${facts}*` : '', form.description.trim(), extra.tail ?? ''].filter(Boolean)
   let body = `\n${parts.join('\n\n')}\n`
   if (fence && lang) body = setFence(body, lang, fence)
   return { kind: form.kind, slug, fileName: `${slug}.md`, text: serialiseNote({ frontmatter, body }), frontmatter, fence, fenceLang: lang }
@@ -88,6 +119,29 @@ function spellNote(f: SpellForm): BuiltNote {
 
 function conditionNote(f: ConditionForm): BuiltNote {
   return note(f, { title: trim(f.name), source: trim(f.source), type: 'condition', tags: ['condition'] }, '', null, null)
+}
+
+/** "Elves, Fey" → `[Elves, Fey]`: the speakers as the reader lists them. */
+export const speakerList = (text: string): string[] => text.split(',').map(s => s.trim()).filter(Boolean)
+
+/**
+ * A language (MYDND-332), as `export:languages` and the 5etools importer write
+ * one: flat frontmatter, no fence. Its table is the facts line, as an exported
+ * note's is; with none, "Language".
+ */
+function languageNote(f: LanguageForm): BuiltNote {
+  const speakers = speakerList(f.typicalSpeakers)
+  const fm = {
+    title: trim(f.name),
+    source: trim(f.source),
+    type: 'language',
+    language_type: f.languageType || undefined,
+    script: has(f.script) ? trim(f.script) : undefined,
+    typical_speakers: speakers.length > 0 ? speakers : undefined,
+    origin: has(f.origin) ? trim(f.origin) : undefined,
+    tags: ['language'],
+  }
+  return note(f, fm, f.languageType ? `${cap(f.languageType)} language` : 'Language', null, null)
 }
 
 function itemNote(f: ItemForm): BuiltNote {
@@ -207,6 +261,167 @@ function featNote(f: FeatForm): BuiltNote {
   return note(f, fm, `${KIND_WORD[f.featKind]}${prereq} | Source: ${trim(f.source)}`, fence, 'vault-feat')
 }
 
+/** A list item is kept when anything in it was filled in: a blank card the GM added and left writes nothing. */
+const filled = (t: TraitForm) => has(t.name) || has(t.text) || t.effects.length > 0
+
+/**
+ * Keys minted from names, unique in the note: a character's saved toggle and a
+ * resource address them (VAULT-85), as a feat's benefits are.
+ */
+function keyMinter(taken: Iterable<string> = []) {
+  const used = new Set<string>(taken)
+  return (name: string, fallback: string): string => {
+    const base = keyPart(name) || fallback
+    let key = base
+    for (let n = 2; used.has(key); n += 1) key = `${base}_${n}`
+    used.add(key)
+    return key
+  }
+}
+
+/** `**Mossy Hide.** You have Resistance…`, as an exported species writes a trait in its prose. */
+const traitProse = (t: TraitForm) => [has(t.name) ? `**${trim(t.name)}.**` : '', trim(t.text)].filter(Boolean).join(' ')
+
+/** The prose a form writes after its description, from its other fields; `''` for a kind that writes none. */
+export function tailOf(form: BuilderForm): string {
+  switch (form.kind) {
+    case 'species':
+      return form.traits.filter(filled).map(traitProse).join('\n\n')
+    case 'background':
+      return backgroundList(form)
+    case 'subclass':
+      return form.features
+        .filter(filled)
+        .map(f => [`## Level ${whole(f.level) ?? f.level.trim()}: ${trim(f.name)}`, trim(f.text)].filter(Boolean).join('\n\n'))
+        .join('\n\n')
+    default:
+      return ''
+  }
+}
+
+/** `Small or Medium`, as the template writes a choice of size. */
+export const sizeText = (sizes: readonly string[]): string => sizes.join(' or ')
+
+function speciesNote(f: SpeciesForm): BuiltNote {
+  const noteKey = keyPart(f.name)
+  const mint = keyMinter(['overview'])
+  const traits: Array<Record<string, unknown>> = []
+  if (has(f.description)) traits.push({ key: 'overview', text: trim(f.description) })
+  for (const t of f.traits.filter(filled)) {
+    const key = mint(t.name, 'trait')
+    traits.push(
+      compact({
+        key,
+        name: has(t.name) ? trim(t.name) : undefined,
+        text: has(t.text) ? trim(t.text) : undefined,
+        effects: t.effects.length > 0 ? t.effects.map(e => effectToFence(e, `${noteKey}_${key}`)) : undefined,
+      }),
+    )
+  }
+  const languages = f.languages.map(trim).filter(Boolean)
+  const choices = whole(f.languageChoices) ?? 0
+  const proficiencies = [
+    ...(languages.length > 0 ? [{ kind: 'language', fixed: languages }] : []),
+    ...(choices > 0 ? [{ kind: 'language', key: 'language', count: choices }] : []),
+  ]
+  const fence = compact({
+    traits: traits.length > 0 ? traits : undefined,
+    proficiencies: proficiencies.length > 0 ? proficiencies : undefined,
+  })
+  const fm = {
+    title: trim(f.name),
+    source: trim(f.source),
+    creature_type: has(f.creatureType) ? trim(f.creatureType) : undefined,
+    size: f.sizes.length > 0 ? sizeText(f.sizes) : undefined,
+    speed: whole(f.speed) ?? undefined,
+    darkvision: whole(f.darkvision) ?? undefined,
+    tags: ['species', ...f.sizes.map(s => `size/${s.toLowerCase()}`)],
+  }
+  return note(f, fm, `Species | Source: ${trim(f.source)}`, Object.keys(fence).length > 0 ? fence : null, 'vault-species', { tail: tailOf(f) })
+}
+
+/** `sleight_of_hand` → `sleight of hand`, as the exporter writes a background's skills. */
+export const skillWord = (slug: string): string => slug.replace(/_/g, ' ')
+
+const skillName = (slug: string): string => SKILLS.find(s => s.slug === slug)?.name ?? slug
+
+/**
+ * The background's facts as the template's overview lists them, and as an
+ * exported background's prose does: what it raises, its feat, its skills and
+ * tools. `''` when it names none of them.
+ */
+export function backgroundList(f: BackgroundForm): string {
+  const lines = [
+    f.abilities.length > 0 ? `- **Ability Scores:** ${f.abilities.map(a => ABILITY_NAMES[a as Ability] ?? a).join(', ')}` : '',
+    has(f.originFeat) ? `- **Feat:** ${trim(f.originFeat)}` : '',
+    f.skills.length > 0 ? `- **Skill Proficiencies:** ${f.skills.map(skillName).join(', ')}` : '',
+    // The tool list's own spelling, so the note reads back to the same form (`parse.ts`).
+    f.tools.length > 0 ? `- **Tool Proficienc${f.tools.length > 1 ? 'ies' : 'y'}:** ${f.tools.map(t => String(toolName(trim(t)))).join(', ')}` : '',
+  ]
+  return lines.filter(Boolean).join('\n')
+}
+
+function backgroundNote(f: BackgroundForm): BuiltNote {
+  const abilities = ABILITIES.filter(a => f.abilities.includes(a))
+  const list = backgroundList(f)
+  const tools = f.tools.map(t => trim(t).toLowerCase()).filter(Boolean)
+  const fence = compact({
+    traits: list ? [{ key: 'overview', text: list }] : undefined,
+    // The 2024 rule, as the template writes it: +2 and +1, or +1 to all three.
+    ability_options:
+      abilities.length === 3
+        ? [{ choose: { weighted: { from: abilities, weights: [2, 1] } } }, { choose: { weighted: { from: abilities, weights: [1, 1, 1] } } }]
+        : undefined,
+    skill_proficiencies: f.skills.length > 0 ? [Object.fromEntries(f.skills.map(s => [skillWord(s), true]))] : undefined,
+    tool_proficiencies: tools.length > 0 ? [Object.fromEntries(tools.map(t => [t, true]))] : undefined,
+  })
+  const fm = {
+    title: trim(f.name),
+    source: trim(f.source),
+    origin_feat: has(f.originFeat) ? trim(f.originFeat) : undefined,
+    abilities: abilities.length > 0 ? abilities : undefined,
+    skill_proficiencies: f.skills.length > 0 ? f.skills.map(skillWord) : undefined,
+    tags: ['background', ...(has(f.originFeat) ? [`feat/${exporterSlug(trim(f.originFeat))}`] : [])],
+  }
+  return note(f, fm, `Background | Source: ${trim(f.source)}`, Object.keys(fence).length > 0 ? fence : null, 'vault-background', { tail: list })
+}
+
+function subclassNote(f: SubclassForm): BuiltNote {
+  const noteKey = keyPart(f.name)
+  const mint = keyMinter()
+  const className = trim(f.className)
+  const features = f.features.filter(filled).map(feature => {
+    const key = mint(feature.name, 'feature')
+    return compact({
+      name: trim(feature.name),
+      level: whole(feature.level) ?? 0,
+      description: has(feature.text) ? trim(feature.text) : undefined,
+      data: feature.effects.length > 0 ? { effects: feature.effects.map(e => effectToFence(e, `${noteKey}_${key}`)) } : undefined,
+    })
+  })
+  const fence = {
+    name: trim(f.name),
+    class_name: className,
+    class_source: trim(f.classSource),
+    source: trim(f.source),
+    data: {},
+    features,
+  }
+  const fm = {
+    title: trim(f.name),
+    class: className,
+    source: trim(f.source),
+    subclass_title: has(f.subclassTitle) ? trim(f.subclassTitle) : undefined,
+    tags: ['subclass', ...(className ? [`subclass/${exporterSlug(className)}`] : [])],
+  }
+  const title = has(f.subclassTitle) ? trim(f.subclassTitle) : `${className} Subclass`
+  return note(f, fm, `${title} | Source: ${trim(f.source)}`, fence, 'vault-subclass', {
+    tail: tailOf(f),
+    // `Fighter: Hearthguard`, as the template and the exported notes alias it.
+    aliases: className ? [`${className}: ${trim(f.name)}`] : [],
+  })
+}
+
 /** The note `form` writes. Pure: call it on every keystroke for the preview. */
 export function buildNote(form: BuilderForm): BuiltNote {
   switch (form.kind) {
@@ -214,11 +429,19 @@ export function buildNote(form: BuilderForm): BuiltNote {
       return spellNote(form)
     case 'condition':
       return conditionNote(form)
+    case 'language':
+      return languageNote(form)
     case 'item':
       return itemNote(form)
     case 'magic-item':
       return magicItemNote(form)
     case 'feat':
       return featNote(form)
+    case 'species':
+      return speciesNote(form)
+    case 'background':
+      return backgroundNote(form)
+    case 'subclass':
+      return subclassNote(form)
   }
 }

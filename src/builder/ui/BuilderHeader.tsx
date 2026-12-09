@@ -66,7 +66,7 @@ export function BuilderHeader({
 
   return (
     <header className="bst-cb-hdr">
-      <h2 className="bst-cb-sr">{title}</h2>
+      <h1 className="bst-cb-sr">{title}</h1>
       <div className="bst-cb-tabbar">
         <nav aria-label="Builder steps">
           <ol className="bst-cb-tabs">
@@ -75,7 +75,7 @@ export function BuilderHeader({
                 <button
                   type="button"
                   aria-current={step.key === current ? 'step' : undefined}
-                  aria-label={`${i + 1}. ${step.label}${TAB_STATE_NAME[state]}`}
+                  aria-label={`${i + 1} ${step.label}${TAB_STATE_NAME[state]}`}
                   className={`bst-plain bst-cb-tab bst-cb-tab--${state}${step.key === current ? ' bst-cb-tab--current' : ''}`}
                   onClick={() => onStep(step.key)}
                 >
@@ -88,6 +88,7 @@ export function BuilderHeader({
                       {state === 'done' ? '✓' : i + 1}
                     </span>
                   )}
+                  {' '}
                   <span aria-hidden="true">{step.label}</span>
                 </button>
               </li>

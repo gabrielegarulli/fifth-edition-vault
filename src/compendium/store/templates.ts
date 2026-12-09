@@ -2,7 +2,7 @@ import type { NoteFoldersSettings, StateVault } from '../../platform'
 import { planHomebrewTemplates, templateFolderProblem } from '../model/homebrewTemplates'
 
 /**
- * Write the twenty-one homebrew templates into `folder` (MYDND-236), through the
+ * Write the twenty-three homebrew templates into `folder` (MYDND-236), through the
  * SRD seeder's path: a `StateVault`, one `write` per file created, and **never
  * over a file that is there**.
  *

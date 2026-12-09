@@ -47,6 +47,31 @@ export class ObsidianVaultSource implements VaultSource {
     return out
   }
 
+  notesInSubfolders(folder: string): NoteRef[] {
+    const out: NoteRef[] = []
+    const walk = (children: readonly unknown[]): void => {
+      for (const child of children) {
+        if (isNote(child)) out.push(this.ref(child))
+        else if (child instanceof TFolder) walk(child.children)
+      }
+    }
+    for (const child of this.children(folder)) {
+      if (child instanceof TFolder) walk(child.children)
+    }
+    return out
+  }
+
+  hasNotesUnder(folder: string): boolean {
+    const has = (children: readonly unknown[]): boolean => {
+      for (const child of children) {
+        if (isNote(child)) return true
+        if (child instanceof TFolder && has(child.children)) return true
+      }
+      return false
+    }
+    return has(this.children(folder))
+  }
+
   readBody(path: string): Promise<string> {
     const file = this.app.vault.getFileByPath(path)
     if (!file) return Promise.resolve('')

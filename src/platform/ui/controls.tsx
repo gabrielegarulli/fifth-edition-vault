@@ -110,7 +110,7 @@ export function ChipFilter({
           >
             {option.label}
             {option.count != null && (
-              <span className="ml-1 tabular-nums opacity-60">{option.count}</span>
+              <span className="ml-1 tabular-nums">{option.count}</span>
             )}
           </Chip>
         ))}

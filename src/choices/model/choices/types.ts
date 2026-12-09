@@ -1,3 +1,5 @@
+import type { SourcedLanguageGrant } from '@vault/derive/languages.js'
+
 import type { FenceFeature, SubclassFence } from '../../../compendium'
 import type { ClassSource, StepKey } from '../draft'
 
@@ -41,6 +43,8 @@ export type ChoiceKind =
   | 'optional_features'
   | 'mastery'
   | 'additional_spells'
+  /** A feature's language picks (MYDND-332): Thieves' Cant's one, Deft Explorer's two. */
+  | 'languages'
 
 export interface LevelItem {
   classIndex: number
@@ -51,6 +55,12 @@ export interface LevelItem {
   kind: ChoiceKind
   /** The rows a `feature_option` picks from; empty for every other kind. */
   options: FeatureRow[]
+  /**
+   * A `languages` item's grant (MYDND-332). Its `feature.id` is the feature's
+   * own with `#languages`, so it never shares a key with the feature's other
+   * question (Deft Explorer's Expertise); the picks live under `language.key`.
+   */
+  language?: SourcedLanguageGrant
 }
 
 /** A feat row with its fence as `data` — what `featAbilities.js` reads. */

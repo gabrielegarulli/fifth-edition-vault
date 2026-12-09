@@ -4,6 +4,10 @@ import { FiveEToolsImportCoordinator } from '../../importCoordinator'
 import { importClasses, type ClassVault } from '../classImporter'
 
 class MemoryClassVault implements ClassVault {
+  async process(): Promise<void> {
+    throw new Error('no update expected')
+  }
+
   readonly files = new Map<string, string>()
 
   constructor(private readonly jsonData: Record<string, unknown>, initialFiles: Record<string, string> = {}) {
@@ -25,8 +29,8 @@ class MemoryClassVault implements ClassVault {
     return { files: [], folders: [] }
   }
 
-  async read(): Promise<string> {
-    return JSON.stringify(this.jsonData)
+  async read(path: string): Promise<string> {
+    return this.files.get(path) ?? JSON.stringify(this.jsonData)
   }
 
   async create(path: string, content: string): Promise<void> {
@@ -57,7 +61,7 @@ describe('class / subclass importer', () => {
           source: 'PHB',
           className: 'Paladin',
           classSource: 'XPHB',
-          _copy: { name: 'Oath of Devotion', source: 'PHB', className: 'Paladin', classSource: 'PHB' },
+          _copy: { name: 'Oath of Devotion', source: 'PHB', className: 'Paladin', classSource: 'PHB', _preserve: { reprintedAs: true } },
         },
         {
           name: 'Oath of Devotion',
@@ -123,7 +127,11 @@ describe('class / subclass importer', () => {
     // Paladin (PHB) filtered by isCurrentRecord (reprintedAs).
     // Paladin (XPHB, srd52), Oath of Devotion (_copy), Oath of Devotion (srd52), Oath of Conquest (_copy) => 4 skipped.
     // Oath of Conquest (XGE) and Oath of the Noble Genies (FRHoF) => 2 imported.
-    expect(report).toEqual({ imported: 2, skipped: 4 })
+    // Paladin (PHB), Oath of Devotion (PHB) and its copy for the XPHB Paladin,
+    // which preserves `reprintedAs`, are reprinted: their XPHB printings are
+    // loaded. Paladin (XPHB) and Oath of Devotion (XPHB) are SRD 5.2.1. The
+    // Oath of Conquest copy resolves to the same note as its original: skipped.
+    expect(report).toEqual({ imported: 2, updated: 0, skipped: 3, reprinted: 3 })
     expect([...vault.files.keys()].sort()).toEqual([
       'Homebrew/5etools/subclasses/paladin-oath-of-conquest.md',
       'Homebrew/5etools/subclasses/paladin-oath-of-the-noble-genies.md',
@@ -154,7 +162,7 @@ describe('class / subclass importer', () => {
     )
 
     const report = await importClasses(vault, 'class-monk.json', DEFAULT_NOTE_FOLDERS)
-    expect(report).toEqual({ imported: 0, skipped: 2 })
+    expect(report).toEqual({ imported: 0, updated: 0, skipped: 2, reprinted: 0 })
     expect(vault.files.get('Homebrew/5etools/subclasses/monk-warrior-of-mercy.md')).toBe('existing')
   })
 
@@ -196,7 +204,7 @@ describe('class / subclass importer', () => {
 
     const report = await new FiveEToolsImportCoordinator(vault, msg => notices.push(msg)).import('class-monk.json')
 
-    expect(report).toEqual({ files: 1, records: 2, imported: 2, skipped: 0 })
+    expect(report).toEqual({ files: 1, records: 2, imported: 2, updated: 0, skipped: 0, reprinted: 0, unresolved: 0 })
     expect(vault.files.has('Homebrew/5etools/classes/monk.md')).toBe(true)
     expect(vault.files.has('Homebrew/5etools/subclasses/monk-warrior-of-shadow.md')).toBe(true)
     expect(notices).toEqual(['5etools import: 2 notes written, from 1 JSON file.'])
@@ -213,7 +221,7 @@ describe('class / subclass importer', () => {
 
     const report = await importClasses(vault, data, DEFAULT_NOTE_FOLDERS)
 
-    expect(report).toEqual({ imported: 2, skipped: 0 })
+    expect(report).toEqual({ imported: 2, updated: 0, skipped: 0, reprinted: 0 })
     expect([...vault.files.keys()].sort()).toEqual([
       'Homebrew/5etools/subclasses/fighter-champion.md',
       'Homebrew/5etools/subclasses/wizard-champion.md',
@@ -272,7 +280,7 @@ describe('class / subclass importer', () => {
     const vault = new MemoryClassVault(data)
     const first = await importClasses(vault, 'class-artificer.json', DEFAULT_NOTE_FOLDERS)
 
-    expect(first).toEqual({ imported: 2, skipped: 0 })
+    expect(first).toEqual({ imported: 2, updated: 0, skipped: 0, reprinted: 1 })
     expect([...vault.files.keys()].sort()).toEqual([
       'Homebrew/5etools/classes/artificer.md',
       'Homebrew/5etools/subclasses/artificer-cartographer.md',
@@ -280,6 +288,6 @@ describe('class / subclass importer', () => {
     expect(vault.files.get('Homebrew/5etools/classes/artificer.md')).toContain('```vault-class')
 
     const second = await importClasses(vault, 'class-artificer.json', DEFAULT_NOTE_FOLDERS)
-    expect(second).toEqual({ imported: 0, skipped: 2 })
+    expect(second).toEqual({ imported: 0, updated: 0, skipped: 2, reprinted: 1 })
   })
 })

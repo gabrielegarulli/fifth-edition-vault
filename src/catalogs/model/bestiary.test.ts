@@ -144,4 +144,21 @@ describe('pricing a fight', () => {
     ])
     expect(spentXp(groups)).toBe(1100)
   })
+
+  it('splits scaled monsters from base copies and prices them at the scaled CR XP', () => {
+    const harpy = row('Harpy', 1, { xp: 200 })
+    const groups = encounterGroups(
+      [
+        { kind: 'monster', monsterId: 'harpy', name: 'Harpy', scaledCr: null },
+        { kind: 'monster', monsterId: 'harpy', name: 'Harpy (CR 5)', scaledCr: 5 },
+        { kind: 'monster', monsterId: 'harpy', name: 'Harpy (CR 5)', scaledCr: 5 },
+      ],
+      [harpy],
+    )
+    expect(groups.map(g => [g.name, g.count, g.xp, g.scaledCr])).toEqual([
+      ['Harpy', 1, 200, null],
+      ['Harpy (CR 5)', 2, 1800, 5],
+    ])
+    expect(spentXp(groups)).toBe(3800)
+  })
 })

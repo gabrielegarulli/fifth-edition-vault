@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { DdbPayload } from '../../characterModel'
 import type { ConversionPlan } from '../../choices'
 import type { ConversionCatalog } from '../../choices'
-import { notesToCreate, type NoteOutcome, withCreatedNotes } from './missing'
+import { convertibleWithStubs, holesAfterStubs, notesToCreate, type NoteOutcome, withCreatedNotes } from './missing'
 
 /**
  * What a conversion offers to create (MYDND-257): only what a builder can
@@ -13,6 +13,9 @@ import { notesToCreate, type NoteOutcome, withCreatedNotes } from './missing'
 const match = (ddbName: string, chosen: unknown = null) => ({ ddbName, chosen, how: chosen ? 'exact' : null })
 
 const plan = {
+  race: match('Dwarf', { id: 'dwarf' }),
+  background: match('Soldier', { id: 'soldier' }),
+  classes: [{ ...match('Fighter', { id: 'fighter', name: 'Fighter', source: 'XPHB' }), subclass: match('Champion', { id: 'champion' }) }],
   feats: [match('Lucky Streak'), match('Alert', { id: 'alert' }), match('Lucky Streak')],
   spells: [{ ...match('Witch Bolt'), ddbLevel: 1 }, { ...match('Fire Bolt', { id: 'fire-bolt' }), ddbLevel: 0 }],
   items: [
@@ -42,8 +45,56 @@ describe('notesToCreate', () => {
   })
 
   it('lists nothing when everything matched', () => {
-    const matched = { feats: [], spells: [], items: [] } as unknown as ConversionPlan
+    const matched = { ...plan, feats: [], spells: [], items: [] } as unknown as ConversionPlan
     expect(notesToCreate(matched, payload)).toEqual([])
+  })
+
+  // MYDND-308: a species, background or subclass with no note gets a stub.
+  const unmatched = {
+    ...plan,
+    race: match('Mossborn'),
+    background: match('Lamplighter'),
+    classes: [
+      { ...match('Fighter', { id: 'fighter', name: 'Fighter', source: 'XPHB' }), subclass: match('Hearthguard') },
+      // A class not matched yet: its subclass has no class to belong to, so no stub.
+      { ...match('Artificer'), subclass: match('Alchemist') },
+    ],
+    feats: [],
+    spells: [],
+    items: [],
+  } as unknown as ConversionPlan
+
+  it('lists a stub for a missing species, background and subclass, the subclass with its class', () => {
+    expect(notesToCreate(unmatched, payload)).toEqual([
+      { kind: 'species', name: 'Mossborn', prefill: { name: 'Mossborn' } },
+      { kind: 'background', name: 'Lamplighter', prefill: { name: 'Lamplighter' } },
+      { kind: 'subclass', name: 'Hearthguard', prefill: { name: 'Hearthguard', class: 'Fighter', classSource: 'XPHB' } },
+    ])
+  })
+
+  it('a ticked species stub unblocks Convert; unticked, the missing species still blocks', () => {
+    const stubs = notesToCreate(unmatched, payload)
+    const fighterOnly = { ...unmatched, classes: [unmatched.classes[0]] } as ConversionPlan
+    expect(convertibleWithStubs(fighterOnly, stubs)).toBe(true)
+    expect(convertibleWithStubs(fighterOnly, stubs.filter(n => n.kind !== 'species'))).toBe(false)
+    expect(holesAfterStubs(fighterOnly, stubs).find(h => h.kind === 'species')).toMatchObject({ blocking: false })
+  })
+
+  it('a created stub is matched into the plan: species, background, subclass', () => {
+    const row = (id: string, name: string) => ({ id, name, path: `Homebrew/Imported from D&D Beyond/${id}.md` })
+    const out = withCreatedNotes(
+      unmatched,
+      [
+        { kind: 'species', name: 'Mossborn', outcome: 'created', path: 'x', row: row('mossborn', 'Mossborn') },
+        { kind: 'background', name: 'Lamplighter', outcome: 'created', path: 'x', row: row('lamplighter', 'Lamplighter') },
+        { kind: 'subclass', name: 'Hearthguard', outcome: 'created', path: 'x', row: row('hearthguard', 'Hearthguard') },
+      ] as unknown as NoteOutcome[],
+      { species: [], backgrounds: [], subclasses: [] } as unknown as ConversionCatalog,
+    )
+    expect((out.race.chosen as { id: string }).id).toBe('mossborn')
+    expect((out.background?.chosen as { id: string }).id).toBe('lamplighter')
+    expect((out.classes[0].subclass?.chosen as { id: string }).id).toBe('hearthguard')
+    expect(out.classes[1].subclass?.chosen).toBeNull()
   })
 })
 

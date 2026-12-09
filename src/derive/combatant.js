@@ -36,6 +36,7 @@ const isCombatantKind = value => COMBATANT_KINDS.some(kind => kind === value)
  * @typedef {{
  *   id?: unknown, name?: unknown, kind?: unknown,
  *   characterId?: unknown, monsterId?: unknown, tokenId?: unknown,
+ *   scaledCr?: unknown,
  *   initiative?: unknown, dexMod?: unknown, hp?: unknown, maxHp?: unknown, tempHp?: unknown, ac?: unknown,
  *   tokenUrl?: unknown, imageUrl?: unknown, avatarUrl?: unknown,
  * }} CombatantInput
@@ -47,6 +48,7 @@ const isCombatantKind = value => COMBATANT_KINDS.some(kind => kind === value)
  * @typedef {{
  *   id: string, name: string, kind: CombatantKind,
  *   characterId: string | null, monsterId: string | null, tokenId: string | null,
+ *   scaledCr: number | null,
  *   initiative: number | null, dexMod: number, hp: number, maxHp: number, tempHp: number, ac: number | null,
  *   imageUrl: string | null,
  * }} Combatant
@@ -109,6 +111,7 @@ export function makeCombatant(input = {}) {
     characterId: toId(input.characterId),
     monsterId: toId(input.monsterId),
     tokenId: toId(input.tokenId),
+    scaledCr: toOptionalNumber(input.scaledCr),
 
     initiative: toOptionalNumber(input.initiative),
     dexMod: toNumber(input.dexMod, 0),

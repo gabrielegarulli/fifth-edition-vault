@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 
+import { touchesFolder } from '../model/folders'
 import type { Activity } from '../store/activity'
 import { resolveCampaignId, type Campaigns } from '../store/campaigns'
 import { useCatalogRows } from './hooks/useVaultGeneration'
@@ -86,7 +87,10 @@ export function PlatformProvider({
   // Over `useCatalogRows` so the answer follows a campaign note being created,
   // renamed or deleted. `useCampaigns` reads the same memo; this cannot call it,
   // because it reads the host this provider is building.
-  const all = useCatalogRows(() => campaigns.list())
+  const all = useCatalogRows(
+    () => campaigns.list(),
+    path => touchesFolder(campaigns.folder(), path),
+  )
   const activeCampaignId = resolveCampaignId(all, chosenCampaignId)
 
   // The listener sets state from a callback, not from the effect's body.

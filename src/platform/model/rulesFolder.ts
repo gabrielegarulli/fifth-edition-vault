@@ -61,6 +61,36 @@ export function rulesSource(source: VaultSource, root: string | (() => NoteFolde
     // folder, which is a path from the top of the vault already.
     notesUnder: folder =>
       isRuleFolderKey(folder) ? resolved(folder, path => source.notesUnder(path)) : source.notesUnder(folder),
+    ...(source.notesInSubfolders
+      ? {
+          notesInSubfolders: (folder: string) => {
+            if (!isRuleFolderKey(folder)) return source.notesInSubfolders!(folder)
+            const folders = root()
+            const override = ruleFolderOverride(folder, folders)
+            if (override) return source.notesInSubfolders!(override)
+            const prefix = normaliseFolder(folders.rulesRoot)
+            if (!prefix) return source.notesInSubfolders!(folder)
+            const nested = `${prefix}/${folder}`
+            const exists = source.hasNotesUnder
+              ? source.hasNotesUnder(nested)
+              : source.notesUnder(nested).length > 0
+            return exists ? source.notesInSubfolders!(nested) : source.notesInSubfolders!(folder)
+          },
+        }
+      : {}),
+    ...(source.hasNotesUnder
+      ? {
+          hasNotesUnder: (folder: string) => {
+            if (!isRuleFolderKey(folder)) return source.hasNotesUnder!(folder)
+            const folders = root()
+            const override = ruleFolderOverride(folder, folders)
+            if (override) return source.hasNotesUnder!(override)
+            const prefix = normaliseFolder(folders.rulesRoot)
+            if (!prefix) return source.hasNotesUnder!(folder)
+            return source.hasNotesUnder!(`${prefix}/${folder}`) || source.hasNotesUnder!(folder)
+          },
+        }
+      : {}),
     folderFor: folder => (isRuleFolderKey(folder) ? resolveRuleFolder(folder, root()) : folder),
     // A path from the top of the vault, never resolved under the rules root:
     // homebrew is the user's, not the exporter's (MYDND-234).

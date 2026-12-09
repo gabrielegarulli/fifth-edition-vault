@@ -15,6 +15,7 @@ import { ActiveFilters, Check, facetFilters, FilterGroup, flagFilter } from './R
 import { SourcePicker } from './SourcePicker'
 import { useSourceFacet } from './hooks/useSourceFacet'
 import { HiddenNotes } from './HiddenNotes'
+import { ShelfTokenArt } from './TokenArt'
 
 /**
  * The Bestiary — the "Bestiary Layout Proposal" canvas, as drawn (MYDND-64).
@@ -28,7 +29,7 @@ import { HiddenNotes } from './HiddenNotes'
  *
  * **Drawn in the canvas's own palette and IBM Plex, at its own sizes** — the
  * one page that does not take Obsidian's theme, by Gabriele's call; the `.bst`
- * block in `styles/index.css` says why, and how the light twin is chosen.
+ * block in `styles/bst.css` says why, and how the light twin is chosen.
  *
  * One departure from the canvas, so nothing is unreachable: the 22 monsters with
  * no CR get a last shelf (the canvas counts them in the rail and shelves them
@@ -188,7 +189,7 @@ export default function MonstersPage() {
         <>
           <header className="bst-header">
             <div className="bst-titles">
-              <h2 className="bst-title">Bestiary</h2>
+              <h1 className="bst-title">Bestiary</h1>
               <span className="bst-count">{countLabel(catalog.filtered.length, rows.length)}</span>
             </div>
             <ActiveFilters filters={activeFilters} onClear={catalog.hasActiveFilters ? catalog.clearFilters : null} />
@@ -247,6 +248,7 @@ export default function MonstersPage() {
 
             <div ref={scrollerRef} className="my-dnd-vault__scroll bst-shelves">
               <HiddenNotes hidden={hidden} noun="monster" />
+              <ShelfTokenArt shown={catalog.filtered} />
               {body ??
                 shelves.map(({ tier, rows: onShelf }) => {
                   const limit = previewCount(columns)
@@ -256,9 +258,9 @@ export default function MonstersPage() {
                     <section key={tier.id} data-shelf={tier.id} aria-labelledby={`shelf-${tier.id}`} className="bst-shelf">
                       <div className="bst-shelf-head">
                         <Dot tier={tier} large />
-                        <h3 id={`shelf-${tier.id}`} className="bst-shelf-title">
+                        <h2 id={`shelf-${tier.id}`} className="bst-shelf-title">
                           {tier.label}
-                        </h3>
+                        </h2>
                         <span className="bst-shelf-when">{tier.when}</span>
                         <span className="bst-spacer" />
                         {onShelf.length > limit && (
@@ -293,7 +295,7 @@ export default function MonstersPage() {
         <>
           <header className="bst-header bst-header--narrow">
             <div className="bst-titles">
-              <h2 className="bst-title">Bestiary</h2>
+              <h1 className="bst-title">Bestiary</h1>
               <span className="bst-count">{catalog.filtered.length.toLocaleString('en-US')}</span>
               <span className="bst-spacer" />
               {clear}
@@ -315,14 +317,15 @@ export default function MonstersPage() {
 
           <div ref={scrollerRef} className="my-dnd-vault__scroll">
             <HiddenNotes hidden={hidden} noun="monster" />
+            <ShelfTokenArt shown={catalog.filtered} />
             {body ??
               shelves.map(({ tier, rows: onShelf }) => (
                 <section key={tier.id} data-shelf={tier.id} aria-labelledby={`shelf-${tier.id}`}>
-                  <h3 id={`shelf-${tier.id}`} className="bst-group-head">
+                  <h2 id={`shelf-${tier.id}`} className="bst-group-head">
                     <Dot tier={tier} />
                     {tier.label}
                     <span className="bst-group-count">{onShelf.length}</span>
-                  </h3>
+                  </h2>
                   {onShelf.map(m => (
                     <MonsterListRow
                       key={m.id}

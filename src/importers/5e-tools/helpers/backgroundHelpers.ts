@@ -6,12 +6,12 @@
  */
 import {
   ABILITY_NAMES,
-  preprocessTags,
-  renderEntry as sharedRenderEntry,
   slug,
   stringValue,
   titleCase,
 } from './mapperHelpers'
+import { renderEntries } from './entries'
+import { renderTags } from './tags'
 
 export { slug, titleCase }
 
@@ -170,18 +170,18 @@ export function fixedSkillsFromRecord(value: unknown): string[] {
  * @returns Markdown-safe human-readable prose.
  */
 export function preprocessBackgroundTags(value: string): string {
-  return preprocessTags(value, { titleCaseTags: true })
+  return renderTags(value, { links: true })
 }
 
 /**
- * Renders a 5e-tools entry tree for a background into plain Markdown prose.
+ * Renders a 5e-tools entry tree for a background through the shared
+ * renderer (MYDND-333): wiki links, `**Name.**` run-in names.
  *
  * @param entry A single entry value (string, list, table, entries, etc.)
- * @param depth Heading depth for `entries` sections (default 3).
- * @returns Plain Markdown string.
+ * @returns Markdown.
  */
-export function renderEntry(entry: unknown, depth = 3): string {
-  return sharedRenderEntry(entry, depth, { titleCaseTags: true })
+export function renderEntry(entry: unknown): string {
+  return renderEntries(entry, { tags: preprocessBackgroundTags, names: 'bold' })
 }
 
 /**
@@ -223,7 +223,7 @@ export function traitsFromEntries(entries: unknown): BackgroundTrait[] {
       const sectionKey = slug(sectionName)
       const childEntries = Array.isArray(e.entries) ? e.entries : []
       const sectionLines = childEntries
-        .map((child: unknown) => renderEntry(child, 4))
+        .map((child: unknown) => renderEntry(child))
         .filter(Boolean)
         .join('\n\n')
       if (sectionLines) {

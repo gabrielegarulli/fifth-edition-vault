@@ -43,7 +43,7 @@ export function ItemCatalogDetail({ item, onClose }: { item: ItemRow; onClose: (
         <div className="bst-detail-id">
           <KindTile shelf={shelf} size="lg" />
           <div className="bst-detail-names">
-            <h3 className="bst-detail-name">{item.name}</h3>
+            <h2 className="bst-detail-name">{item.name}</h2>
             <span className="bst-detail-sub">
               {[[item.itemType, item.weaponCategory].filter(Boolean).join(', '), item.source].filter(Boolean).join(' · ')}
             </span>
@@ -64,7 +64,7 @@ export function ItemCatalogDetail({ item, onClose }: { item: ItemRow; onClose: (
 
         {party.length > 0 && (
           <section aria-label="Who in the party can use it">
-            <h4 className="bst-section-title bst-ladder-title">Who in the party can use it</h4>
+            <h3 className="bst-section-title bst-ladder-title">Who in the party can use it</h3>
             <ul className="bst-whocan">
               {party.map(p => (
                 <li key={p.path} className="bst-whocan-row">

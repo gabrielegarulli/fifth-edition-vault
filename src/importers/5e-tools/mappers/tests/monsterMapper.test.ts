@@ -1,3 +1,4 @@
+import { parse } from 'yaml'
 import { describe, expect, it } from 'vitest'
 import { bodyHash } from '../../../../compendium'
 import { DEFAULT_NOTE_FOLDERS, parseNote } from '../../../../platform'
@@ -65,6 +66,13 @@ const lich = {
   ],
 }
 
+/** The statblock fence, parsed as Fantasy Statblocks and the bestiary read it. */
+function statblockOf(markdown: string): Record<string, unknown> {
+  const match = /```statblock\n([\s\S]*?)\n```/.exec(markdown)
+  if (!match) throw new Error('no statblock fence')
+  return parse(match[1]) as Record<string, unknown>
+}
+
 describe('monster mapper', () => {
   it('renders Lich frontmatter and core statblock fields', async () => {
     const markdown = (await mapMonster(lich)).markdown
@@ -79,17 +87,58 @@ describe('monster mapper', () => {
     expect(markdown).toContain('subtype: "wizard"')
     expect(markdown).toContain('size: "Medium"')
     expect(markdown).toContain('alignment: "Neutral Evil"')
-    expect(markdown).toContain('stats: [11, 16, 16, 21, 14, 16]')
     expect(markdown).toContain('initiative: "+17 (27)"')
     expect(markdown).toContain('gear: "Component Pouch"')
-    expect(markdown).toContain('resistances: Cold, Lightning')
     expect(markdown).toMatch(/export_hash: "sha256-[0-9a-f]{12}"/)
+    expect(statblockOf(markdown)).toMatchObject({
+      stats: [11, 16, 16, 21, 14, 16],
+      saves: [{ dexterity: 10 }, { constitution: 10 }, { intelligence: 12 }, { wisdom: 9 }],
+      resistances: 'Cold, Lightning',
+      cr: '21',
+    })
+  })
+
+  // MYDND-293: the statblock is written by the `yaml` package. The hand-built
+  // lines left `senses` unquoted, so Severin's (ROT) broke the whole fence.
+  it('quotes a statblock value holding a colon, as the whole bestiary needs', async () => {
+    const senses = 'While wearing the Mask of the Dragon Queen: Darkvision 60 ft.'
+    const markdown = (await mapMonster({ ...lich, senses: [senses] })).markdown
+    expect(statblockOf(markdown).senses).toBe(senses)
+  })
+
+  // MYDND-292: the bestiary's movement pips read `moves`.
+  it('writes moves and every speed, as the engine does for an Adult Red Dragon', async () => {
+    const note = parseNote((await mapMonster({
+      ...lich,
+      name: 'Adult Red Dragon',
+      speed: { walk: 40, climb: 40, fly: { number: 80, condition: '(in flight)' }, swim: 0, canHover: true },
+    })).markdown)
+
+    expect(note.frontmatter.speed).toBe(40)
+    expect(note.frontmatter.moves).toEqual(['fly', 'climb'])
+    expect(note.body).toContain('speed: "40 ft., Climb 40 ft., Fly 80 ft. (in flight) (hover), Swim 0 ft."')
+  })
+
+  it('counts every mode a speed choice offers, and reads a walk with a condition', async () => {
+    const note = parseNote((await mapMonster({
+      ...lich,
+      name: 'Shapeshifter',
+      speed: { walk: { number: 30, condition: '(20 ft. in bear form)' }, choose: { from: ['fly', 'swim'], amount: 30, note: '(bat form)' } },
+    })).markdown)
+
+    expect(note.frontmatter.speed).toBe(30)
+    expect(note.frontmatter.moves).toEqual(['fly', 'swim'])
+    expect(note.body).toContain('speed: "30 ft. (20 ft. in bear form), Fly or Swim 30 ft. (bat form)"')
+  })
+
+  it('writes no moves for a walker', async () => {
+    expect((await mapMonster(lich)).markdown).not.toContain('moves:')
   })
 
   it('preprocesses tags and distributes spellcasting', async () => {
     const markdown = (await mapMonster(lich)).markdown
 
-    expect(markdown).toContain('*Melee Attack Roll or Ranged Attack Roll:*')
+    expect(markdown).toContain('*Melee or Ranged Attack Roll:*')
     expect(markdown).toContain('*Melee Attack Roll:*')
     expect(markdown).toContain('*Hit:*')
     expect(markdown).toContain('1d10')
@@ -109,16 +158,16 @@ describe('monster mapper', () => {
   it('preprocesses legacy atk tags and recharge tags while preserving atkr tags', () => {
     expect(preprocessMonsterTags('{@atk mw} {@hit 12}')).toBe('*Melee Attack Roll:* +12')
     expect(preprocessMonsterTags('{@atk rw} {@hit 12}')).toBe('*Ranged Attack Roll:* +12')
-    expect(preprocessMonsterTags('{@atk mw,rw}')).toBe('*Melee Attack Roll or Ranged Attack Roll:*')
+    expect(preprocessMonsterTags('{@atk mw,rw}')).toBe('*Melee or Ranged Attack Roll:*')
     expect(preprocessMonsterTags('{@atk ms}')).toBe('*Melee Attack Roll:*')
     expect(preprocessMonsterTags('{@atk rs}')).toBe('*Ranged Attack Roll:*')
-    expect(preprocessMonsterTags('{@atk ms,rs}')).toBe('*Melee Attack Roll or Ranged Attack Roll:*')
+    expect(preprocessMonsterTags('{@atk ms,rs}')).toBe('*Melee or Ranged Attack Roll:*')
     expect(preprocessMonsterTags('{@recharge 6}')).toBe('(Recharge 6)')
-    expect(preprocessMonsterTags('{@recharge 5}')).toBe('(Recharge 5)')
+    expect(preprocessMonsterTags('{@recharge 5}')).toBe('(Recharge 5–6)')
     expect(preprocessMonsterTags('{@recharge}')).toBe('(Recharge 6)')
     expect(preprocessMonsterTags('{@atkr m} {@hit 12}')).toBe('*Melee Attack Roll:* +12')
     expect(preprocessMonsterTags('{@atkr r} {@hit 12}')).toBe('*Ranged Attack Roll:* +12')
-    expect(preprocessMonsterTags('{@atkr m,r}')).toBe('*Melee Attack Roll or Ranged Attack Roll:*')
+    expect(preprocessMonsterTags('{@atkr m,r}')).toBe('*Melee or Ranged Attack Roll:*')
     expect(preprocessMonsterTags('{@spell cure wounds}')).toBe('[[spells/cure-wounds|cure wounds]]')
     expect(preprocessMonsterTags('{@spell Shield|XPHB|a shield}')).toBe('[[spells/shield|a shield]]')
     expect(preprocessMonsterTags('{@condition Grappled}')).toBe('[[conditions/grappled|Grappled]]')
@@ -133,7 +182,7 @@ describe('monster mapper', () => {
     })).markdown
 
     expect(markdown).toContain('name: "Elemental Ward (Recharge 6)"')
-    expect(markdown).toContain('name: "Arcane Breath (Recharge 5)"')
+    expect(markdown).toContain('name: "Arcane Breath (Recharge 5–6)"')
   })
 
   it('renders standard monster reactions', async () => {
@@ -201,12 +250,13 @@ describe('monster mapper', () => {
       exists: async path => path.endsWith('lich.md'),
       list: async () => ({ files: [], folders: [] }),
       read: async () => JSON.stringify({ monster: [lich] }),
+      process: async () => { throw new Error('no update expected') },
       create: async path => {
         created.push(path)
       },
     }
 
-    await expect(importMonsters(vault, 'bestiary.json', DEFAULT_NOTE_FOLDERS)).resolves.toEqual({ imported: 0, skipped: 1 })
+    await expect(importMonsters(vault, 'bestiary.json', DEFAULT_NOTE_FOLDERS)).resolves.toEqual({ imported: 0, updated: 0, skipped: 1, reprinted: 0 })
     expect(created).toEqual([])
   })
 

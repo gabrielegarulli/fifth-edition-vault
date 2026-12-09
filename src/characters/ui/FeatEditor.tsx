@@ -28,7 +28,7 @@ import { FeatQuestions, isRepeatableFeat, useFeatQuestions } from './FeatQuestio
 export function FeatEditor({ json, notePath, sheet }: { json: VaultCharacterJson; notePath: string; sheet: Sheet }) {
   const compendium = useCompendium()
   const { saveVaultCharacter } = useCharacters()
-  const featRows = useCatalogRows(() => compendium.feats.list())
+  const featRows = useCatalogRows(() => compendium.feats.list(), compendium.feats)
   const [adding, setAdding] = useState(false)
   const [pickId, setPickId] = useState('')
   const [confirming, setConfirming] = useState<string | null>(null)

@@ -1,5 +1,6 @@
+import { INDEXED_KEYS, isSpellSources, type IndexedArrays, type IndexedKey } from './recordIndex'
 import type { FiveEToolsCategory, FiveEToolsRecord } from './types'
-import { isUnknownArray } from './helpers/mapperHelpers'
+import { withVariantSource } from './helpers/items/magicVariants'
 
 export interface VaultAdapter {
   exists(path: string, sensitive?: boolean): Promise<boolean>
@@ -7,11 +8,28 @@ export interface VaultAdapter {
   read(path: string): Promise<string>
 }
 
+/**
+ * One parsed 5etools JSON file, as the first pass of an import keeps it.
+ * The file's other content (`_meta`, fluff, …) is dropped after parsing.
+ */
 export interface ParsedImportFile {
   path: string
-  category: FiveEToolsCategory
-  data: Record<string, unknown>
+  /**
+   * The category to import: the requested one, or the first the file holds.
+   * `null` for a file that is only indexed (`races.json`, `spells/sources.json`).
+   */
+  category: FiveEToolsCategory | null
+  /** The records of every importable category in the file, unresolved. */
   records: FiveEToolsRecord[]
+  /** Every recognized array in the file (`INDEXED_KEYS`). */
+  arrays: IndexedArrays
+  /** The file itself when it is `spells/sources.json`: the spell → class lists. */
+  spellSources?: Record<string, unknown>
+  /**
+   * A homebrew file's own feature-type labels, `_meta.optionalFeatureTypes`
+   * (`"KT:OR": "Order Talent"`), for its optional features (MYDND-330).
+   */
+  featureTypeLabels?: Record<string, string>
 }
 
 export const IMPORT_CATEGORIES: readonly { value: FiveEToolsCategory; label: string }[] = [
@@ -19,26 +37,30 @@ export const IMPORT_CATEGORIES: readonly { value: FiveEToolsCategory; label: str
   { value: 'bestiary', label: 'Monsters' },
   { value: 'items', label: 'Items' },
   { value: 'feats', label: 'Feats' },
+  { value: 'conditionsdiseases', label: 'Conditions & diseases' },
+  { value: 'optionalfeatures', label: 'Optional features' },
+  { value: 'languages', label: 'Languages' },
   { value: 'backgrounds', label: 'Backgrounds' },
   { value: 'species', label: 'Species' },
   { value: 'classes', label: 'Classes' },
 ]
 
 /**
- * Maps top-level 5etools JSON array keys to their corresponding importer category.
- * Add new entity keys here as additional importers are supported.
+ * The 5etools arrays each importer category reads. Every other array in
+ * `INDEXED_KEYS` is loaded and indexed but writes no note yet. Add a
+ * category here as an importer is added for it.
  */
-export const JSON_KEY_TO_CATEGORY: Readonly<Record<string, FiveEToolsCategory>> = {
-  monster: 'bestiary',
-  feat: 'feats',
-  item: 'items',
-  baseitem: 'items',
-  magicvariant: 'items',
-  spell: 'spells',
-  background: 'backgrounds',
-  race: 'species',
-  subclass: 'classes',
-  class: 'classes',
+export const CATEGORY_KEYS: Readonly<Record<FiveEToolsCategory, readonly IndexedKey[]>> = {
+  spells: ['spell'],
+  bestiary: ['monster'],
+  items: ['item', 'baseitem', 'itemGroup', 'magicvariant'],
+  feats: ['feat'],
+  conditionsdiseases: ['condition', 'disease'],
+  optionalfeatures: ['optionalfeature'],
+  languages: ['language'],
+  backgrounds: ['background'],
+  species: ['race'],
+  classes: ['class', 'subclass'],
 }
 
 /**
@@ -63,9 +85,18 @@ export async function collectImportPaths(adapter: VaultAdapter, inputPath: strin
 }
 
 /**
- * Reads and parses one 5etools JSON file once, detecting its category and
- * extracting its named records. Returns `null` when no supported category key
- * is present and no explicit category was requested.
+ * Reads and parses one 5etools JSON file once, keeping every recognized
+ * top-level array, not just the first. A file with several (`items.json`:
+ * `item` and `itemGroup`; a class file: four) keeps them all. A
+ * `spells/sources.json` is recognized by its shape.
+ *
+ * @param adapter Vault adapter.
+ * @param filePath JSON file to read.
+ * @param explicitCategory The category asked for, for a single-file import.
+ *   Its records are then read from the first named array when the file has
+ *   none of the category's own keys.
+ * @returns The parsed file, or `null` when it holds nothing recognized and no
+ *   category was asked for.
  */
 export async function readImportFile(
   adapter: VaultAdapter,
@@ -87,11 +118,48 @@ export async function readImportFile(
   }
 
   const data = parsed as Record<string, unknown>
-  const category = explicitCategory ?? detectCategory(data)
-  if (!category) return null
+  if (!explicitCategory && isSpellSources(data)) {
+    return { path: filePath, category: null, records: [], arrays: {}, spellSources: data }
+  }
 
-  const records = extractRecords(data, filePath)
-  return { path: filePath, category, data, records }
+  const arrays = indexedArrays(data)
+  if (explicitCategory && !CATEGORY_KEYS[explicitCategory].some(key => arrays[key]?.length)) {
+    arrays[CATEGORY_KEYS[explicitCategory][0]] = firstNamedArray(data, filePath)
+  }
+
+  const category = explicitCategory ?? IMPORT_CATEGORIES.map(option => option.value).find(value => CATEGORY_KEYS[value].some(key => arrays[key]?.length)) ?? null
+  const records = categoryRecords(arrays, explicitCategory)
+  if (!category && !Object.keys(arrays).length) return null
+  const featureTypeLabels = metaFeatureTypeLabels(data._meta)
+  return { path: filePath, category, records, arrays, ...(featureTypeLabels ? { featureTypeLabels } : {}) }
+}
+
+/**
+ * The records of a file's importable categories: one category when it was
+ * asked for, every one otherwise.
+ *
+ * @param arrays A file's recognized arrays.
+ * @param only The one category to read, if any.
+ * @returns The records, in category order.
+ */
+function categoryRecords(arrays: IndexedArrays, only?: FiveEToolsCategory): FiveEToolsRecord[] {
+  const categories = only ? [only] : IMPORT_CATEGORIES.map(option => option.value)
+  return categories.flatMap(category => CATEGORY_KEYS[category].flatMap(key => arrays[key] ?? []))
+}
+
+/**
+ * A file's `_meta.optionalFeatureTypes`, its string entries only, or
+ * `undefined` when it names none. 5etools' own files carry none: their codes
+ * are labelled in the importer (`FEATURE_TYPE_LABELS`).
+ */
+function metaFeatureTypeLabels(meta: unknown): Record<string, string> | undefined {
+  if (!meta || typeof meta !== 'object') return undefined
+  const types = (meta as Record<string, unknown>).optionalFeatureTypes
+  if (!types || typeof types !== 'object' || Array.isArray(types)) return undefined
+  const labels = Object.fromEntries(
+    Object.entries(types as Record<string, unknown>).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].trim() !== ''),
+  )
+  return Object.keys(labels).length ? labels : undefined
 }
 
 /**
@@ -109,35 +177,40 @@ async function collectJsonFilesRecursively(adapter: VaultAdapter, dirPath: strin
   return results
 }
 
-function detectCategory(data: Record<string, unknown>): FiveEToolsCategory | null {
-  for (const [key, category] of Object.entries(JSON_KEY_TO_CATEGORY)) {
-    if (Array.isArray(data[key])) return category
-  }
-  return null
-}
-
 export function isJson(path: string): boolean {
   return path.toLowerCase().endsWith('.json')
 }
 
-function extractRecords(data: Record<string, unknown>, path: string): FiveEToolsRecord[] {
-  let records: unknown
-  if (isUnknownArray(data.class) || isUnknownArray(data.subclass)) {
-    records = [
-      ...(isUnknownArray(data.class) ? data.class : []),
-      ...(isUnknownArray(data.subclass) ? data.subclass : []),
-    ]
-  } else {
-    const knownKey = Object.keys(JSON_KEY_TO_CATEGORY).find(key => isUnknownArray(data[key]))
-    records = knownKey
-      ? data[knownKey]
-      : Object.values(data).find(isUnknownArray)
+/**
+ * Keeps every recognized array of named records.
+ */
+function indexedArrays(data: Record<string, unknown>): IndexedArrays {
+  const arrays: IndexedArrays = {}
+  for (const key of INDEXED_KEYS) {
+    const value = data[key]
+    if (!Array.isArray(value)) continue
+    const named = value.filter(isNamedRecord)
+      // A magic variant keeps its source under `inherits`; a `_copy` names it.
+      .map(record => key === 'magicvariant' ? withVariantSource(record) : record)
+    if (named.length) arrays[key] = named
   }
+  return arrays
+}
 
-  if (!isUnknownArray(records) || !records.every(record => record && typeof record === 'object' && typeof (record as Record<string, unknown>).name === 'string')) {
+/**
+ * The fallback for an explicit category: the file's first array, which must
+ * be all named records.
+ */
+function firstNamedArray(data: Record<string, unknown>, path: string): FiveEToolsRecord[] {
+  const records = Object.values(data).find(value => Array.isArray(value))
+  if (!Array.isArray(records) || !records.every(isNamedRecord)) {
     throw new Error(`The JSON file has no named 5etools records: ${path}`)
   }
-  return records as FiveEToolsRecord[]
+  return records
+}
+
+function isNamedRecord(record: unknown): record is FiveEToolsRecord {
+  return Boolean(record && typeof record === 'object' && typeof (record as Record<string, unknown>).name === 'string')
 }
 
 function normalisePath(path: string): string {

@@ -1,0 +1,484 @@
+/* characters.css: The characters roster (MYDND-88). Imported, in order, by index.css. */
+
+/* --- the characters roster (MYDND-88) ------------------------------------- */
+/* A card per character: the HP bar in teal / orange / rose by how hurt, the
+   four tiles, the quick rolls, the actions; a rose card for a sheet that will
+   not read; a dashed card to add one. The HP bar is shared with the party and
+   home boards. */
+
+.my-dnd-vault .bst-tab-count {
+  margin-left: 6px;
+  font-family: var(--bst-mono);
+  font-size: 11px;
+}
+.my-dnd-vault .bst-search--roster { width: 260px; }
+.my-dnd-vault .bst-roster-actions {
+  display: flex;
+  gap: 10px;
+}
+.my-dnd-vault .bst-roster-actions--narrow > * { flex: 1; }
+.my-dnd-vault .bst-btn-primary--orange { background: var(--bst-orange); }
+.my-dnd-vault .bst-btn-primary--rose { background: var(--bst-rose); flex: none; }
+.my-dnd-vault .bst-btn-sm {
+  flex: none;
+  height: 40px;
+  padding: 0 12px;
+}
+
+.my-dnd-vault .bst-roster {
+  box-sizing: border-box;
+  display: grid;
+  /* auto-fill, not .bst-fit's auto-fit: a party of two keeps card-sized cards
+     instead of stretching across the pane. */
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--bst-box-min), 100%), 1fr));
+  grid-auto-rows: min-content;
+  gap: 14px;
+  padding: 20px 24px;
+}
+.my-dnd-vault .bst-roster-full { grid-column: 1 / -1; }
+.my-dnd-vault .bst-roster-foot { margin: 4px 0 12px; }
+.my-dnd-vault .my-dnd-vault__scroll > .bst-roster-foot { padding: 12px 16px; }
+
+/* The character card: design A of the "Character card rework" canvas (MYDND-132),
+   a banner over the portrait, AC in a shield, then the sheet's numbers. */
+.my-dnd-vault .bst-ccard {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 16px;
+  border: 1px solid var(--bst-line);
+  background: var(--bst-surface);
+}
+.my-dnd-vault .bst-ccard--broken { border-color: var(--bst-rose); }
+.my-dnd-vault .bst-ccard-banner {
+  position: relative;
+  flex: none;
+  height: 84px;
+  overflow: hidden;
+  background: var(--bst-banner-1);
+}
+.my-dnd-vault .bst-ccard-banner--2 { background: var(--bst-banner-2); }
+.my-dnd-vault .bst-ccard-banner--3 { background: var(--bst-banner-3); }
+.my-dnd-vault .bst-ccard-banner--4 { background: var(--bst-banner-4); }
+.my-dnd-vault .bst-ccard-banner--5 { background: var(--bst-banner-5); }
+.my-dnd-vault .bst-ccard-banner--6 { background: var(--bst-banner-6); }
+/* The portrait's own art, blurred into a backdrop; the tint shows through it. */
+.my-dnd-vault .bst-ccard-banner img {
+  position: absolute;
+  inset: -24px;
+  width: calc(100% + 48px);
+  height: calc(100% + 48px);
+  object-fit: cover;
+  filter: blur(18px) saturate(1.2);
+  opacity: 0.6;
+}
+.my-dnd-vault .bst-ccard-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 14px;
+  padding: 0 18px 18px;
+}
+.my-dnd-vault .bst-ccard-top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: -40px;
+}
+.my-dnd-vault .bst-token--xl { width: 52px; height: 52px; font-size: 22px; }
+.my-dnd-vault .bst-roster-token {
+  border: none;
+  background: var(--bst-avatar-1);
+  color: var(--bst-accent-text);
+}
+.my-dnd-vault .bst-ccard-portrait {
+  position: relative;
+  width: 80px;
+  height: 80px;
+  border: 4px solid var(--bst-surface);
+  background: var(--bst-avatar-1);
+  color: var(--bst-accent-text);
+  font-size: 30px;
+}
+.my-dnd-vault .bst-ccard-ac {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 64px;
+  padding-bottom: 4px;
+}
+.my-dnd-vault .bst-ccard-ac svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: var(--bst-raised);
+  stroke: var(--bst-line-strong);
+  stroke-width: 2;
+}
+.my-dnd-vault .bst-ccard-ac-label {
+  position: relative;
+  font-family: var(--bst-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--bst-muted);
+}
+.my-dnd-vault .bst-ccard-ac-value {
+  position: relative;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--bst-text);
+}
+.my-dnd-vault .bst-ccard-names {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+/* Block, not Obsidian's inline-flex button, which centres its label; and only
+   as wide as the name, so the click target is the name. */
+.my-dnd-vault .bst-ccard-name {
+  display: block;
+  align-self: flex-start;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 19px;
+  font-weight: 600;
+  color: var(--bst-text);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.my-dnd-vault .bst-ccard-name:hover { color: var(--bst-link-hover); }
+.my-dnd-vault .bst-ccard-line {
+  overflow: hidden;
+  font-size: 14px;
+  color: var(--bst-text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.my-dnd-vault .bst-ccard-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--bst-mono);
+  font-size: 12px;
+  color: var(--bst-muted);
+}
+.my-dnd-vault .bst-ccard-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.my-dnd-vault .bst-ccard-dot--vault { background: var(--bst-accent); }
+.my-dnd-vault .bst-ccard-dot--ddb { background: var(--bst-rose); }
+.my-dnd-vault .bst-ccard-label {
+  font-family: var(--bst-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--bst-muted);
+}
+
+.my-dnd-vault .bst-hp-head {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--bst-mono);
+  font-size: 11px;
+  color: var(--bst-muted);
+}
+.my-dnd-vault .bst-hp-value { font-family: var(--bst-mono); }
+.my-dnd-vault .bst-hp-value--full { color: var(--bst-teal); }
+.my-dnd-vault .bst-hp-value--hurt { color: var(--bst-orange); }
+.my-dnd-vault .bst-hp-value--low { color: var(--bst-rose); }
+.my-dnd-vault .bst-hp-bar {
+  display: flex;
+  flex: 1;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--bst-control-line);
+}
+.my-dnd-vault .bst-hp-fill { border-radius: 4px; }
+.my-dnd-vault .bst-hp-fill--full { background: var(--bst-teal); }
+.my-dnd-vault .bst-hp-fill--hurt { background: var(--bst-orange); }
+.my-dnd-vault .bst-hp-fill--low { background: var(--bst-rose); }
+
+.my-dnd-vault .bst-ccard-hp {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.my-dnd-vault .bst-ccard-hphead {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.my-dnd-vault .bst-ccard-hpnow { font-size: 24px; font-weight: 700; line-height: 1; }
+.my-dnd-vault .bst-ccard-hpmax { font-size: 15px; color: var(--bst-muted); }
+.my-dnd-vault .bst-ccard-temp {
+  align-self: center;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--bst-r-rare-bg);
+  color: var(--bst-r-rare-fg);
+  font-family: var(--bst-mono);
+  font-size: 12px;
+  font-weight: 600;
+}
+.my-dnd-vault .bst-ccard-hp .bst-hp-bar { gap: 2px; }
+.my-dnd-vault .bst-ccard-hp .bst-hp-fill--temp { border-radius: 4px; }
+
+.my-dnd-vault .bst-ccard-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.my-dnd-vault .bst-ccard-stats .bst-ctile { gap: 2px; padding: 8px 4px; border-radius: 10px; }
+.my-dnd-vault .bst-ccard-stats .bst-ctile dt { font-size: 11px; letter-spacing: 0.08em; }
+.my-dnd-vault .bst-ccard-stats .bst-ctile dd { font-size: 19px; font-weight: 700; }
+.my-dnd-vault .bst-ccard-stats .bst-ctile .bst-roll { padding: 0 8px; color: var(--bst-link); font-size: 17px; font-weight: 700; }
+.my-dnd-vault .bst-ctile-unit { font-size: 13px; font-weight: 500; color: var(--bst-muted); }
+.my-dnd-vault .bst-ctile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 6px 4px;
+  border-radius: 8px;
+  background: var(--bst-raised);
+}
+.my-dnd-vault .bst-ctile dt {
+  font-family: var(--bst-mono);
+  font-size: 10px;
+  color: var(--bst-muted);
+}
+.my-dnd-vault .bst-ctile dd {
+  margin: 0;
+  font-family: var(--bst-mono);
+  font-size: 15px;
+  color: var(--bst-text);
+}
+.my-dnd-vault .bst-ctile .bst-roll { font-size: 14px; padding: 0 6px; }
+.my-dnd-vault .bst-crolls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.my-dnd-vault .bst-croll {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 4px 3px 10px;
+  border-radius: 999px;
+  background: var(--bst-sunken);
+  border: 1px solid var(--bst-line-soft);
+}
+.my-dnd-vault .bst-croll-label {
+  font-size: 12px;
+  color: var(--bst-muted);
+}
+.my-dnd-vault .bst-croll--dc {
+  padding-right: 10px;
+  border-style: dashed;
+  background: transparent;
+}
+.my-dnd-vault .bst-croll--dc strong { font-family: var(--bst-mono); font-size: 12px; color: var(--bst-text); }
+
+.my-dnd-vault .bst-ccard-pools {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--bst-line-soft);
+}
+.my-dnd-vault .bst-ccard-slots {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.my-dnd-vault .bst-ccard-slots > .bst-ccard-label { width: 44px; }
+.my-dnd-vault .bst-ccard-rank { display: inline-flex; align-items: center; gap: 4px; }
+.my-dnd-vault .bst-ccard-roman { font-family: var(--bst-mono); font-size: 11px; color: var(--bst-muted); }
+.my-dnd-vault .bst-ccard-pips { display: inline-flex; gap: 3px; }
+.my-dnd-vault .bst-ccard-pip {
+  box-sizing: border-box;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  border: 1.5px solid var(--bst-text-2);
+  background: var(--bst-text-2);
+}
+.my-dnd-vault .bst-ccard-pip--round {
+  border-radius: 50%;
+  border-color: var(--bst-accent);
+  background: var(--bst-accent);
+}
+.my-dnd-vault .bst-ccard-pip--spent { border-color: var(--bst-faint); background: transparent; }
+.my-dnd-vault .bst-ccard-res {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.my-dnd-vault .bst-ccard-resname {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  color: var(--bst-text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.my-dnd-vault .bst-ccard-rescount {
+  min-width: 36px;
+  font-family: var(--bst-mono);
+  font-size: 12px;
+  color: var(--bst-muted);
+  text-align: right;
+}
+.my-dnd-vault .bst-ccard-more { font-size: 12px; color: var(--bst-muted); }
+.my-dnd-vault .bst-ccard-error {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--bst-r-artifact-bg);
+  color: var(--bst-r-artifact-fg);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.my-dnd-vault .bst-ccard-foot {
+  display: flex;
+  align-items: center;
+  margin-top: auto;
+  padding-top: 4px;
+}
+.my-dnd-vault .bst-ccard-actions {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.my-dnd-vault .bst-ccard-icon {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  border: 1px solid var(--bst-line);
+  color: var(--bst-text-2);
+  cursor: pointer;
+}
+.my-dnd-vault .bst-ccard-icon:hover { background: var(--bst-raised); color: var(--bst-text); }
+.my-dnd-vault .bst-ccard-icon .svg-icon { width: 20px; height: 20px; }
+.my-dnd-vault .bst-ccard-open { flex: none; padding: 0 18px; border-radius: 10px; font-size: 15px; }
+
+.my-dnd-vault .bst-addcard {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 12px;
+  border: 1px dashed var(--bst-line-strong);
+}
+.my-dnd-vault .bst-addcard--narrow {
+  margin: 14px 16px;
+}
+.my-dnd-vault .bst-addcard-title {
+  font-weight: 600;
+  color: var(--bst-text);
+}
+.my-dnd-vault .bst-import {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.my-dnd-vault .bst-import .bst-input {
+  flex: 1 1 180px;
+  width: auto;
+}
+/* What the link box reaches, and why a link was refused, under the field (MYDND-295). */
+.my-dnd-vault .bst-import > .bst-note {
+  flex-basis: 100%;
+}
+/* A D&D Beyond character from a saved file (MYDND-257): the button is the
+   face of a hidden `<input type="file">`, so the dialog is the system's. */
+.my-dnd-vault .bst-file-pick {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.my-dnd-vault .bst-file-pick .bst-note {
+  flex-basis: 100%;
+}
+.my-dnd-vault .bst-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* A conversion's notes to create, a ticked row each (MYDND-273); the label is the target. */
+.my-dnd-vault .bst-new-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The narrow pane: a row per character. */
+.my-dnd-vault .bst-crow {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--bst-raised);
+}
+.my-dnd-vault .bst-crow--broken { background: var(--bst-r-artifact-bg); }
+.my-dnd-vault .bst-crow-open {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  color: var(--bst-text);
+  cursor: pointer;
+}
+.my-dnd-vault .bst-crow-hp {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+.my-dnd-vault .bst-crow-broken {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--bst-r-artifact-fg);
+}
+.my-dnd-vault .bst-addcard .bst-btn-primary,
+.my-dnd-vault .bst-addcard .bst-btn-secondary { flex: none; }

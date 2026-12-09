@@ -14,6 +14,8 @@ import type { PaneHost } from '../../platform/host'
 import type { State } from '../model/state'
 import { FiveEToolsImportCoordinator } from '../../importers'
 import { writableVaultFromApp } from '../../importers/host'
+import { obsidianTokenArt } from '../../catalogs/host'
+import type { TokenArtHost } from '../../catalogs'
 
 /**
  * The providers every mount of the app's pages needs, above the router: the
@@ -80,6 +82,13 @@ export function HostProviders({
             : undefined
         }
         noteBuilder={noteBuilderFor(plugin)}
+        // A monster's token art, then Atlas's own import (MYDND-290), in both editions.
+        tokenArt={tokenArtFor(plugin)}
+        // The effect clips (MYDND-325), the full edition's only: guarded in
+        // place, so the SRD edition's fold drops the library with the branch.
+        clipLibrary={undefined}
+        // The spells' own animations (MYDND-339) play in both editions: 0.4.0
+        // ships them as they are (MYDND-340), so no `spellAnimations` is passed.
         // The 5etools import (MYDND-287), in both editions: JSON in the vault
         // into notes under the homebrew folder the settings name.
         importFiveETools={async (path, category, onProgress) => {
@@ -138,6 +147,18 @@ function ddbConvertFor(plugin: MyDndVaultPlugin) {
 }
 
 type ConvertWithoutPortrait = Omit<ConvertInput, 'savePortrait'>
+
+/** One per plugin, so the catalogs' provider value is stable across renders. */
+const tokenArtCache = new WeakMap<MyDndVaultPlugin, TokenArtHost>()
+
+/** The token art, reading each type's chosen image from the settings as a pass starts. */
+function tokenArtFor(plugin: MyDndVaultPlugin): TokenArtHost {
+  const cached = tokenArtCache.get(plugin)
+  if (cached) return cached
+  const host = obsidianTokenArt(plugin.app, () => plugin.settings.typeTokens)
+  tokenArtCache.set(plugin, host)
+  return host
+}
 
 /** One per plugin, so the host the builders write through is built once. */
 const noteBuilderCache = new WeakMap<MyDndVaultPlugin, () => ReactNode>()

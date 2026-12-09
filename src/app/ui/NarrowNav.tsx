@@ -127,9 +127,9 @@ export function TabBar({ pathname }: { pathname: string }) {
         >
           {SHEET_GROUPS.map(group => (
             <section key={group} className="flex flex-col gap-1">
-              <h3 className="m-0 text-smallest font-semibold uppercase tracking-wide text-faint">
+              <h2 className="m-0 text-smallest font-semibold uppercase tracking-wide text-faint">
                 {NAV_GROUP_LABELS[group]}
-              </h3>
+              </h2>
               <div className="grid grid-cols-2 gap-x-2">
                 {inGroup(group).map(d => {
                   const { onClick, ...rest } = link(d.path)

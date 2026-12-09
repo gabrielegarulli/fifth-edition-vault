@@ -87,7 +87,7 @@ export function MagicItemCatalogDetail({ item, onClose }: { item: MagicItemRow; 
         <div className="bst-detail-id">
           <ItemTile item={item} size="lg" />
           <div className="bst-detail-names">
-            <h3 className="bst-detail-name">{item.name}</h3>
+            <h2 className="bst-detail-name">{item.name}</h2>
             <span className="bst-detail-sub">
               {[kindLabel(item), item.source, charges !== null ? value : null].filter(Boolean).join(' · ')}
             </span>
@@ -157,7 +157,7 @@ export function MagicItemCatalogDetail({ item, onClose }: { item: MagicItemRow; 
 
         {casts.length > 0 && (
           <section aria-label="Casts">
-            <h4 className="bst-section-title bst-ladder-title">Casts</h4>
+            <h3 className="bst-section-title bst-ladder-title">Casts</h3>
             <div className="bst-casts">
               {casts.map(c =>
                 c.row ? (
@@ -185,7 +185,7 @@ export function MagicItemCatalogDetail({ item, onClose }: { item: MagicItemRow; 
 
         {(item.loadoutSlot || item.bearingCost != null) && (
           <section aria-label="Loadout">
-            <h4 className="bst-section-title bst-ladder-title">Loadout</h4>
+            <h3 className="bst-section-title bst-ladder-title">Loadout</h3>
             <p className="bst-ladder-note bst-ladder-note--top">
               {[item.loadoutSlot ? `Slot: ${sentence(item.loadoutSlot)}` : null, item.bearingCost != null ? `Bearing cost ${item.bearingCost}` : null, item.bearingBonus != null ? `bonus ${item.bearingBonus}` : null]
                 .filter(Boolean)
@@ -252,7 +252,7 @@ function Tile({ label, value }: { label: string; value: string | null }) {
 function Ladder({ steps }: { steps: ChargeStep[] }) {
   return (
     <section aria-label="Charges per cast">
-      <h4 className="bst-section-title bst-ladder-title">Charges per cast</h4>
+      <h3 className="bst-section-title bst-ladder-title">Charges per cast</h3>
       <div className="bst-ladder bst-ladder--charges" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>
         {steps.map(s => (
           <div key={s.label} className={s.base ? 'bst-rung bst-rung--base bst-rung--item' : 'bst-rung bst-rung--item'}>

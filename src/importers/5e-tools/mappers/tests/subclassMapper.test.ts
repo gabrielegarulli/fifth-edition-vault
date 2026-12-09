@@ -108,7 +108,7 @@ describe('subclassMapper', () => {
     expect(note.markdown).toContain('### Level 3: Oath of Devotion')
     expect(note.markdown).toContain('### Level 3: Oath of Devotion Spells')
     expect(note.markdown).toContain('### Level 3: Sacred Weapon')
-    expect(note.markdown).toContain('You and your allies have Immunity to the [[Charmed]] condition.')
+    expect(note.markdown).toContain('You and your allies have Immunity to the [[conditions/charmed|Charmed]] condition.')
 
     const fence = extractFenceYaml(note.markdown)
     expect(fence.name).toBe('Oath of Devotion')

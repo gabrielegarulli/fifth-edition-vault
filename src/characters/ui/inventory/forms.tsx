@@ -158,13 +158,11 @@ export function AddItemForm({
         </div>
 
         {matches.length > 0 ? (
-          <div className="panel-container max-h-64 overflow-y-auto" role="listbox" aria-label="Matching items">
+          <div className="panel-container max-h-64 overflow-y-auto" role="group" aria-label="Matching items">
             {matches.map(option => (
               <button
                 key={`${option.kind}:${option.id}`}
                 type="button"
-                role="option"
-                aria-selected={false}
                 disabled={busy}
                 className="list-row"
                 onClick={() => pick(option)}
@@ -311,7 +309,7 @@ export function TransferForm({
   label: string
   fromPath: string
   fromName: string
-  roster: readonly RosterEntry[]
+  roster: readonly Pick<RosterEntry, 'path' | 'name'>[]
   content: InventoryCatalogs
   onDone: () => void
 }) {

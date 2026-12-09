@@ -212,7 +212,7 @@ export default function SpellsPage() {
         <>
           <header className="bst-header">
             <div className="bst-titles">
-              <h2 className="bst-title">Spells</h2>
+              <h1 className="bst-title">Spells</h1>
               <span className="bst-count">{countLabel(catalog.filtered.length, rows.length)}</span>
               <NewNoteButton kind="spell" label="spell" />
             </div>
@@ -304,9 +304,9 @@ export default function SpellsPage() {
                     <section key={shelf.id} data-shelf={shelf.id} aria-labelledby={`shelf-${shelf.id}`} className="bst-shelf">
                       <div className="bst-shelf-head">
                         <Dot shelf={shelf} large />
-                        <h3 id={`shelf-${shelf.id}`} className="bst-shelf-title">
+                        <h2 id={`shelf-${shelf.id}`} className="bst-shelf-title">
                           {shelf.label}
-                        </h3>
+                        </h2>
                         <span className="bst-shelf-when">{spellShelfWhen(shelf, onShelf.length)}</span>
                         <span className="bst-spacer" />
                         {onShelf.length > limit && (
@@ -336,7 +336,7 @@ export default function SpellsPage() {
         <>
           <header className="bst-header bst-header--narrow">
             <div className="bst-titles">
-              <h2 className="bst-title">Spells</h2>
+              <h1 className="bst-title">Spells</h1>
               <span className="bst-count">{catalog.filtered.length.toLocaleString('en-US')}</span>
               <NewNoteButton kind="spell" label="spell" />
               <span className="bst-spacer" />
@@ -367,11 +367,11 @@ export default function SpellsPage() {
             {body ??
               shelves.map(({ shelf, rows: onShelf }) => (
                 <section key={shelf.id} data-shelf={shelf.id} aria-labelledby={`shelf-${shelf.id}`}>
-                  <h3 id={`shelf-${shelf.id}`} className="bst-group-head">
+                  <h2 id={`shelf-${shelf.id}`} className="bst-group-head">
                     <Dot shelf={shelf} />
                     {shelf.label}
                     <span className="bst-group-count">{onShelf.length}</span>
-                  </h3>
+                  </h2>
                   {onShelf.map(s => (
                     <SpellListRow key={s.id} spell={s} selected={s.id === catalog.selectedId} onOpen={() => catalog.select(s.id)} />
                   ))}

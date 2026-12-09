@@ -1,3 +1,4 @@
+// @ts-check
 
 // **A campaign may run its own economy** (VAULT-42), and it moves this table
 // too. The multiplier scales market value and enchanting cost by the same

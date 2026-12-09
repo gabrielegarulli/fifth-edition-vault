@@ -52,10 +52,10 @@ describe('asTemplate', () => {
 })
 
 describe('planHomebrewTemplates', () => {
-  it('is all twenty-one, each at its own name in the folder', () => {
+  it('is all twenty-three, each at its own name in the folder', () => {
     const plan = planHomebrewTemplates('/GM\\Templates/')
-    expect(plan).toHaveLength(21)
-    expect(new Set(plan.map(f => f.path)).size).toBe(21)
+    expect(plan).toHaveLength(23)
+    expect(new Set(plan.map(f => f.path)).size).toBe(23)
     expect(plan.every(f => f.path.startsWith('GM/Templates/Homebrew '))).toBe(true)
     expect(plan.map(f => f.path)).toContain(`GM/Templates/${templateFileName('magic-item', 'full')}`)
     expect(templateFileName('magic-item', 'full')).toBe('Homebrew magic item (full).md')

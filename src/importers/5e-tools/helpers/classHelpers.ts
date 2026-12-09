@@ -5,7 +5,7 @@
  */
 import type { FenceFeature } from '../../../compendium'
 import type { FiveEToolsRecord } from '../types'
-import { firstNumber, isUnknownArray, normalizeCasterProgression, slug, stringValue } from './mapperHelpers'
+import { firstNumber, isUnknownArray, normalizeCasterProgression, stringValue } from './mapperHelpers'
 import { cleanSubclassTags, ordinal, renderSubclassEntries } from './subclassHelpers'
 
 export interface ClassFeatureRef {
@@ -565,6 +565,3 @@ export function classTags(hitDie: number, source: string): string[] {
 /**
  * Formats a clean lowercase slug for class note filenames.
  */
-export function classFileName(name: string): string {
-  return `${slug(name)}.md`
-}

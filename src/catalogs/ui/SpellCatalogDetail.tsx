@@ -6,6 +6,8 @@ import type { SpellRow } from '../../compendium'
 import { useDetail, useVaultGeneration, openNote, useObsidian } from '../../platform/host'
 import { useRoster, useVaultCharacterJson, useCharacters, useOptionalCharacters } from '../../characters/host'
 import { addSpell, castingClasses, characterSpells, isLocalId } from '../../characterModel'
+import { describeAnimation, spellAnimation } from '../../spellEffects'
+import { useSpellAnimations } from '../../spellEffects/host'
 import { SchoolIcon } from './SpellCards'
 import { EditNoteButton } from './EditNoteButton'
 
@@ -29,6 +31,7 @@ export function SpellCatalogDetail({ spell, onClose }: { spell: SpellRow; onClos
   const host = useOptionalCharacters()
   const { detail, loading } = useDetail(compendium.spells, spell.id)
   const [adding, setAdding] = useState(false)
+  const animates = useSpellAnimations()
 
   const school = schoolLabel(spell.school)
   const kind = spell.level === 0 ? `${school} cantrip` : spell.level > 0 ? `Level ${spell.level} ${school.toLowerCase()}` : school
@@ -39,7 +42,7 @@ export function SpellCatalogDetail({ spell, onClose }: { spell: SpellRow; onClos
         <div className="bst-detail-id">
           <SchoolIcon school={spell.school} size="lg" />
           <div className="bst-detail-names">
-            <h3 className="bst-detail-name">{spell.name}</h3>
+            <h2 className="bst-detail-name">{spell.name}</h2>
             <span className="bst-detail-sub">{[kind, spell.source].filter(Boolean).join(' · ')}</span>
           </div>
           <button type="button" aria-label="Close" className="bst-plain bst-close" onClick={onClose}>
@@ -50,6 +53,7 @@ export function SpellCatalogDetail({ spell, onClose }: { spell: SpellRow; onClos
         </div>
 
         <SpellFacts spell={spell} />
+        {detail && animates ? <AnimationLine spell={spell} prose={detail.prose} /> : null}
       </div>
 
       <div className="my-dnd-vault__scroll bst-detail-scroll">
@@ -75,6 +79,27 @@ export function SpellCatalogDetail({ spell, onClose }: { spell: SpellRow; onClos
         </div>
       </div>
     </>
+  )
+}
+
+/**
+ * What the spell's animation would be, read from its note (MYDND-338): shape,
+ * size, where it starts, and its type. A readout to check the reader against
+ * real spells before anything plays it; nothing animates yet.
+ */
+function AnimationLine({ spell, prose }: { spell: SpellRow; prose: string }) {
+  const animation = spellAnimation({
+    name: spell.name,
+    note: prose,
+    range: spell.range,
+    damageTypes: spell.damageTypes,
+    healDice: spell.healDice,
+    ...(spell.level > 0 ? { rank: spell.level } : {}),
+  })
+  return (
+    <p className="bst-detail-sub">
+      Animation: {animation ? describeAnimation(animation) : 'none, it deals no damage and heals no one'}
+    </p>
   )
 }
 

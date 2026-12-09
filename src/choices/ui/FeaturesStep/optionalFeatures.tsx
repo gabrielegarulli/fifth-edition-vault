@@ -1,7 +1,8 @@
 import {
+  mergeOptionalFeatureOptions,
   optionalFeatureAnswer,
   optionalFeatureCount,
-  optionalFeatureOptions,
+  optionalFeatureOffered,
   optionalFeaturePicks,
   requiredOptionalFeatures,
 } from '../../model/choices'
@@ -17,14 +18,16 @@ import { NoteText } from './shared'
  * A subclass's maneuvers, runes, arcane shots or disciplines (MYDND-181): one
  * slot per option the class level has the character know, the required ones
  * (Elemental Attunement) given, not asked. An option with a level prerequisite
- * waits for it.
+ * waits for it; imported notes matching the choice's `featureType` merge in
+ * behind the class note's own options (MYDND-331).
  */
-export function OptionalFeaturesPicker({ item, answer, set, draft }: PickerProps) {
+export function OptionalFeaturesPicker({ item, answer, set, draft, optionalFeatures }: PickerProps) {
   const choices: Record<string, unknown> = item.feature.choices ?? {}
   const level = draft.classes[item.classIndex]?.level ?? 1
   const required = requiredOptionalFeatures(choices)
   const count = Math.max(0, optionalFeatureCount(choices, level) - required.length)
-  const options = optionalFeatureOptions(choices, level).filter(o => !required.includes(o.name))
+  const allOptions = mergeOptionalFeatureOptions(item, optionalFeatures, level)
+  const options = allOptions.filter(o => !required.includes(o.name))
   const picks = optionalFeaturePicks(answer).filter(n => !required.includes(n))
   const label = typeof choices.name === 'string' ? choices.name : item.feature.name
   const one = label.replace(/s$/, '')
@@ -35,9 +38,18 @@ export function OptionalFeaturesPicker({ item, answer, set, draft }: PickerProps
         count={count}
         label={i => `${one} ${i + 1}`}
         picks={picks}
-        options={options.map(o => ({ value: o.name, label: o.minLevel ? `${o.name} (level ${o.minLevel})` : o.name }))}
+        options={options.map(o => {
+          const meta = [o.minLevel ? `level ${o.minLevel}` : null, o.requires ? `needs ${o.requires}` : null]
+            .filter(Boolean)
+            .join(' · ')
+          return { value: o.name, label: meta ? `${o.name} (${meta})` : o.name }
+        })}
+        disabled={(value, slot) => {
+          const o = options.find(x => x.name === value)
+          return o ? !optionalFeatureOffered(o, picks, required, slot) : false
+        }}
         placeholder={options.length === 0 ? `No ${label.toLowerCase()} exported` : `— Choose ${one.toLowerCase()}`}
-        onChange={next => set(optionalFeatureAnswer(item, next))}
+        onChange={next => set(optionalFeatureAnswer(item, next, allOptions))}
       />
       {picks.map(name => {
         const desc = options.find(o => o.name === name)?.description

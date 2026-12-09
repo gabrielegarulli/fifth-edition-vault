@@ -45,6 +45,18 @@ const CATALOG_PAGE: Readonly<Record<BuilderKind, string | null>> = {
   item: '/items',
   'magic-item': '/magic-items',
   feat: '/feats',
+  species: '/species',
+  background: '/backgrounds',
+  subclass: '/classes',
+  language: '/languages',
+}
+
+/** The kinds whose text comes before a list the form writes: what the description field says it is. */
+const INTRO_HINT: Partial<Record<BuilderKind, string>> = {
+  feat: 'The sentence before the benefits.',
+  species: 'The sentences before the traits.',
+  background: 'Markdown, before the list of what it gives.',
+  subclass: 'Markdown, before the features.',
 }
 
 export function NoteBuilderPage() {
@@ -54,7 +66,7 @@ export function NoteBuilderPage() {
   if (!isBuilderKind(kind)) {
     return (
       <div className="my-dnd-vault__scroll p-4">
-        <h2 className="text-ui-larger font-bold text-normal">No such builder</h2>
+        <h1 className="text-ui-larger font-bold text-normal">No such builder</h1>
         <p className="mt-1 text-muted">
           There is no note builder for <code>{kind}</code>.
         </p>
@@ -100,7 +112,7 @@ function EditNote({ kind, path }: { kind: BuilderKind; path: string }) {
   if (loaded.state === 'ready') return <Builder kind={kind} prefill="" edit={{ path, form: loaded.form, text: loaded.text }} />
   return (
     <div className="my-dnd-vault__scroll p-4">
-      <h2 className="text-ui-larger font-bold text-normal">Edit homebrew {BUILDER_LABEL[kind]}</h2>
+      <h1 className="text-ui-larger font-bold text-normal">Edit homebrew {BUILDER_LABEL[kind]}</h1>
       {loaded.state === 'loading' ? (
         <p className="mt-1 text-muted">Reading {path}…</p>
       ) : (
@@ -156,9 +168,15 @@ function Builder({ kind, prefill, edit }: { kind: BuilderKind; prefill: string; 
   const rows = useCatalogRows(() => compendium[BUILDER_CATALOG[kind]].list() as unknown as NamedRow[])
   const classes = useCatalogRows(() => compendium.classes.list())
   const spells = useCatalogRows(() => compendium.spells.list())
+  const originFeats = useCatalogRows(() => compendium.feats.ofKind('origin'))
   const suggestions = useMemo(
-    () => ({ classes: [...new Set(classes.map(c => c.name))].sort(), spells: [...new Set(spells.map(s => s.name))].sort() }),
-    [classes, spells],
+    () => ({
+      classes: [...new Set(classes.map(c => c.name))].sort(),
+      spells: [...new Set(spells.map(s => s.name))].sort(),
+      classRows: classes.map(c => ({ name: c.name, source: c.source ?? '' })).sort((a, b) => a.name.localeCompare(b.name)),
+      originFeats: [...new Set(originFeats.map(f => f.name))].sort(),
+    }),
+    [classes, spells, originFeats],
   )
   const sources = useMemo(() => countValues(rows as unknown as Array<{ source: string | null }>, r => r.source).map(([value]) => value), [rows])
 
@@ -254,18 +272,18 @@ function Builder({ kind, prefill, edit }: { kind: BuilderKind; prefill: string; 
       ) : null}
       <KindFields form={form} set={set} suggestions={suggestions} />
       <TextArea
-        label={kind === 'feat' ? 'Introduction' : 'Description'}
-        rows={kind === 'feat' ? 2 : 6}
+        label={INTRO_HINT[kind] ? 'Introduction' : 'Description'}
+        rows={INTRO_HINT[kind] ? 2 : 6}
         value={form.description}
         onChange={description => set({ description })}
-        hint={kind === 'feat' ? 'The sentence before the benefits.' : 'Markdown, shown as the note’s text.'}
+        hint={INTRO_HINT[kind] ?? 'Markdown, shown as the note’s text.'}
       />
     </form>
   )
 
   const checks = (
     <section aria-label="Checks" className="bst-nb-card bst-nb-checkcard">
-      <h3 className="bst-nb-h">Before it can be saved</h3>
+      <h2 className="bst-nb-h">Before it can be saved</h2>
       {problems.length > 0 ? (
         <ul className="bst-nb-problems">
           {problems.map(p => (
@@ -296,7 +314,7 @@ function Builder({ kind, prefill, edit }: { kind: BuilderKind; prefill: string; 
     <section className="my-dnd-vault__scroll bst-nb-preview" aria-label="Preview">
       {narrow ? null : (
         <div className="bst-nb-row bst-nb-row--wrap">
-          <h3 className="bst-nb-h">{showMarkdown ? 'The markdown' : `As ${catalogPage ?? 'the note'} will show it`}</h3>
+          <h2 className="bst-nb-h">{showMarkdown ? 'The markdown' : `As ${catalogPage ?? 'the note'} will show it`}</h2>
           <span className="bst-nb-spacer" />
           <div className="bst-cb-seg" role="group" aria-label="Preview">
             <button type="button" className="bst-plain bst-cb-seg-btn" aria-pressed={!showMarkdown} onClick={() => setShowMarkdown(false)}>
@@ -321,7 +339,7 @@ function Builder({ kind, prefill, edit }: { kind: BuilderKind; prefill: string; 
             ← {catalogPage.slice(1).replace('-', ' ').replace(/^./, c => c.toUpperCase())}
           </button>
         ) : null}
-        <h2 className="bst-nb-title">{edit ? `Edit homebrew ${label}` : `New homebrew ${label}`}</h2>
+        <h1 className="bst-nb-title">{edit ? `Edit homebrew ${label}` : `New homebrew ${label}`}</h1>
         <span className="bst-nb-spacer" />
         <span className="bst-nb-hint" role="status">
           {saved ? 'Saved' : edit && built.text === baseline ? 'No changes' : 'Not saved'}

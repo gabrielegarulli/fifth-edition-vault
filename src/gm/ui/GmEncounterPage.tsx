@@ -4,9 +4,9 @@
 import { useState } from 'react'
 import { fmtMod } from '@vault/derive/dnd5e.js'
 
-import { budgets, encounterGroups, spentXp } from '../../catalogs'
+import { budgets, encounterGroups, initiativeMod, spentXp } from '../../catalogs'
 import { useCompendium } from '../../compendium/host'
-import type { MonsterRow } from '../../compendium'
+import { scaledMonsterName, type MonsterRow, type StatblockFence } from '../../compendium'
 import { useRoll, RollLog } from '../../dice/host'
 import { useAddMonster } from './hooks/useAddMonster'
 import { useElementWidth, useCatalogRows, useRouteLink, usePlatform, Icon } from '../../platform/host'
@@ -18,6 +18,7 @@ import {
   advanceTurn,
   endEncounter,
   removeFromEncounter,
+  rescaleCombatant,
   rewindTurn,
   setCombatantHp,
   setInitiative,
@@ -226,7 +227,7 @@ export default function GmEncounterPage() {
     <div ref={paneRef} className="bst">
       <header className={narrow ? 'bst-header bst-header--narrow' : 'bst-header'}>
         <div className="bst-titles bst-titles--center">
-          <h2 className="bst-title">Encounter</h2>
+          <h1 className="bst-title">Encounter</h1>
           {encounter.started && <span className="bst-roundpill">Round {encounter.round}</span>}
           {combatants.length > 0 && (
             <span className="bst-count">{`${standing} of ${combatants.length} standing${priced ? ` · ${priced}` : ''}`}</span>
@@ -237,7 +238,7 @@ export default function GmEncounterPage() {
       </header>
 
       <div className="bst-body">
-        <main className={narrow ? 'my-dnd-vault__scroll bst-enc-main bst-enc-main--narrow' : 'my-dnd-vault__scroll bst-enc-main'}>
+        <div className={narrow ? 'my-dnd-vault__scroll bst-enc-main bst-enc-main--narrow' : 'my-dnd-vault__scroll bst-enc-main'}>
           {loading ? (
             <p className="bst-empty">Reading the encounter…</p>
           ) : combatants.length === 0 ? (
@@ -283,7 +284,7 @@ export default function GmEncounterPage() {
           <div className="bst-party-log">
             <RollLog />
           </div>
-        </main>
+        </div>
 
         {!narrow && shown && (
           <aside aria-label={shown.name} className="bst-detail bst-enc-aside">
@@ -293,14 +294,28 @@ export default function GmEncounterPage() {
             <Acting
               c={shown}
               onSheet={path => link(sheetPath(path))}
-              onAddAnother={monster => addMonster(monster)}
+              onAddAnother={(monster, scaledCr) => addMonster(monster, scaledCr)}
+              onRescale={(id, monster, scaledCr, scaledFence) => {
+                const hp = Number(scaledFence?.hp)
+                const ac = Number(scaledFence?.ac)
+                const dexMod = initiativeMod(scaledFence?.initiative)
+                update(s =>
+                  rescaleCombatant(s, id, {
+                    scaledCr,
+                    name: scaledCr !== null ? scaledMonsterName(monster.name, scaledCr) : monster.name,
+                    maxHp: Number.isFinite(hp) && hp > 0 ? hp : null,
+                    ac: Number.isFinite(ac) ? ac : null,
+                    dexMod,
+                  }),
+                )
+              }}
               onClose={() => setLookingAt(null)}
               count={shown.monsterId ? combatants.filter(x => x.monsterId === shown.monsterId).length : 0}
               busy={busy}
             />
             {upNext.length > 0 && (
               <section aria-label="Up next" className="bst-enc-next-list">
-                <h4 className="bst-section-title">Up next</h4>
+                <h3 className="bst-section-title">Up next</h3>
                 {upNext.map(c => (
                   <span key={c.id} className="bst-glance bst-enc-upnext">
                     <span>{c.name}</span>
@@ -322,6 +337,7 @@ function Acting({
   c,
   onSheet,
   onAddAnother,
+  onRescale,
   count,
   busy,
   onClose,
@@ -329,7 +345,9 @@ function Acting({
   c: Combatant
   onSheet: (path: string) => ReturnType<ReturnType<typeof useRouteLink>>
   /** The statblock's own "Add to an encounter…", here adding another of it. */
-  onAddAnother: (monster: MonsterRow) => Promise<void>
+  onAddAnother: (monster: MonsterRow, scaledCr?: number | null) => Promise<void>
+  /** Rescale this combatant in place when the GM adjusts its CR in the aside. */
+  onRescale: (id: string, monster: MonsterRow, scaledCr: number | null, scaledFence: StatblockFence | null) => void
   count: number
   busy: boolean
   /** Back to whoever is acting. */
@@ -341,7 +359,14 @@ function Acting({
   if (monster) {
     return (
       <div className="bst-enc-monster">
-        <MonsterDetail key={monster.id} monster={monster} onClose={onClose} encounter={{ add: () => onAddAnother(monster), count, busy }} />
+        <MonsterDetail
+          key={c.id}
+          monster={monster}
+          onClose={onClose}
+          initialScaledCr={c.scaledCr}
+          onScaledCrChange={(scaledCr, scaledFence) => onRescale(c.id, monster, scaledCr, scaledFence)}
+          encounter={{ add: scaledCr => onAddAnother(monster, scaledCr), count, busy }}
+        />
       </div>
     )
   }
@@ -352,7 +377,7 @@ function Acting({
           {c.name.slice(0, 1).toUpperCase()}
         </span>
         <div className="bst-detail-names">
-          <h3 className="bst-detail-name">{c.name}</h3>
+          <h2 className="bst-detail-name">{c.name}</h2>
           <span className="bst-detail-sub">{c.kind === 'pc' ? 'Character' : 'Added by name'}</span>
         </div>
       </div>

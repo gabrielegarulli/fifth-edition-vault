@@ -43,7 +43,7 @@ export function WildShapePanel({
   const compendium = useCompendium()
   const app = useObsidian()
   const { cap, tempHp, moon, take } = wildShapeRules(sheet)
-  const rows = useCatalogRows(() => (cap === null ? [] : compendium.monsters.upToCr(cap)))
+  const rows = useCatalogRows(() => (cap === null ? [] : compendium.monsters.upToCr(cap)), compendium.monsters)
   const [query, setQuery] = useState('')
   const [reading, setReading] = useState(false)
 

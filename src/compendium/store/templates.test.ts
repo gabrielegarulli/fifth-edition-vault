@@ -10,11 +10,11 @@ import { describeTemplatesReport, writeHomebrewTemplates } from './templates'
 const SUBCLASS = 'Templates/Homebrew subclass (full).md'
 
 describe('writeHomebrewTemplates', () => {
-  it('writes all twenty-one into an empty folder, one write each', async () => {
+  it('writes all twenty-three into an empty folder, one write each', async () => {
     const vault = new MemoryVault()
     const report = await writeHomebrewTemplates(vault, 'Templates', DEFAULT_NOTE_FOLDERS)
-    expect(report).toEqual({ folder: 'Templates', created: 21, unchanged: 0, preserved: [] })
-    expect(vault.writes).toHaveLength(21)
+    expect(report).toEqual({ folder: 'Templates', created: 23, unchanged: 0, preserved: [] })
+    expect(vault.writes).toHaveLength(23)
     expect(vault.files.get(SUBCLASS)).toContain('title: "{{title}}"')
   })
 
@@ -23,7 +23,7 @@ describe('writeHomebrewTemplates', () => {
     await writeHomebrewTemplates(vault, 'Templates', DEFAULT_NOTE_FOLDERS)
     vault.writes.length = 0
     const report = await writeHomebrewTemplates(vault, 'Templates', DEFAULT_NOTE_FOLDERS)
-    expect(report).toMatchObject({ created: 0, unchanged: 21, preserved: [] })
+    expect(report).toMatchObject({ created: 0, unchanged: 23, preserved: [] })
     expect(vault.writes).toEqual([])
   })
 
@@ -31,14 +31,14 @@ describe('writeHomebrewTemplates', () => {
     const plan = planHomebrewTemplates('Templates')
     const vault = new MemoryVault({ [plan[0].path]: plan[0].text.replace(/\n/g, '\r\n') })
     const report = await writeHomebrewTemplates(vault, 'Templates', DEFAULT_NOTE_FOLDERS)
-    expect(report).toMatchObject({ created: 20, unchanged: 1 })
+    expect(report).toMatchObject({ created: 22, unchanged: 1 })
   })
 
   it("never writes over a file that is there: an edited template is the user's", async () => {
     const mine = '---\ntitle: "{{title}}"\n---\n\n# My own subclass shape\n'
     const vault = new MemoryVault({ [SUBCLASS]: mine })
     const report = await writeHomebrewTemplates(vault, 'Templates', DEFAULT_NOTE_FOLDERS)
-    expect(report).toMatchObject({ created: 20, preserved: [SUBCLASS] })
+    expect(report).toMatchObject({ created: 22, preserved: [SUBCLASS] })
     expect(vault.files.get(SUBCLASS)).toBe(mine)
     expect(vault.writes).not.toContain(SUBCLASS)
   })

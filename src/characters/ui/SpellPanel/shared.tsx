@@ -49,7 +49,7 @@ export function LevelCard({
       aria-label={title}
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-background-modifier-border px-2.5 py-2">
-        <h4 className="m-0 text-smaller font-bold text-normal">{title}</h4>
+        <h2 className="m-0 text-smaller font-bold text-normal">{title}</h2>
         {sub ? <span className="font-mono text-smaller text-muted">{sub}</span> : null}
         <span className="flex-1" />
         {action}

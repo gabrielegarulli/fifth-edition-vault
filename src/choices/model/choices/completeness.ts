@@ -1,3 +1,4 @@
+// The builder's controller: which questions a draft asks, and which are answered.
 import { multiclassSkillKey, pointsRemaining } from '@vault/derive/builderDraft.js'
 import { abilityBonusResolved } from '@vault/derive/featAbilities.js'
 import { featureOptionsFor, withoutFeatureOptions } from '@vault/derive/featureOptions.js'
@@ -5,6 +6,7 @@ import { FIGHTING_STYLE_TYPE } from '@vault/derive/fightingStyles.js'
 import { choicesComplete, originFeatSpec } from '@vault/derive/originFeatChoices.js'
 import { additionalSpellsComplete } from '@vault/derive/additionalSpells.js'
 import { toolName } from '@vault/derive/tools.js'
+import { featureLanguageGrant, languageGrantKey, type SourcedLanguageGrant } from '@vault/derive/languages.js'
 
 import type { ClassFence, ToolChoice } from '../../../compendium'
 import { additionalSpellsAnswer, additionalSpellsKey } from '../../../characterModel'
@@ -23,6 +25,7 @@ import { languagesComplete, TOOL_CHOICE_LABEL, toolChoiceComplete } from './lang
 import { type CasterCaps, spellsComplete } from './spells'
 import { doubledClassSkills, doubledSkillText, doubledTools } from './overlap'
 import { classToolOpenChoices } from './classTools'
+import { languageGrantComplete } from './languageGrants'
 
 // The controller: which questions the draft asks, and which are answered.
 // One module of the builder's choices (MYDND-197); index.ts says what the folder is.
@@ -81,6 +84,21 @@ export function levelItems(draft: BuilderDraft, contexts: readonly ClassContext[
           kind = type
         }
         if (kind) items.push({ classIndex: ctx.index, className: cls.name ?? '', level: f.level, isSubclass, feature: f, kind, options })
+        // Its languages (MYDND-332): a question of their own, beside any other
+        // the feature asks, kept apart by id and answered in `languagePicks`.
+        const grant = featureLanguageGrant(f)
+        if (grant.choice) {
+          items.push({
+            classIndex: ctx.index,
+            className: cls.name ?? '',
+            level: f.level,
+            isSubclass,
+            feature: { ...f, id: `${f.id}#languages`, choices: null },
+            kind: 'languages',
+            options: [],
+            language: { key: languageGrantKey.feature(f.id), source: f.name, level: f.level, grant },
+          })
+        }
       }
     }
     push(classRows, false)
@@ -165,6 +183,9 @@ export function itemComplete(
         optionalFeatureCount(choices, classLevel ?? draft.classes[item.classIndex]?.level ?? 1)
       )
     case 'fighting_style':
+      // An imported `optional-features` Fighting Style (`FS:<class>`, MYDND-331)
+      // stores an `optional_features` pick so baking never reports a missing feat.
+      if (choice?.type === 'optional_features') return optionalFeaturePicks(answer).length > 0
       // Blessed and Druidic Warrior ask two cantrips (MYDND-182).
       return (
         Boolean(choice?.featId) &&
@@ -172,6 +193,8 @@ export function itemComplete(
       )
     case 'spell_choice':
       return asList(choice?.spells).filter(Boolean).length >= asList(choices.spellLevels).length
+    case 'languages':
+      return !item.language || languageGrantComplete(draft, item.language)
     case 'additional_spells':
       return additionalSpellsComplete(
         asList(choices.additionalSpells),
@@ -199,6 +222,7 @@ export function openChoicesOf({
   subclassCount = () => 0,
   background = null,
   skillsHeld = {},
+  featLanguageGrants = [],
 }: {
   items: readonly LevelItem[]
   draft: BuilderDraft
@@ -213,6 +237,8 @@ export function openChoicesOf({
   background?: { name?: string | null; tools?: readonly string[]; toolChoices?: readonly ToolChoice[] } | null
   /** Every skill held from somewhere other than the class's own picks (MYDND-275): `skillSourceMap` with none. */
   skillsHeld?: Readonly<Record<string, string>>
+  /** The feats' language grants (MYDND-332): each unanswered pick is the Background step's. */
+  featLanguageGrants?: readonly SourcedLanguageGrant[]
 }): OpenChoice[] {
   const doubled = doubledTools(draft, fences, background)
   return [
@@ -230,6 +256,9 @@ export function openChoicesOf({
       .filter(c => !toolChoiceComplete(draft, c))
       .map((c): OpenChoice => ({ text: TOOL_CHOICE_LABEL[c.category], step: 'background' })),
     ...(languagesComplete(draft) ? [] : [{ text: 'Languages', step: 'background' as const }]),
+    ...featLanguageGrants
+      .filter(g => !languageGrantComplete(draft, g))
+      .map((g): OpenChoice => ({ text: `${g.source} languages`, step: 'background' })),
     // Proficiency Overlap (MYDND-275): a doubled tool owes a replacement, a
     // doubled class skill a different pick.
     ...doubled

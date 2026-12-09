@@ -71,8 +71,8 @@ export function AddPicker({
   const compendium = useCompendium()
   const [query, setQuery] = useState('')
   const listKey = classNames.join('\u0001')
-  const listed = useCatalogRows(() => compendium.spells.forClasses(listKey ? listKey.split('\u0001') : []))
-  const every = useCatalogRows(() => compendium.spells.list())
+  const listed = useCatalogRows(() => compendium.spells.forClasses(listKey ? listKey.split('\u0001') : []), compendium.spells)
+  const every = useCatalogRows(() => compendium.spells.list(), compendium.spells)
   const added = expanded.length > 0 ? every.filter(s => expanded.some(a => expandedAllows(a, s))) : []
   const all = [...listed, ...added.filter(s => !listed.some(l => l.id === s.id))]
   const q = query.trim().toLowerCase()

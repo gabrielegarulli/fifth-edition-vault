@@ -1,0 +1,151 @@
+/* feats.css: The feats catalog (MYDND-65). Imported, in order, by index.css. */
+
+/* --- the feats catalog (MYDND-65) ----------------------------------------- */
+/* Everything else on /feats is the Bestiary's classes above; these are the few
+   things only the feats canvas draws. */
+
+.my-dnd-vault .bst-grow {
+  flex: 1;
+  min-width: 0;
+}
+.my-dnd-vault .bst-toggle-grid--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.my-dnd-vault .bst-toggle-grid--6 {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+}
+.my-dnd-vault .bst-toggle-grid--6 .bst-toggle {
+  font-size: 11px;
+}
+.my-dnd-vault .bst-check--row {
+  min-height: 32px;
+}
+.my-dnd-vault .bst-check-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.my-dnd-vault .bst-check--top {
+  align-items: flex-start;
+  line-height: 1.4;
+}
+.my-dnd-vault .bst-check--top .bst-checkbox {
+  margin-top: 2px;
+}
+
+/* A card: the prerequisite, then the pips and the coverage line at its foot. */
+.my-dnd-vault .bst-feat-prereq {
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--bst-muted);
+}
+.my-dnd-vault .bst-feat-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: auto;
+}
+.my-dnd-vault .bst-feat-pip {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 25px;
+  height: 18px;
+  border-radius: 4px;
+  border: 1px solid var(--bst-line);
+  color: var(--bst-faint);
+  font-family: var(--bst-mono);
+  font-size: 9px;
+}
+.my-dnd-vault .bst-feat-pip--on {
+  border-color: var(--bst-accent);
+  background: var(--bst-accent);
+  color: var(--bst-on-accent);
+}
+
+/* How much of a feat the sheet applies: one segment per benefit. */
+.my-dnd-vault .bst-coverage {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--bst-muted);
+}
+.my-dnd-vault .bst-coverage--wide {
+  gap: 10px;
+}
+.my-dnd-vault .bst-meter {
+  display: flex;
+  flex-shrink: 0;
+  gap: 2px;
+}
+/* Hollow, not a dimmer fill: an empty segment has to read at 3:1, and a fill that
+   does would stop reading as different from a lit one (MYDND-165). */
+.my-dnd-vault .bst-meter-seg {
+  width: 14px;
+  height: 4px;
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px var(--bst-faint);
+}
+.my-dnd-vault .bst-meter-seg--wide {
+  width: 22px;
+  height: 5px;
+  border-radius: 3px;
+}
+.my-dnd-vault .bst-meter-seg--on {
+  background: var(--bst-accent);
+  box-shadow: none;
+}
+
+/* The narrow row's "STR/DEX". */
+.my-dnd-vault .bst-feat-raises {
+  flex-shrink: 0;
+  font-family: var(--bst-mono);
+  font-size: 11px;
+  color: var(--bst-link);
+}
+
+/* The open feat. */
+.my-dnd-vault .bst-detail-head--feat {
+  gap: 10px;
+}
+.my-dnd-vault .bst-entries--feat {
+  padding: 8px 22px;
+}
+.my-dnd-vault .bst-entries--feat .bst-entry {
+  padding: 14px 0;
+}
+.my-dnd-vault .bst-entry-tag--on {
+  border-color: var(--bst-accent);
+  background: var(--bst-accent);
+  color: var(--bst-on-accent);
+  font-weight: 500;
+}
+.my-dnd-vault .bst-foot-row--center {
+  align-items: center;
+}
+.my-dnd-vault .bst-add {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow: hidden;
+}
+.my-dnd-vault .bst-add-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+.my-dnd-vault .bst-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--bst-muted);
+}

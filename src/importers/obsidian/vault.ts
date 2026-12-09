@@ -18,6 +18,11 @@ export function writableVaultFromApp(app: App): WritableVault {
       return app.vault.read(file)
     },
     create: (path, content) => app.vault.create(normalizePath(path), content),
+    process: async (path, transform) => {
+      const file = app.vault.getFileByPath(normalizePath(path))
+      if (!file) throw new Error(`The note was not found: ${path}`)
+      return app.vault.process(file, transform)
+    },
     createFolder: path => app.vault.createFolder(normalizePath(path)),
     getFolderByPath: path => app.vault.getFolderByPath(normalizePath(path)),
   }

@@ -1,7 +1,5 @@
-import { VAULT_SKILLS } from '@vault/derive/vaultDerive.js'
-
 /**
- * The effects a builder offers (MYDND-233): the ten `docs/homebrew/effects.md`
+ * The effects a builder offers (MYDND-233): the eleven `docs/homebrew/effects.md`
  * teaches for a feat, and the five a worn magic item can carry. Everything
  * else is "copy a block from an exported note", as the tutorial says.
  *
@@ -10,6 +8,8 @@ import { VAULT_SKILLS } from '@vault/derive/vaultDerive.js'
  * sentence, why it cannot be stored yet. A half-filled effect that is *saved*
  * looks exactly like something somebody meant, so the builder refuses it.
  */
+
+import { VAULT_SKILLS } from '@vault/derive/vaultDerive.js'
 
 export const ABILITIES = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const
 export type Ability = (typeof ABILITIES)[number]
@@ -52,6 +52,7 @@ export type EffectType =
   | 'ability_score_bonus'
   | 'ability_score_choice'
   | 'skill_proficiency'
+  | 'language_proficiency'
   | 'saving_throw_proficiency'
   | 'weapon_proficiency'
   | 'armor_training'
@@ -62,12 +63,14 @@ export type EffectType =
   | 'ac_bonus'
   | 'spell_attack_bonus'
   | 'spell_save_dc_bonus'
+  | 'hp_bonus_per_level'
 
 /** How each type reads on its chip and in the type picker. */
 export const EFFECT_LABEL: Readonly<Record<EffectType, string>> = {
   ability_score_bonus: 'Raise one score',
   ability_score_choice: 'Raise one score of choice',
   skill_proficiency: 'Skill proficiency',
+  language_proficiency: 'Language',
   saving_throw_proficiency: 'Saving throw proficiency',
   weapon_proficiency: 'Weapon proficiency',
   armor_training: 'Armor training',
@@ -78,9 +81,10 @@ export const EFFECT_LABEL: Readonly<Record<EffectType, string>> = {
   ac_bonus: 'Armor Class bonus',
   spell_attack_bonus: 'Spell attack bonus',
   spell_save_dc_bonus: 'Spell save DC bonus',
+  hp_bonus_per_level: 'Hit points per level',
 }
 
-/** A feat's benefit takes these, as a species' trait would. */
+/** A feat's benefit takes these, and a subclass's feature. */
 export const FEAT_EFFECT_TYPES: readonly EffectType[] = [
   'ability_score_choice',
   'ability_score_bonus',
@@ -92,7 +96,12 @@ export const FEAT_EFFECT_TYPES: readonly EffectType[] = [
   'sense',
   'speed',
   'feature_resource',
+  // A fixed language (MYDND-332); a choice of one is the prose's, read by the builder.
+  'language_proficiency',
 ]
+
+/** A species' trait: a feat's, and the hit points a trait adds every level (MYDND-308). */
+export const SPECIES_EFFECT_TYPES: readonly EffectType[] = [...FEAT_EFFECT_TYPES, 'hp_bonus_per_level']
 
 /**
  * A worn magic item's: three of `ITEM_EFFECT_TYPES` (derive's `itemData.js`),
@@ -130,6 +139,8 @@ export interface EffectForm {
   /** `feature_resource`: as many uses as the Proficiency Bonus. */
   usesProficiency: boolean
   resets: string
+  /** `language_proficiency`: the language, as its note or the tables spell it. */
+  language: string
 }
 
 export function emptyEffect(type: EffectType): EffectForm {
@@ -151,6 +162,7 @@ export function emptyEffect(type: EffectType): EffectForm {
     uses: '1',
     usesProficiency: false,
     resets: 'long_rest',
+    language: '',
   }
 }
 
@@ -180,6 +192,12 @@ export function effectFormProblems(e: EffectForm): string[] {
     }
     case 'speed':
       if (amount === null || amount <= 0) out.push('The speed must be a whole number of feet above 0.')
+      break
+    case 'language_proficiency':
+      if (e.language.trim() === '') out.push('Name the language.')
+      break
+    case 'hp_bonus_per_level':
+      if (amount === null || amount <= 0) out.push('The hit points must be a whole number above 0.')
       break
     case 'feature_resource': {
       if (e.name.trim() === '') out.push('Name the uses, as the sheet will label them.')
@@ -220,6 +238,8 @@ export function effectToFence(e: EffectForm, resourceKey: string): Record<string
       return { type: e.type, amount: n(e.amount), max: n(e.max), options: ABILITIES.filter(a => e.options.includes(a)) }
     case 'skill_proficiency':
       return { type: e.type, skill: e.skill }
+    case 'language_proficiency':
+      return { type: e.type, language: e.language.trim() }
     case 'saving_throw_proficiency':
       return { type: e.type, ability: e.ability }
     case 'weapon_proficiency':
@@ -247,6 +267,7 @@ export function effectToFence(e: EffectForm, resourceKey: string): Record<string
     case 'ac_bonus':
     case 'spell_attack_bonus':
     case 'spell_save_dc_bonus':
+    case 'hp_bonus_per_level':
       return { type: e.type, amount: n(e.amount) }
   }
 }
@@ -264,6 +285,8 @@ export function effectSummary(e: EffectForm): string {
       return `${e.options.map(a => a.toUpperCase()).join(' or ') || 'no scores yet'} +${e.amount}, to ${e.max}`
     case 'skill_proficiency':
       return labelOf(SKILLS, e.skill)
+    case 'language_proficiency':
+      return e.language.trim() || 'no language yet'
     case 'saving_throw_proficiency':
       return `${ABILITY_NAMES[e.ability]} saves`
     case 'weapon_proficiency':
@@ -282,5 +305,7 @@ export function effectSummary(e: EffectForm): string {
     case 'spell_attack_bonus':
     case 'spell_save_dc_bonus':
       return signed(e.amount)
+    case 'hp_bonus_per_level':
+      return `+${e.amount} per level`
   }
 }

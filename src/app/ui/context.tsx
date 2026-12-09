@@ -4,12 +4,15 @@ import type { Content } from '../model/content'
 import type { State } from '../model/state'
 import type { SrdNotesHost } from '../../catalogs/host'
 import { CharactersProvider, type CharactersHost } from '../../characters/host'
+import { NOTE_KINDS } from '../../compendium'
 import { CompendiumProvider } from '../../compendium/host'
 import { DdbConvertProvider, FileImport, LinkImport } from '../../ddbConvert/host'
 import { GmProvider, useMonsterEncounter } from '../../gm/host'
 import { CatalogsProvider } from '../../catalogs/host'
 import { PlatformProvider } from '../../platform/host'
 import type { FiveEToolsCategory, ImportProgress, ImportReport } from '../../importers'
+import type { TokenArtHost } from '../../catalogs'
+import { ClipLibraryProvider, SpellAnimationsProvider, type ClipLibrary } from '../../spellEffects/host'
 
 /**
  * Every domain's provider, nested once (MYDND-199).
@@ -43,6 +46,9 @@ export function DomainProviders({
   srdNotes,
   noteBuilder,
   importFiveETools,
+  tokenArt,
+  clipLibrary,
+  spellAnimations = true,
   children,
 }: {
   content: Content
@@ -103,6 +109,23 @@ export function DomainProviders({
    * and a re-render never remounts the form.
    */
   noteBuilder?: () => ReactNode
+  /**
+   * A monster's token art and the handover to Atlas VTT (MYDND-290): the
+   * plugin's, in both editions. The web build passes none, and the Bestiary
+   * then draws none of it.
+   */
+  tokenArt?: TokenArtHost
+  /**
+   * The effect clips the sheet's Effect picker browses (MYDND-325): the full
+   * edition's host passes the folder its settings name. The SRD edition, the
+   * web build and the harness pass none, and the picker offers no clip.
+   */
+  clipLibrary?: ClipLibrary
+  /**
+   * Whether a cast draws its spell's own animation and the spell catalog prints
+   * it (MYDND-339). On by default; both editions' hosts leave it so (MYDND-340).
+   */
+  spellAnimations?: boolean
   children: ReactNode
 }) {
   // A new object per render would re-render every GM consumer on every render
@@ -121,6 +144,8 @@ export function DomainProviders({
       {/* The whole `Content` is a `Compendium` plus the roster; handing it over
           as it is keeps one object per mount, which `useCatalogRows` keys on. */}
       <CompendiumProvider compendium={content}>
+        <ClipLibraryProvider value={clipLibrary ?? null}>
+        <SpellAnimationsProvider value={spellAnimations}>
         <CharactersProvider
           roster={content.characters}
           characters={state.characters}
@@ -138,7 +163,7 @@ export function DomainProviders({
           <GmProvider gm={gm}>
             {/* The catalogs' one slot, filled with gm's hook (MYDND-200). gm is
                 not private, so every mount gets it, the harness included. */}
-            <CatalogsProvider useMonsterEncounter={useMonsterEncounter} noteBuilders={noteBuilder !== undefined}>
+            <CatalogsProvider useMonsterEncounter={useMonsterEncounter} noteBuilders={noteBuilder !== undefined} tokenArt={tokenArt ?? null}>
               <SrdNotesContext.Provider value={srdNotes ?? null}>
                 <FiveEToolsContext.Provider value={importFiveETools ?? null}>
                   <NoteBuilderContext.Provider value={noteBuilder ?? null}>
@@ -156,6 +181,8 @@ export function DomainProviders({
             </CatalogsProvider>
           </GmProvider>
         </CharactersProvider>
+        </SpellAnimationsProvider>
+        </ClipLibraryProvider>
       </CompendiumProvider>
     </PlatformProvider>
   )
@@ -171,6 +198,16 @@ const NoteBuilderContext = createContext<(() => ReactNode) | null>(null)
 /** Draws the note builders' page, or `null` where the host has none: the web build and the harness (MYDND-233). */
 export function useNoteBuilder(): (() => ReactNode) | null {
   return useContext(NoteBuilderContext)
+}
+
+const NO_BUILDERS: readonly string[] = []
+
+/**
+ * The kinds of note the search offers a builder for (MYDND-334): every kind,
+ * where the host has the builders; none in the web build and the harness.
+ */
+export function useBuilderKinds(): readonly string[] {
+  return useNoteBuilder() ? NOTE_KINDS : NO_BUILDERS
 }
 
 /**

@@ -7,8 +7,8 @@ import {
   invocationTargets,
   isPactInvocation,
   keepingPrerequisites,
+  mergeInvocationOptions,
   spellListsTaken,
-  type InvocationOption,
   type InvocationPick,
   type InvocationTarget,
 } from '../../model/choices'
@@ -17,7 +17,7 @@ import { OptionSelect } from '../fields'
 import { OriginFeatChoices } from '../OriginFeatChoices'
 
 import type { PickerProps } from './types'
-import { Prose, NoteText, optionsOf } from './shared'
+import { Prose, NoteText } from './shared'
 
 // Eldritch Invocations, and what one names.
 // One file of the Features step (MYDND-197); index.ts says what the step is.
@@ -35,8 +35,8 @@ import { Prose, NoteText, optionsOf } from './shared'
  * something else: that is the whole of the rule, so a repeat with no target is
  * left open. The rules are `choices/model/choices.ts`.
  */
-export function InvocationPicker({ item, answer, set, draft, invocationCount, spellsFor, feats }: PickerProps) {
-  const options = optionsOf(item) as InvocationOption[]
+export function InvocationPicker({ item, answer, set, draft, invocationCount, spellsFor, feats, optionalFeatures }: PickerProps) {
+  const options = mergeInvocationOptions(item, optionalFeatures)
   const pacts = options.filter(isPactInvocation)
   const ordered = [...pacts, ...options.filter(o => !isPactInvocation(o))]
   const count = invocationCount(item.classIndex)

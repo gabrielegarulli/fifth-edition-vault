@@ -34,10 +34,11 @@ bundled into `main.js`, and a release commit adds its own.
 | a roll | `src/dice/ui/RollContext.tsx` and `useRoll.ts`; the Atlas VTT bridge is `src/dice/obsidian/` |
 | a fenced code block in a note (` ```charsheet `, ` ```vault-sheet `) | `src/characters/obsidian/charsheetFence.tsx`, `src/app/obsidian/sheetFence.tsx` |
 | a GM page (party, encounter, shop, log, notes) | `src/gm/ui/` |
+| the search on Home and in the bar, or what it finds | `src/search/`: what an entry says `model/entries.ts`, the ranking `model/search.ts`, the keys `ui/useVaultSearch.ts`, what applies a condition `model/appliedBy.ts` |
 | a route, or what a page is called | `src/platform/model/routes.ts`; the dispatch is `src/app/ui/App.tsx` |
 | a setting | `src/main.ts` (stored in `data.json`) and `src/app/ui/SettingsPage.tsx`; a campaign's rules live in the campaign's note |
 | the update notice, What's new, or a release's notes | `src/app/obsidian/updates.ts` and `whatsNewModal.ts`, over `src/app/model/updates.ts` and `changelog.ts`; the notes are `changelog/<version>.md` |
-| styling | `styles/index.css`, the only stylesheet |
+| styling | `styles/index.css`, the one entry point, importing a partial per area (`styles/builder.css`, `styles/gm.css`, …) |
 | the plugin's entry point | `src/main.ts` |
 
 ## Domains
@@ -94,20 +95,28 @@ Obsidian's `App`), and the shared UI kit: `DetailPane`, `Icon`, `Markdown`,
 the controls. `model/edition.ts` holds the values that differ between the two
 editions.
 
-**`compendium`, the rules content.** The ten readers (spells, monsters,
+**`compendium`, the rules content.** The thirteen readers (spells, monsters,
 classes, subclasses, conditions, feats, items, magic items, species,
-backgrounds), assembled by `createCompendium`, plus the labels and shelves that
+backgrounds, diseases, optional features, languages), assembled by `createCompendium`, plus the labels and shelves that
 group them. `ui/` has the display pieces any domain may draw (`FeatBenefits`,
 `ItemFacts`, `SpellFacts`, `SpellLink`), and `store/srd/` installs the SRD
 notes on first run. Hook: `useCompendium()`.
 
 **`importers`, 5etools JSON into rules notes.** Contributed as
-fifth-edition-vault#33 (MYDND-287). `5e-tools/` reads a JSON file or a folder
-of them from the vault (`fileHandler.ts`), maps each record (`mappers/`, over
-`helpers/`) and builds its note (`mdBuilders/`, through `serialiseNote` and
-`bodyHash`), writing one note per record under
-`<homebrew>/5etools/<kind>`. A record already in SRD 5.2.1, or whose note
-exists, is skipped and counted. `FiveEToolsImportCoordinator` is the one way
+fifth-edition-vault#33 (MYDND-287). `5e-tools/` imports a JSON file or a
+folder of them from the vault in two passes (MYDND-291). The first reads every
+file (`fileHandler.ts`) and indexes every recognized array, not just the first,
+plus `spells/sources.json` (`recordIndex.ts`). The second resolves each
+record's `_copy` against that index (`copyResolver.ts`) and a spell's classes,
+maps it (`mappers/`, over `helpers/`, where `tags.ts` and `entries.ts` are the
+one inline-tag converter and `entries` renderer) and builds its note
+(`mdBuilders/`, through `serialiseNote` and `bodyHash`), writing one note per
+record under `<homebrew>/5etools/<kind>`. A record already in SRD 5.2.1, or
+whose note exists, is skipped and counted; a copy whose base was not read is
+not written, and counted apart. Spells, monsters, items, feats, conditions
+and diseases, optional features, languages, backgrounds, species, and classes
+with their subclasses write notes (MYDND-333); a subrace lands as a lineage in
+its species' fence, and a class's features come from the index. `FiveEToolsImportCoordinator` is the one way
 in; `obsidian/vault.ts` is the vault it writes through. Only `app` reaches it:
 `DomainProviders`' `importFiveETools` prop, which the plugin fills in both
 editions, and the Settings page's 5etools section.
@@ -129,9 +138,32 @@ choice in `model/choices/`, with `completeness.ts` deciding when a level is
 done. `ui/` has the pieces both draw: `FeaturesStep/`, `OriginFeatChoices`,
 the previews.
 
-**`spellEffects`, casting at a token.** The Cast and Push buttons and the
-bridge that aims them at a token in Atlas VTT. It sits below `characters`
-because the sheet draws its buttons.
+**`spellEffects`, casting at a token or area.** The Cast, Strike and Push
+buttons, the effect picker, the pinned reaction prompt (`ReactionPrompt`, MYDND-324),
+and the bridge that aims them at a token or places
+an area template with saves, forced movement and conditions in Atlas VTT
+(`area.ts`, `save.ts`, `condition.ts`, `reaction.ts`, `areaBridge.ts`, MYDND-322, MYDND-323, MYDND-324);
+`obsidian/scene.ts` is the Atlas seam they share. What a row plays is the
+character's `scene_effects` (`model/sceneEffect.ts`, MYDND-319), given to the
+rows by `SceneEffectsProvider`, which also carries `applyVitalsCondition` so a
+PC token's conditions reach its `vault-vitals` and hosts the sheet's pending
+reaction prompt. A row's effect may name a JB2A clip, played as a
+ringless token of ours on Atlas 0.22 and later (`model/clip.ts`,
+`obsidian/clips.ts`, MYDND-325). `model/animation.ts` (MYDND-338) reads a
+spell's animation spec from its note (shape, size, damage type or healing,
+targets), and a cast (unless its row picked a clip) draws it live on Atlas' Pixi stage
+with pooled GPU sprites, static stamp textures and `Graphics` batches
+(`model/fxProfiles.ts`, `model/fxEngine.ts`, `obsidian/fxTextures.ts`, `obsidian/fxCast.ts`, `fxAreas.ts`, `fxDraw.ts`, `obsidian/pixiFx.ts`, MYDND-339),
+with Atlas' Pixi classes taken off the stage rather than imported; the spell
+catalog prints it on an open spell (`describeAnimation`). The picker browses the clip library through
+`ClipBrowser`, fed by a `clipLibrary` **slot** on the domain providers that only
+the full edition's Obsidian host fills. It also owns the sheet's movement
+speeds as buttons that light the reachable squares on the map (MYDND-320):
+`model/movement.ts` is the flood fill, `obsidian/movementOverlay.ts` a canvas
+of ours over Atlas', and `MovementRangeProvider` shares the highlight between
+the Combat strip and the Defences tab. It sits below `characters`
+because the sheet draws its buttons; the stores that write `scene_effects` and
+`vault-vitals` are `characters`'.
 
 **`characters`, the sheet and the roster.** The stores that write a character
 note (`store/characters.ts`), its vitals and inventory, and the Atlas mirror;
@@ -147,16 +179,27 @@ nothing for them.
 **`builder`, the Character Builder.** The page and its steps, over the
 `choices` draft. Only `app` imports it.
 
-**`catalogs`, the six catalog pages.** Spells, monsters, classes, feats, items
+**`catalogs`, the eleven catalog pages.** Spells, monsters, classes, feats, items
 and magic items, each its own layout over `useCatalogPage` and the rail's
-filters, with their cards and detail panes and "Add to a character". Its provider has one slot, `useMonsterEncounter`, which
-`gm` fills so a monster's stat block can add it to the encounter.
+filters, with their cards and detail panes and "Add to a character"; and
+species, backgrounds, conditions (diseases on a shelf of their own),
+optional features and languages, which share one frame (`ShelfCatalog`). Its provider has two slots:
+`useMonsterEncounter`, which `gm` fills so a monster's stat block can add it to
+the encounter, and `tokenArt`, a monster's token art and the handover to Atlas
+VTT's own token import, which the plugin fills (`obsidian/tokenArt.ts`) and
+the web build does not.
 
 **`gm`, the GM pages.** Party, encounter, shop, log and session notes, with the
 encounter and shop stores. Hook: `useGmStores()`.
 
+**`search`, the vault search (MYDND-334).** One box over every rules note,
+character, session note, page and note builder: `model/entries.ts` turns what
+the readers already give into entries, `model/search.ts` matches and ranks
+them, and `ui/` draws Home (`SpotlightSearch`) and the bar's box
+(`HeaderSearch`). It writes nothing, and only `app` draws it.
+
 **`homebrew`, the note builders.** A form per kind of rules note (spell,
-condition, item, magic item, feat) that writes one new note into the homebrew
+condition, item, magic item, feat, species, background, subclass, language) that writes one new note into the homebrew
 folder, after reading it back through its own catalog, or opens a saved one
 there and replaces it (Edit, `model/parse.ts`, `store/replace.ts`). The plugin's only:
 `App` draws the route through `DomainProviders`' `noteBuilder` slot, which the

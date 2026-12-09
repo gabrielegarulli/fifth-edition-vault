@@ -159,6 +159,56 @@ describe('a new spell, from the form to one file', () => {
   })
 })
 
+// MYDND-308: species, background and subclass builders.
+describe('the species, background and subclass builders', () => {
+  it('Species and Backgrounds offer their builder; the web build does not', () => {
+    const { unmount } = mount('/species')
+    expect(screen.getByRole('button', { name: 'New homebrew species' })).toBeTruthy()
+    unmount()
+    const second = mount('/backgrounds')
+    expect(screen.getByRole('button', { name: 'New homebrew background' })).toBeTruthy()
+    second.unmount()
+    mount('/species', { builders: false })
+    expect(screen.queryByRole('button', { name: 'New homebrew species' })).toBeNull()
+  })
+
+  async function save(vault: MemoryVault, path: string) {
+    await screen.findByText(/Reads back every field as written/)
+    fireEvent.click(saveButton())
+    const dialog = screen.getByRole('dialog')
+    await within(dialog).findByText('✓ A new file: nothing is there')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create note' }))
+    await screen.findByText(path)
+    expect(vault.writes).toEqual([path])
+    return vault.files.get(path) ?? ''
+  }
+
+  it('a species with a trait is written to Species, its trait in the fence and the prose', async () => {
+    const vault = new MemoryVault()
+    mount('/homebrew/new/species', { vault })
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Mossborn' } })
+    fireEvent.click(screen.getByRole('button', { name: '+ Trait' }))
+    fireEvent.change(screen.getByLabelText('Trait name'), { target: { value: 'Mossy Hide' } })
+    fireEvent.change(screen.getByLabelText('Text'), { target: { value: 'You have Resistance to Poison damage.' } })
+    const text = await save(vault, 'Homebrew/Species/mossborn.md')
+    expect(text).toContain('**Mossy Hide.** You have Resistance to Poison damage.')
+    expect(text).toMatch(/```vault-species\ntraits:\n {2}- key: "mossy_hide"/)
+  })
+
+  it('a subclass opened from its class has the class picked, and refuses without one', async () => {
+    const { unmount } = mount('/homebrew/new/subclass')
+    expect(screen.getByText('Pick the class it belongs to.')).toBeTruthy()
+    unmount()
+    const vault = new MemoryVault()
+    mount('/homebrew/new/subclass?class=Fighter&classSource=XPHB', { vault })
+    expect((screen.getByLabelText('Class') as HTMLSelectElement).value).toBe('Fighter|XPHB')
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Hearthguard' } })
+    const text = await save(vault, 'Homebrew/Subclasses/hearthguard.md')
+    expect(text).toContain('class: "Fighter"')
+    expect(text).toContain('class_source: "XPHB"')
+  })
+})
+
 describe('a name that is taken', () => {
   it('a file already at the path is said, and Create is off', async () => {
     const vault = new MemoryVault({ 'Homebrew/Conditions/smouldering.md': 'mine' })

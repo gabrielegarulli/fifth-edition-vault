@@ -8,9 +8,7 @@ import type { MappedNote, FiveEToolsRecord } from '../types'
 import { buildSpellMarkdown, type SpellMarkdownData } from '../mdBuilders/spellMarkdownBuilder'
 import {
   classesFromRecord,
-  cantripDiceFromRecord,
   componentsText,
-  damageDiceFromEntries,
   damageTypesFromRecord,
   durationText,
   preprocessTags,
@@ -22,6 +20,7 @@ import {
   ritualFromRecord,
   textFromEntries,
 } from '../helpers/spellHelpers'
+import { spellDice } from '../helpers/spellDice'
 
 /**
  * Maps one 5etools spell record to the importer's common mapped-note shape.
@@ -45,8 +44,7 @@ export async function mapSpell(record: FiveEToolsRecord): Promise<MappedNote> {
     concentration: concentrationFromRecord(record),
     ritual: ritualFromRecord(record),
     damageTypes: damageTypesFromRecord(record.damageInflict),
-    damageDice: damageDiceFromEntries(record.entries),
-    cantripDice: cantripDiceFromRecord(record.scalingLevelDice),
+    dice: spellDice(record),
     classes: classesFromRecord(record.classes),
     body: textFromEntries(record.entriesHigherLevel, record.entries),
   }

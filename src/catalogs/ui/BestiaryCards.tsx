@@ -8,7 +8,7 @@ import { resourceUrl, useObsidian } from '../../platform/host'
  * The Bestiary's list shapes (MYDND-64): a card on a shelf when the pane is
  * wide (design A), a row in a group when it is narrow (design C). Both are
  * `<button>`s, announced as something to open, and both are drawn in the
- * canvas's own palette — `.bst-*` in `styles/index.css` — not Obsidian's.
+ * canvas's own palette — `.bst-*` in `styles/` — not Obsidian's.
  */
 
 /**

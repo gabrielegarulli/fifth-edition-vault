@@ -1,6 +1,12 @@
 import { encounterXp, partyBudget } from '@vault/derive/encounterBudget.js'
 
-import { MOVE_MODES, type MonsterRow, type MoveMode } from '../../compendium'
+import {
+  crToXp,
+  MOVE_MODES,
+  scaledMonsterName,
+  type MonsterRow,
+  type MoveMode,
+} from '../../compendium'
 import { boxColumns } from './boxColumns'
 
 /**
@@ -26,7 +32,7 @@ export interface Tier {
   max: number
   /**
    * The tier's dot. A class modifier on `.bst-dot`, because the colours are the
-   * canvas's own and have a light twin (`styles/index.css`, the Bestiary block).
+   * canvas's own and have a light twin (`styles/bst.css`).
    */
   tone: 'teal' | 'violet' | 'orange' | 'gold' | 'rose' | 'none'
 }
@@ -140,9 +146,11 @@ export function budgets(levels: readonly number[]): Record<Difficulty, number> {
   }
 }
 
-/** One line of the "In the encounter" column: a monster and how many of it. */
+/** One line of the "In the encounter" column: a monster (at a given CR) and how many of it. */
 export interface EncounterGroup {
   monsterId: string
+  /** Scaled CR when overridden on the combatant, else `null` for the base statblock. */
+  scaledCr: number | null
   name: string
   count: number
   /** The bestiary row, when the note is still there. */
@@ -152,25 +160,29 @@ export interface EncounterGroup {
 }
 
 /**
- * The encounter's monsters, one group per bestiary note, in the order they were
- * first added. Characters and hand-typed combatants are not monsters and do not
- * spend the budget.
+ * The encounter's monsters, one group per bestiary note (and scaled CR when
+ * overridden), in the order they were first added. Characters and hand-typed
+ * combatants are not monsters and do not spend the budget.
  */
 export function encounterGroups(
-  combatants: ReadonlyArray<{ kind: string; monsterId: string | null; name: string }>,
+  combatants: ReadonlyArray<{ kind: string; monsterId: string | null; name: string; scaledCr?: number | null }>,
   rows: readonly MonsterRow[],
 ): EncounterGroup[] {
   const byId = new Map(rows.map(r => [r.id, r]))
   const groups = new Map<string, EncounterGroup>()
   for (const c of combatants) {
     if (c.kind !== 'monster' || !c.monsterId) continue
-    const known = groups.get(c.monsterId)
+    const scaledCr = typeof c.scaledCr === 'number' ? c.scaledCr : null
+    const key = `${c.monsterId}:${scaledCr ?? ''}`
+    const known = groups.get(key)
     if (known) {
       known.count += 1
       continue
     }
     const row = byId.get(c.monsterId) ?? null
-    groups.set(c.monsterId, { monsterId: c.monsterId, name: row?.name ?? c.name, count: 1, row, xp: row?.xp ?? null })
+    const name = scaledCr !== null ? (row ? scaledMonsterName(row.name, scaledCr) : c.name) : (row?.name ?? c.name)
+    const xp = scaledCr !== null ? (crToXp(scaledCr) ?? row?.xp ?? null) : (row?.xp ?? null)
+    groups.set(key, { monsterId: c.monsterId, scaledCr, name, count: 1, row, xp })
   }
   return [...groups.values()]
 }

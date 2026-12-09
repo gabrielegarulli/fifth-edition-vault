@@ -1,5 +1,5 @@
 import type { ImprovementDef } from '../../model/companion'
-import type { FeatData, LevelItem } from '../../model/choices'
+import type { FeatData, LanguageNote, LevelItem, OptionalFeatureEntry } from '../../model/choices'
 import type { BuilderDraft } from '../../model/draft'
 import type { FeatRow, MonsterRow, SpellRow } from '../../../compendium'
 import type { SetDraft } from '../fields'
@@ -39,6 +39,12 @@ export interface FeaturesStepProps {
   companions?: ReadonlyMap<string, ImprovementDef[]>
   /** Weapon names War Training may name. */
   weaponNames?: readonly string[]
+  /** The vault's language notes, for a feature's language picks (MYDND-332). */
+  languageNotes?: readonly LanguageNote[]
+  /** Every language known besides one grant's own picks, and from where (MYDND-332). */
+  languagesHeld?: (exceptKey: string) => Record<string, string>
+  /** Imported `optional-features` notes matching the active class choices (MYDND-331). */
+  optionalFeatures?: readonly OptionalFeatureEntry[]
 }
 
 export type PickerProps = FeaturesStepProps & { item: LevelItem; answer: unknown; set: (choice: unknown) => void }

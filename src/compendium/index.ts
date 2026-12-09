@@ -119,6 +119,32 @@ export {
   schoolLabel,
 } from './model/labels'
 export {
+  type ConditionCatalog,
+  type ConditionRow,
+  conditionsByName,
+  type DiseaseCatalog,
+  type DiseaseRow,
+  isStandardCondition,
+  STANDARD_CONDITIONS,
+} from './model/conditions'
+export {
+  createLanguages,
+  languageCategory,
+  type LanguageCatalog,
+  type LanguageCategory,
+  type LanguageRow,
+  languagesByName,
+} from './model/languages'
+export {
+  optionalFeatureFamily,
+  type OptionalFeatureCatalog,
+  type OptionalFeatureFamily,
+  type OptionalFeatureFence,
+  type OptionalFeaturePrerequisiteFence,
+  type OptionalFeatureRow,
+} from './model/optionalFeatures'
+export {
+  type BackgroundCatalog,
   type BackgroundRow,
   backgroundToolsOf,
   type LineageFence,
@@ -135,6 +161,15 @@ export {
   type MoveMode,
   type StatblockFence,
 } from './model/monsters'
+export {
+  CR_STEPS,
+  crToPb,
+  crToString,
+  crToXp,
+  isScalableCr,
+  scaledMonsterName,
+} from './model/scaleMonsterTables'
+export { type ScaledStatblock, scaleStatblock } from './model/scaleMonster'
 export { cantripTier, diceAtRank } from './model/spellRanks'
 export type { SpellCatalog, SpellRow } from './model/spells'
 export {
@@ -153,7 +188,16 @@ export {
   spellShelfWhen,
 } from './model/spellShelves'
 export { SRD_PAYLOAD } from './store/srd/payload'
-export { bodyHash, describeSeedReport, inflateSrdArchive, type SeedReport, seedSrdNotes } from './store/srd/seed'
+export {
+  bodyHash,
+  decideStampedWrite,
+  describeSeedReport,
+  inflateSrdArchive,
+  noteFields,
+  type SeedReport,
+  seedSrdNotes,
+  type StampedOutcome,
+} from './store/srd/seed'
 export { DEFAULT_TEMPLATES_FOLDER, templateFolderProblem } from './model/homebrewTemplates'
 export { NOTE_KINDS, type NoteKind } from './model/noteTemplates'
 export { describeTemplatesReport, type TemplatesReport, writeHomebrewTemplates } from './store/templates'

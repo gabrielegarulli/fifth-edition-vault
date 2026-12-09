@@ -7,8 +7,11 @@ import type { ResolvedEffect } from '../../compendium'
 import type { Sheet, DefenseType, StoredDefense, Vitals } from '../../characterModel'
 import { isLocalId } from '../../characterModel'
 import { Block, LABEL } from './CharacterSheet'
-import { Icon, MenuButton } from '../../platform/host'
-import { STANDARD_CONDITIONS } from './SheetState'
+import { Icon, MenuButton, openNote, useCatalogRows, useObsidian } from '../../platform/host'
+import { useCompendium } from '../../compendium/host'
+import { languagesByName } from '../../compendium'
+import { STANDARD_CONDITIONS } from '../../compendium'
+import { MovementSpeed, useMovementRange } from '../../spellEffects/host'
 
 /**
  * The Defences tab (MYDND-48) — the web sheet's right-hand `DefensesPanel`, as a
@@ -153,9 +156,10 @@ export function DefencesTab({
     </div>
   )
 
-  const speeds = Object.entries(sheet.speeds ?? (typeof sheet.speed === 'number' ? { walk: sheet.speed } : {})).filter(
-    ([, v]) => v > 0,
-  )
+  const movement = useMovementRange()?.movement
+  const speeds = Object.entries(
+    movement?.speeds ?? sheet.speeds ?? (typeof sheet.speed === 'number' ? { walk: sheet.speed } : {}),
+  ).filter(([, v]) => v > 0 || Boolean(movement && movement.limitedBy.length > 0))
   const prof = sheet.proficiencies
 
   return (
@@ -210,11 +214,7 @@ export function DefencesTab({
         )}
         {section(
           'Speed',
-          speeds.map(([mode, v]) => (
-            <span key={mode} className="text-normal">
-              {titled(mode)} <span className="font-mono">{v} ft</span>
-            </span>
-          )),
+          speeds.map(([mode, v]) => <MovementSpeed key={mode} mode={mode} speed={v} label={titled(mode)} />),
         )}
       </Block>
 
@@ -223,10 +223,42 @@ export function DefencesTab({
           {section('Armor', listOrNone(prof.armor))}
           {section('Weapons', listOrNone(prof.weapons))}
           {section('Tools', listOrNone(prof.tools))}
-          {section('Languages', listOrNone(prof.languages))}
+          {section('Languages', <LanguageList languages={prof.languages} />)}
         </Block>
       ) : null}
     </div>
+  )
+}
+
+/**
+ * The languages, each one a note exists for a link to it (MYDND-332): the
+ * exported tables, an imported book's, a homebrew tongue. Matched by name,
+ * case and apostrophe ignored.
+ */
+function LanguageList({ languages }: { languages: readonly string[] }) {
+  const app = useObsidian()
+  const compendium = useCompendium()
+  const notes = useCatalogRows(() => languagesByName(compendium.languages.list()), compendium.languages)
+  if (languages.length === 0) return <span className="text-faint">None</span>
+  const key = (s: string) => s.trim().toLowerCase().replace(/[’`]/g, "'")
+  return (
+    <span className="text-normal">
+      {languages.map((language, i) => {
+        const note = notes.find(n => key(n.name) === key(language))
+        return (
+          <span key={language}>
+            {i > 0 ? ' · ' : null}
+            {note ? (
+              <button type="button" className="bst-plain bst-link" onClick={() => openNote(app, note.path)}>
+                {language}
+              </button>
+            ) : (
+              language
+            )}
+          </span>
+        )
+      })}
+    </span>
   )
 }
 

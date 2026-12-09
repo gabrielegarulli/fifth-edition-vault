@@ -42,15 +42,19 @@ export {
   RULE_FOLDER_KEYS,
   type RuleFolderKey,
   sessionsFolder,
+  touchesFolder,
 } from './model/folders'
 export type { RequestUrlFn, RequestUrlOptions, RequestUrlResult } from './model/http'
 export { exporterSlug, nameKey, noteSlugs } from './model/names'
 export { stripPreamble } from './model/preamble'
 export {
+  backLabel,
+  type BackState,
   BUILDER_EDIT_PREFIX,
   BUILDER_NEW_PATH,
   builderEditPath,
   builderSpellsPath,
+  catalogRowPath,
   CHARACTER_SHEET_PREFIX,
   CONVERT_PREFIX,
   convertPath,
@@ -63,6 +67,7 @@ export {
   NOTE_EDIT_PREFIX,
   noteEditPath,
   noteBuilderPath,
+  OPEN_ROW_PARAM,
   type PaneTarget,
   parseConvertPath,
   restoredPath,

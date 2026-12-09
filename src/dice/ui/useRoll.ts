@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useObsidian } from '../../platform/host'
 import { atlasAvailable, type RollContext } from '../obsidian/atlas'
 import type { RollSwing } from '../model/interventions'
-import { useRollHost, type RollOutcome } from './RollContext'
+import { useRollActions, type RollOutcome } from './RollContext'
 
 /**
  * Rolling, from a component's point of view.
@@ -44,7 +44,7 @@ export type RollFn = (
 ) => Promise<RollOutcome | null>
 
 export function useRoll(): RollFn {
-  const { roll } = useRollHost()
+  const { roll } = useRollActions()
 
   return useCallback(
     (expr, label, character, modifiers, rollType, damageType, swing) =>

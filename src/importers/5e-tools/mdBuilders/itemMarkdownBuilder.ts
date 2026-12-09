@@ -40,22 +40,15 @@ export function buildItemFrontmatter(options: ItemFrontmatterOptions): Record<st
 }
 
 /**
- * Wraps vault-item metadata lines in the ```vault-item fence.
- * Returns an empty array if lines are empty.
- */
-export function buildVaultItemFence(lines: string[]): string[] {
-  if (lines.length === 0) return []
-  return ['```vault-item', ...lines, '```']
-}
-
-/**
- * Wraps a structured vault-item object in a ```vault-item YAML fence.
+ * Wraps a structured object in a YAML fence, ```vault-item unless named,
+ * written by the `yaml` package. It is the only way a fence is written here
+ * (MYDND-293): the hand-built `vaultItemLines` it replaced are gone.
  * Returns an empty array when there are no defined fields.
  */
-export function buildVaultItemYamlFence(data: Record<string, unknown>): string[] {
+export function buildVaultItemYamlFence(data: Record<string, unknown>, fence: 'vault-item' | 'vault-magic-item' = 'vault-item'): string[] {
   const entries = Object.entries(data).filter(([, value]) => value !== undefined)
   if (entries.length === 0) return []
-  return ['```vault-item', toYaml(Object.fromEntries(entries)).trimEnd(), '```']
+  return ['```' + fence, toYaml(Object.fromEntries(entries)).trimEnd(), '```']
 }
 
 export interface ItemBodyOptions {
@@ -65,7 +58,7 @@ export interface ItemBodyOptions {
   bodyText?: string
   proseLines?: string[]
   customSections?: string[]
-  vaultItemLines?: string[]
+  /** The ```vault-item fence's fields; an `undefined` one is left out. */
   vaultItemData?: Record<string, unknown>
 }
 
@@ -88,9 +81,7 @@ export function buildItemBody(options: ItemBodyOptions): string {
   if (options.customSections && options.customSections.length > 0) {
     lines.push('', ...options.customSections)
   }
-  const vaultBlock = options.vaultItemData
-    ? buildVaultItemYamlFence(options.vaultItemData)
-    : buildVaultItemFence(options.vaultItemLines ?? [])
+  const vaultBlock = buildVaultItemYamlFence(options.vaultItemData ?? {})
   if (vaultBlock.length > 0) {
     lines.push('', ...vaultBlock)
   }

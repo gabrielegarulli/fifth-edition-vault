@@ -1,85 +1,111 @@
 import type { NoteFoldersSettings } from '../../../platform'
-import { fiveEToolsFolderFor } from '../index'
-import { mapClass, type ClassMapContext } from '../mappers/classMapper'
-import { mapSubclass, type SubclassMapContext } from '../mappers/subclassMapper'
+import { mapClass } from '../mappers/classMapper'
+import { mapSubclass } from '../mappers/subclassMapper'
+import type { FiveEToolsEntityKind } from '../entityFolders'
+import { CopyResolver } from '../copyResolver'
+import { RecordIndex, type IndexedKey } from '../recordIndex'
 import type { FiveEToolsRecord, MappedNote } from '../types'
-import { EntityImporter, type ImportCounts, type WritableVault } from './entityImporter'
+import { EntityImporter, type ImportContext, type ImportCounts, type WritableVault } from './entityImporter'
 
 export type ClassVault = WritableVault
 
 export type ClassImportReport = ImportCounts
 
 /**
- * Imports base classes and subclasses from a 5etools `class-*.json` file.
+ * Imports classes and subclasses (fifth-edition-vault#40): a `class` record
+ * into `<homebrew>/5etools/classes`, a `subclass` into `…/subclasses` as
+ * `<class>-<subclass>.md`.
  *
- * `class` records are mapped via `mapClass` and written to `<homebrew>/5etools/classes`,
- * while `subclass` records are mapped via `mapSubclass` and written to `<homebrew>/5etools/subclasses`.
+ * A class's `classFeature`s and a subclass's `subclassFeature`s and parent
+ * class come from the coordinator's index (`ImportContext.records`), so a
+ * subclass whose features sit in another book's file resolves. A `_copy`
+ * subclass reaches this importer already resolved. Handed a file alone, it
+ * indexes and resolves that file's four arrays itself.
  */
 export class ClassImporter extends EntityImporter {
   protected readonly recordKeys = ['class', 'subclass']
   protected readonly entityName = 'class'
-  private classContext: ClassMapContext = {}
-  private subclassContext: SubclassMapContext = {}
+  protected readonly kinds = ['class', 'subclass'] as const
+  /** A file handed in alone: its arrays, indexed, and their copies resolved. */
+  private local: { index: RecordIndex; resolver: CopyResolver } | null = null
 
   override async import(
     source: string | Record<string, unknown> | FiveEToolsRecord[],
     onRecord?: (done: number, total: number) => void,
   ): Promise<ImportCounts> {
-    if (Array.isArray(source)) {
-      this.classContext = {}
-      this.subclassContext = {}
+    const container = typeof source === 'string'
+      ? await this.readContainer(source)
+      : Array.isArray(source) ? null : source
+    if (!container) {
+      this.local = null
       return super.import(source, onRecord)
     }
-
-    const container = typeof source === 'string' ? await this.readContainer(source) : source
-    const classes = asRecordArray(container.class)
-    const subclasses = asRecordArray(container.subclass)
-    if (!Array.isArray(container.class) && !Array.isArray(container.subclass)) {
-      const label = typeof source === 'string' ? source : 'parsed data'
-      throw new Error(`The JSON file has no class or subclass records: ${label}`)
-    }
-
-    this.classContext = {
-      classFeatures: asRecordArray(container.classFeature),
-    }
-    this.subclassContext = {
-      classes,
-      subclassFeatures: asRecordArray(container.subclassFeature),
-    }
-
-    return super.import([...classes, ...subclasses], onRecord)
+    const index = new RecordIndex()
+    index.addArrays(Object.fromEntries(LOCAL_KEYS.map(key => [key, asRecordArray(container[key])])))
+    this.local = { index, resolver: new CopyResolver(index) }
+    // A copy whose base is not in this file is left out, as the coordinator
+    // leaves it out of a folder import.
+    return super.import([...this.resolved('class'), ...this.resolved('subclass')], onRecord)
   }
 
   protected map(record: FiveEToolsRecord): Promise<MappedNote> {
     return typeof record.className === 'string'
-      ? mapSubclass(record, this.subclassContext)
-      : mapClass(record, this.classContext)
+      ? mapSubclass(record, { classes: this.loaded('class'), subclassFeatures: this.loaded('subclassFeature') })
+      : mapClass(record, { classFeatures: this.loaded('classFeature') })
   }
 
-  protected folderFor(note: MappedNote): string {
-    return fiveEToolsFolderFor(note.kind === 'class' ? 'class' : 'subclass', this.folders)
+  protected kindFor(note: MappedNote): FiveEToolsEntityKind {
+    return note.kind === 'subclass' ? 'subclass' : 'class'
   }
 
   /**
-   * Skips synthetic `_copy` subclass duplicates used in 5etools for 2024 compatibility.
+   * A subclass's `reprintedAs` is `shortName|className|classSource|source`
+   * (80 of them in 5etools' data); the newer printing is the loaded subclass
+   * of that short name, class and source.
    */
-  protected override shouldSkip(record: FiveEToolsRecord): boolean {
-    return Boolean(record._copy)
+  protected override reprintTargetsOf(record: FiveEToolsRecord): { name: string; source?: string }[] {
+    if (typeof record.className !== 'string') return super.reprintTargetsOf(record)
+    const uids = (Array.isArray(record.reprintedAs) ? record.reprintedAs : [record.reprintedAs])
+      .filter((uid): uid is string => typeof uid === 'string')
+    return uids.flatMap(uid => {
+      const [shortName, className, classSource, source] = uid.split('|').map(part => part.trim().toLowerCase())
+      const match = this.loaded('subclass').find(subclass =>
+        String(subclass.shortName ?? '').toLowerCase() === shortName
+        && String(subclass.className ?? '').toLowerCase() === className
+        && (!classSource || String(subclass.classSource ?? '').toLowerCase() === classSource)
+        && (!source || String(subclass.source ?? '').toLowerCase() === source))
+      return match ? [{ name: match.name, ...(typeof match.source === 'string' ? { source: match.source } : {}) }] : []
+    })
   }
 
-  private async readContainer(source: string): Promise<Record<string, unknown>> {
+  /** A class file read alone, as a parsed container. */
+  private async readContainer(path: string): Promise<Record<string, unknown>> {
     let parsed: unknown
     try {
-      parsed = JSON.parse(await this.vault.read(source)) as unknown
+      parsed = JSON.parse(await this.vault.read(path)) as unknown
     } catch {
-      throw new Error(`Could not parse JSON: ${source}`)
+      throw new Error(`Could not parse JSON: ${path}`)
     }
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      throw new Error(`The JSON file has no ${this.entityName} records: ${source}`)
+      throw new Error(`The JSON file has no class records: ${path}`)
     }
     return parsed as Record<string, unknown>
   }
+
+  /** The records loaded under one key: the index's, else the parsed file's. */
+  private loaded(key: IndexedKey): FiveEToolsRecord[] {
+    if (this.context.records) return this.context.records(key)
+    return this.resolved(key)
+  }
+
+  private resolved(key: IndexedKey): FiveEToolsRecord[] {
+    if (!this.local) return []
+    const { index, resolver } = this.local
+    return index.records(key).flatMap(record => resolver.resolve(record, key) ?? [])
+  }
 }
+
+const LOCAL_KEYS: readonly IndexedKey[] = ['class', 'subclass', 'classFeature', 'subclassFeature']
 
 function asRecordArray(value: unknown): FiveEToolsRecord[] {
   if (!Array.isArray(value)) return []
@@ -90,12 +116,14 @@ function asRecordArray(value: unknown): FiveEToolsRecord[] {
 }
 
 /**
- * Imports subclasses from one 5etools `class-*.json` file.
+ * Imports classes and subclasses from resolved records, a parsed file or a
+ * vault path.
  *
  * @param vault Writable vault adapter.
- * @param source Vault path to a class JSON file, parsed container, or subclass record array.
+ * @param source Resolved records, a parsed container, or a JSON path.
  * @param folders Configured rules-folder settings.
  * @param onRecord Optional per-record progress callback.
+ * @param context What the coordinator knows across files.
  * @returns Import counts.
  */
 export async function importClasses(
@@ -103,6 +131,7 @@ export async function importClasses(
   source: string | Record<string, unknown> | FiveEToolsRecord[],
   folders: NoteFoldersSettings,
   onRecord?: (done: number, total: number) => void,
+  context?: ImportContext,
 ): Promise<ClassImportReport> {
-  return new ClassImporter(vault, folders).import(source, onRecord)
+  return new ClassImporter(vault, folders, context).import(source, onRecord)
 }

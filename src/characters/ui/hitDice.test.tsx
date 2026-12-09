@@ -23,7 +23,7 @@ const outcome = (total: number) => ({ total, faces: [total], dropped: [], modifi
 function mount(conMod = 2) {
   const spent: Array<[string, number]> = []
   render(<HitDiceRows vitals={vitals} actions={{ spendHitDie: (l, n) => spent.push([l, n]) }} conMod={conMod} />)
-  return { spent, button: screen.getByRole<HTMLButtonElement>('button', { name: 'Spend a Rogue hit die' }) }
+  return { spent, button: screen.getByRole<HTMLButtonElement>('button', { name: /Spend .* — Rogue hit die/ }) }
 }
 
 beforeEach(() => roll.mockReset())

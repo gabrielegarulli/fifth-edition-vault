@@ -8,7 +8,7 @@ import {
 import { NOTE_KINDS, noteTemplate, templateDepths, type NoteKind, type TemplateDepth } from './noteTemplates'
 
 /**
- * "Add homebrew templates" (MYDND-236): the twenty-one `src/compendium/templates/`
+ * "Add homebrew templates" (MYDND-236): the twenty-three `src/compendium/templates/`
  * files, made into templates for Obsidian's core Templates plugin, and where
  * they may go. The write itself is `store/templates.ts`.
  *
@@ -36,6 +36,7 @@ const KIND_LABEL: Readonly<Record<NoteKind, string>> = {
   'magic-item': 'magic item',
   monster: 'monster',
   condition: 'condition',
+  language: 'language',
 }
 
 /** What core Templates replaces with the new note's name. */
@@ -99,7 +100,7 @@ export interface TemplateFile {
   text: string
 }
 
-/** All twenty-one, at their paths in `folder`. Call `templateFolderProblem` first. */
+/** All twenty-three, at their paths in `folder`. Call `templateFolderProblem` first. */
 export function planHomebrewTemplates(folder: string): TemplateFile[] {
   const target = normaliseFolder(folder)
   return NOTE_KINDS.flatMap(kind =>

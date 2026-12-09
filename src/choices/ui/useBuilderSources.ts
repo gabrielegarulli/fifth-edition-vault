@@ -1,19 +1,25 @@
 import { useMemo } from 'react'
 import { familiarFromMonster, skillSourceMap } from '@vault/derive/builderDraft.js'
+import { speciesProficiencies } from '@vault/derive/speciesChoices.js'
 
 import {
   WEAPON_ITEM_TYPES,
   affinityPicks,
   casters as castersOf,
+  classLanguageGrants,
+  featLanguageGrantsOf,
+  languagesHeldBesides,
   uncappedScores,
   featureRows,
   invocationCountAt,
   levelItems,
   masteryCountFor,
   masteryOf,
+  neededOptionalFeatureIds,
   offeredByAffinity,
   type ClassContext,
   type FeatData,
+  type OptionalFeatureEntry,
 } from '../model/choices'
 import { freePicks, improvementDefs } from '../model/companion'
 import {
@@ -25,7 +31,7 @@ import {
   type BuilderDraft,
   type ClassSource,
 } from '../model/draft'
-import { baseClassName, booksInPlay, type ClassFence, type SubclassFence, backgroundToolsOf } from '../../compendium'
+import { baseClassName, booksInPlay, type ClassFence, type SubclassFence, backgroundToolsOf, languagesByName } from '../../compendium'
 import type { MonsterRow } from '../../compendium'
 import { useCompendium } from '../../compendium/host'
 import { useDetail, useDetails, useCatalogRows, useSourcesOff } from '../../platform/host'
@@ -50,6 +56,7 @@ export function useBuilderSources(draft: BuilderDraft, setDraft: SetDraft) {
   const subclasses = useCatalogRows(() => compendium.subclasses.list())
   const backgrounds = useCatalogRows(() => compendium.backgrounds.list())
   const allFeats = useCatalogRows(() => compendium.feats.list())
+  const allOptionalFeatures = useCatalogRows(() => compendium.optionalFeatures.list())
   const items = useCatalogRows(() => compendium.items.list())
   const allSpells = useCatalogRows(() => compendium.spells.list())
 
@@ -60,7 +67,13 @@ export function useBuilderSources(draft: BuilderDraft, setDraft: SetDraft) {
   // purpose: an id kept by accident costs one row, a pick lost costs a choice.
   const sourcesOff = useSourcesOff()
   const held = sourcesOff.size === 0 ? [] : stringsIn([draft.featureChoices, draft.spells, draft.originFeat?.id])
+  const heldSet = sourcesOff.size === 0 ? null : new Set(held)
   const feats = booksInPlay(allFeats, sourcesOff, held)
+  const optionalFeatureRows = booksInPlay(
+    allOptionalFeatures,
+    sourcesOff,
+    heldSet ? [...held, ...allOptionalFeatures.filter(o => heldSet.has(o.name)).map(o => o.id)] : held,
+  )
   const spells = booksInPlay(allSpells, sourcesOff, held)
   const familiars = useCatalogRows(() => compendium.monsters.list().filter(m => m.isFamiliar))
 
@@ -95,6 +108,18 @@ export function useBuilderSources(draft: BuilderDraft, setDraft: SetDraft) {
     subclassFence: c.subclass?.id ? ((subDetails.details.get(c.subclass.id)?.fence as SubclassFence | null) ?? null) : null,
   }))
   const featureItems = levelItems(draft, contexts)
+
+  // Imported `optional-features` notes (MYDND-331): read only those whose
+  // `feature_type` matches an active class/subclass choice, so a class with no
+  // optional-feature pickers costs zero file reads.
+  const wantedOptionalIds = neededOptionalFeatureIds(featureItems, optionalFeatureRows)
+  const optionalFeatureDetails = useDetails(compendium.optionalFeatures, wantedOptionalIds)
+  const optionalFeatures: OptionalFeatureEntry[] = wantedOptionalIds.flatMap(id => {
+    const row = optionalFeatureRows.find(r => r.id === id)
+    if (!row) return []
+    const detail = optionalFeatureDetails.details.get(id)
+    return [{ row, fence: detail?.fence ?? null, prose: detail?.prose ?? '' }]
+  })
 
   // The picked feats, with their fences — a half-feat's +1 is on the fence, and
   // both the ability panel and "is this answered?" need it.
@@ -158,6 +183,22 @@ export function useBuilderSources(draft: BuilderDraft, setDraft: SetDraft) {
   const companionTrees = useCompanions(compendium.monsters, familiarIds)
   const weaponNames = weaponRows.map(w => w.name).sort((a, b) => a.localeCompare(b))
 
+  // Languages (MYDND-332). The pickers offer the vault's notes beside the
+  // SRD's tables; every grant is listed once here, so a picker can refuse
+  // what the character knows from anywhere else, and say where from.
+  const languageNotes = useCatalogRows(() => languagesByName(compendium.languages.list()))
+  const knownLanguages = languageNotes.map(n => n.name)
+  const originFeatDetail = useDetail(compendium.feats, draft.originFeat?.id ?? null)
+  const originFeatData: FeatData[] =
+    draft.originFeat && originFeatDetail.detail
+      ? [{ id: draft.originFeat.id, name: draft.originFeat.name, source: null, data: originFeatDetail.detail.fence ?? {} }]
+      : []
+  const featLanguageGrants = featLanguageGrantsOf([...originFeatData, ...featData], knownLanguages)
+  const languageGrants = [...classLanguageGrants(draft, contexts, knownLanguages), ...featLanguageGrants]
+  const speciesLanguages: string[] = race ? speciesProficiencies(race, draft.race, 'language') : []
+  const languagesHeld = (exceptKey: string): Record<string, string> =>
+    languagesHeldBesides(draft, { species: speciesLanguages, grants: languageGrants, background: backgroundRow?.name ?? null }, exceptKey)
+
   const onFamiliar = (featureId: string, monster: MonsterRow | null) => {
     if (!monster) {
       setDraft(d => withFamiliarChoiceCleared(d, featureId))
@@ -214,12 +255,22 @@ export function useBuilderSources(draft: BuilderDraft, setDraft: SetDraft) {
     /** Each picked familiar's improvement tree, by monster id; undefined while read. */
     companions: companionTrees.loading ? undefined : companionTrees.trees,
     weaponNames,
+    /** The vault's language notes, once per name (MYDND-332). */
+    languageNotes,
+    /** Every grant a feat makes: the Background step asks their picks. */
+    featLanguageGrants,
+    languagesHeld,
+    /** Matching `optional-features` notes for the active class pickers (MYDND-331). */
+    optionalFeatures,
     loading:
       classDetails.loading ||
       subDetails.loading ||
       speciesDetail.loading ||
       (Boolean(draft.equipment.backgroundOption) && backgroundDetail.loading) ||
-      featDetails.loading,
+      featDetails.loading ||
+      // An imported pick saved before its note loads keeps no text and skips
+      // its prerequisite: hold Save until the bodies are read (MYDND-331).
+      optionalFeatureDetails.loading,
   }
 }
 

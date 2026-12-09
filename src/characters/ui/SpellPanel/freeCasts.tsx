@@ -65,6 +65,10 @@ export function FreeCasts({ free, vitals, actions, busy, sheet, notePath }: { fr
                     character={{ name: sheet.name, notePath }}
                     range={row?.range}
                     attack={sheet.spellcasting ? { bonus: sheet.spellcasting.attack, characterLevel: sheet.level ?? 1 } : null}
+                    spellPath={row?.path}
+                    damageTypes={row?.damageTypes}
+                    duration={row?.duration}
+                    saveDc={sheet.spellcasting?.dc ?? null}
                     noneLeft={`No free casts of ${f.name} left`}
                   />
                 }

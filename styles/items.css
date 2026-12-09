@@ -1,0 +1,130 @@
+/* items.css: The items catalog (MYDND-85). Imported, in order, by index.css. */
+
+/* --- the items catalog (MYDND-85) ----------------------------------------- */
+/* /items reuses the magic items' tiles and tones — a kind takes a rarity's
+   colour (weapons orange, armour blue, gear teal, tools violet, treasure
+   rose) — so these are the things only its board draws: the weapons table,
+   the mastery pills, and "who in the party can use it". */
+
+.my-dnd-vault .bst-detail--item {
+  width: 360px;
+}
+
+.my-dnd-vault .bst-wtable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.my-dnd-vault .bst-wtable thead th {
+  padding: 0 10px 6px;
+  font-family: var(--bst-mono);
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--bst-muted);
+  text-align: left;
+}
+.my-dnd-vault .bst-wtable .bst-wtable-num {
+  text-align: right;
+}
+.my-dnd-vault .bst-wtable-row {
+  border-top: 1px solid var(--bst-raised);
+}
+.my-dnd-vault .bst-wtable-row th,
+.my-dnd-vault .bst-wtable-row td {
+  padding: 9px 10px;
+  text-align: left;
+  vertical-align: middle;
+  color: var(--bst-text);
+}
+.my-dnd-vault .bst-wtable-row td.bst-wtable-num {
+  text-align: right;
+}
+.my-dnd-vault .bst-wtable-row:hover {
+  background: var(--bst-sunken);
+}
+.my-dnd-vault .bst-wtable-row--open {
+  background: var(--bst-selected);
+  outline: 1px solid var(--bst-accent);
+}
+.my-dnd-vault .bst-wtable-row--open:hover {
+  background: var(--bst-selected);
+}
+.my-dnd-vault .bst-wtable-open {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.my-dnd-vault .bst-wtable-cat {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--bst-muted);
+}
+.my-dnd-vault .bst-wtable-props {
+  color: var(--bst-text-2);
+}
+.my-dnd-vault .bst-wtable-row td.bst-wtable-wt {
+  color: var(--bst-dim);
+}
+.my-dnd-vault .bst-mastery {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--bst-r-legendary-bg);
+  color: var(--bst-r-legendary-fg);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.my-dnd-vault .bst-pill {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border-color: var(--bst-line);
+  background: var(--bst-surface);
+  color: var(--bst-text);
+  font-size: 12px;
+}
+.my-dnd-vault .bst-pill:hover {
+  border-color: var(--bst-line-strong);
+}
+.my-dnd-vault .bst-pill[aria-pressed='true'] {
+  border-color: var(--bst-accent);
+  background: var(--bst-accent-tint);
+  color: var(--bst-accent-text);
+}
+
+/* A card's foot: the cost left, the weight right, both quiet. */
+.my-dnd-vault .bst-mitem-foot {
+  justify-content: space-between;
+  font-family: var(--bst-mono);
+  font-size: 11px;
+  color: var(--bst-dim);
+}
+.my-dnd-vault .bst-row-mastery {
+  color: var(--bst-over-fg);
+}
+
+.my-dnd-vault .bst-whocan {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0 22px;
+  list-style: none;
+}
+.my-dnd-vault .bst-whocan-row {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--bst-line-soft);
+  background: var(--bst-sunken);
+}
+.my-dnd-vault .bst-whocan-name {
+  flex: 1;
+  font-weight: 600;
+}

@@ -91,12 +91,13 @@ describe('weapon mapper', () => {
       exists: async path => path.endsWith('dagger.md'),
       list: async () => ({ files: [], folders: [] }),
       read: async () => JSON.stringify({ item: [dagger] }),
+      process: async () => { throw new Error('no update expected') },
       create: async path => {
         created.push(path)
       },
     }
 
-    await expect(importItems(vault, 'items.json', DEFAULT_NOTE_FOLDERS)).resolves.toEqual({ imported: 0, skipped: 1 })
+    await expect(importItems(vault, 'items.json', DEFAULT_NOTE_FOLDERS)).resolves.toEqual({ imported: 0, updated: 0, skipped: 1, reprinted: 0 })
     expect(created).toEqual([])
   })
 })

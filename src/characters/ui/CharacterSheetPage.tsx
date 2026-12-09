@@ -2,14 +2,17 @@
 // sheet fences share.
 
 import { useMemo, useState, type ReactNode } from 'react'
+import { Notice } from 'obsidian'
 import { useLocation } from 'react-router-dom'
 
 import { describeEffectCoverage } from '../../compendium'
 import { rollModes } from '../../dice'
 import { RollModeProvider, RollLog } from '../../dice/host'
+import { MovementRangeProvider, SceneEffectsProvider, type SceneEffects } from '../../spellEffects/host'
+import { effectiveSpeeds, sceneEffectsOf, type SceneEffect } from '../../spellEffects'
 import { ActiveBenefits, StateRow, useActivatableBenefits } from './SheetState'
 import { useElementWidth, useVaultGeneration, useRouteLink } from '../../platform/host'
-import { useRoster } from './hooks/useRoster'
+import { useCharacterEntry, useRosterList } from './hooks/useRoster'
 import { useVitals } from './hooks/useVitals'
 import { useCharacters } from './context'
 import { useCompendium } from '../../compendium/host'
@@ -23,7 +26,7 @@ import { FamiliarsTab, familiarsOf } from './FamiliarsTab'
 import { WildShapePanel } from './WildShapePanel'
 import { SubclassCompanionCard } from './SubclassCompanionCard'
 import { useVaultCharacterJson } from './hooks/useVaultCharacterJson'
-import { DETAILS_KEY, isLocalId, subclassCompanions, tamerLevelOf, type CharacterDetails } from '../../characterModel'
+import { DETAILS_KEY, isLocalId, subclassCompanions, tamerLevelOf, toggleCondition, type CharacterDetails } from '../../characterModel'
 import { CharacterInventory } from './inventory/CharacterInventory'
 import { LevelUp } from './LevelUpPanel'
 import { PlayStrip } from './PlayStrip'
@@ -95,20 +98,43 @@ export default function CharacterSheetPage() {
  * and name. Everything that writes stays: the card is the same sheet.
  */
 export function CharacterSheetView({ notePath, inCard = false }: { notePath: string | null; inCard?: boolean }) {
-  const { entries, loading } = useRoster()
+  const { entry, loading } = useCharacterEntry(notePath)
+  const rosterList = useRosterList()
   const link = useRouteLink()
-  const generation = useVaultGeneration()
-  const { importCharacter, rebuildVaultCharacter } = useCharacters()
+  const { importCharacter, rebuildVaultCharacter, characters, vitals: vitalsStore } = useCharacters()
   const compendium = useCompendium()
+  const generation = useVaultGeneration({
+    match: path => (notePath !== null && path === notePath) || compendium.feats.watchesPath?.(path) === true,
+  })
   const [ref, width] = useElementWidth<HTMLDivElement>()
   const [tab, setTab] = useState<SheetTab>('combat')
 
-  const entry = entries.find(e => e.path === notePath) ?? null
   const { vitals, projected, effects, actions, busy } = useVitals(notePath, entry?.sheet ?? null, generation)
   const coverage = describeEffectCoverage(effects.effects)
   // A Vault character's own fence, for its familiars (MYDND-51).
   const vaultJson = useVaultCharacterJson(notePath ?? '', !!entry && isLocalId(entry.ddbId), generation)
   const familiars = familiarsOf(vaultJson)
+  // What each spell and attack row plays on the Atlas map (MYDND-319): the
+  // fence's `scene_effects`, and the one write that changes them. A character
+  // with no fence keeps the defaults and has no picker.
+  const sceneEffects = useMemo<SceneEffects>(
+    () => ({
+      assigned: sceneEffectsOf(vaultJson),
+      ...(vaultJson && notePath ? { save: (key: string, effect: SceneEffect | null) => characters.setSceneEffect(notePath, key, effect) } : {}),
+      // Every condition one cast lands on a PC, in one write to its note (ADR 0003).
+      applyVitalsCondition: async (characterPath: string, conditions: readonly string[]) => {
+        try {
+          await vitalsStore.mutate(characterPath, v => conditions.reduce((acc, c) => toggleCondition(acc, c, true), v))
+        } catch (error) {
+          new Notice(
+            `Could not sync ${conditions.join(', ')} to ${characterPath}: ${error instanceof Error ? error.message : String(error)}`,
+          )
+          throw error
+        }
+      },
+    }),
+    [vaultJson, notePath, characters, vitalsStore],
+  )
   const benefits = useActivatableBenefits(entry?.sheet ?? null, effects.effects, vitals.activeEffects)
   // What each roll is advantaged or disadvantaged by right now (MYDND-45).
   const modes = useMemo(
@@ -149,6 +175,13 @@ export function CharacterSheetView({ notePath, inCard = false }: { notePath: str
 
   const sheet = entry.sheet
   const character = { name: sheet.name, notePath: entry.path }
+  const movement = effectiveSpeeds({
+    sheet,
+    form: vitals.wildShape,
+    effects: effects.effects,
+    activeEffects: vitals.activeEffects,
+    conditions: vitals.conditions,
+  })
   const resources = Array.isArray(sheet.class_resources) ? sheet.class_resources : []
   const missing = resourcesMissing(sheet)
   const local = isLocalId(entry.ddbId)
@@ -174,6 +207,8 @@ export function CharacterSheetView({ notePath, inCard = false }: { notePath: str
 
   return (
     <RollModeProvider value={modes}>
+    <SceneEffectsProvider value={sceneEffects}>
+    <MovementRangeProvider character={character} movement={movement}>
       <div ref={ref} className="flex min-h-0 flex-1 flex-col">
         <PlayStrip
           entry={entry}
@@ -184,7 +219,7 @@ export function CharacterSheetView({ notePath, inCard = false }: { notePath: str
           compact={active !== 'combat'}
           inCard={inCard}
           width={width}
-          stateRow={<StateRow vitals={vitals} benefits={benefits} actions={actions} busy={busy} />}
+          stateRow={<StateRow vitals={vitals} benefits={benefits} actions={actions} busy={busy} backLabel={entry.name} />}
           concentration={vitals.concentration}
           form={vitals.wildShape}
         />
@@ -349,7 +384,7 @@ export function CharacterSheetView({ notePath, inCard = false }: { notePath: str
         </TabPanel>
 
         <TabPanel id="inventory" active={active}>
-          <CharacterInventory entry={entry} roster={entries} />
+          <CharacterInventory entry={entry} roster={rosterList} />
         </TabPanel>
 
         {hasCompanions ? (
@@ -400,6 +435,8 @@ export function CharacterSheetView({ notePath, inCard = false }: { notePath: str
           />
         </TabPanel>
       </div>
+    </MovementRangeProvider>
+    </SceneEffectsProvider>
     </RollModeProvider>
   )
 }
