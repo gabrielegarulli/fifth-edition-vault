@@ -177,6 +177,9 @@ export function deriveUnarmedStrike(
     attackBonus: abilityMod + pb + sum(attackEffects),
     attackSources: sources(attackEffects),
     damageSources: [...(best.source ? [best.source] : []), ...sources(dmgEffects)],
+    // What every Unarmed Strike adds to its die, for a strike that brings a die
+    // of its own (MYDND-345).
+    damageBonus: dmgBonus,
     // With no die the damage is the flat "1 + modifier", which is a number
     // rather than a roll — the sheet prints it instead of offering a dice chip.
     dmgToken: best.sides ? damageToken(`1d${best.sides}`, dmgBonus, damage) : null,

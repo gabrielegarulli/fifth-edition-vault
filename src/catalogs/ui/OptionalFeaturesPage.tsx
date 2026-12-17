@@ -28,7 +28,7 @@ export default function OptionalFeaturesPage() {
 
   const sourceOptions = countValues(rows, r => r.source)
   const sources = useSourceFacet(sourceOptions)
-  const editions = useFacetSet()
+  const editions = useFacetSet('editions')
 
   const catalog = useCatalogPage<OptionalFeatureRow>({
     rows,

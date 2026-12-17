@@ -2,10 +2,10 @@
 
 import { useMemo } from 'react'
 
-import { countValues, matchAnyField } from '../../platform'
+import { artKey, countValues, matchAnyField } from '../../platform'
 import type { ConditionRow, DiseaseRow } from '../../compendium'
 import { useCompendium } from '../../compendium/host'
-import { useCatalogRows, useFacetSet } from '../../platform/host'
+import { SetMark, useCatalogRows, useFacetSet } from '../../platform/host'
 import { editionKey, EDITION_LABELS, shelveConditions } from '../model/loreShelves'
 import { useCatalogPage } from './hooks/useCatalogPage'
 import { useSourceFacet } from './hooks/useSourceFacet'
@@ -53,7 +53,7 @@ export default function ConditionsPage() {
 
   const sourceOptions = countValues(rows, r => r.source)
   const sources = useSourceFacet(sourceOptions)
-  const editions = useFacetSet()
+  const editions = useFacetSet('editions')
 
   const catalog = useCatalogPage<PageRow>({
     rows,
@@ -98,6 +98,7 @@ export default function ConditionsPage() {
           a vault that has them.
         </>
       }
+      mark={r => (r.kind === 'condition' ? <SetMark set="conditions" artKey={artKey('conditions', r.name)} className="bst-school--sm" /> : null)}
       line={r =>
         [r.kind === 'disease' ? r.diseaseType : null, r.source, EDITION_LABELS[editionKey(r.edition)]].filter(Boolean).join(' · ')
       }

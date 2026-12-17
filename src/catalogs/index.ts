@@ -15,3 +15,4 @@ export {
   type TypeTokenKey,
 } from './model/tokenArt'
 export { type ArtOutcome, setMonsterImage } from './store/monsterArt'
+export { LAYOUT_LABELS, PAGE_OPTIONS, type PageOption, type PageOptions, showsField, sortRows } from './model/pageOptions'

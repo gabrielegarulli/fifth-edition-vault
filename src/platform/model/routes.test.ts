@@ -8,7 +8,6 @@ import {
   convertPath,
   DESTINATIONS,
   destinationFor,
-  groupFor,
   noteBuilderPath,
   noteEditPath,
   paneTarget,
@@ -17,6 +16,7 @@ import {
   tabFor,
 } from './routes'
 import { PLUGIN_TITLE } from './edition'
+import { ownerPath } from './menu'
 
 describe('routes', () => {
   it('has no duplicate paths', () => {
@@ -62,7 +62,7 @@ describe('a section as its own tab (MYDND-61)', () => {
   it('carries the note Edit opens as a query, a Library page, its tab named for the note (MYDND-272)', () => {
     const path = noteEditPath('feat', 'Homebrew/Feats/hearthbound-resolve.md')
     expect(path).toBe('/homebrew/edit/feat?path=Homebrew%2FFeats%2Fhearthbound-resolve.md')
-    expect(groupFor('/homebrew/edit/feat')).toBe('library')
+    expect(ownerPath('/homebrew/edit/feat')).toBe('/spells')
     expect(tabFor(path)).toEqual({ title: 'Edit hearthbound-resolve', icon: 'pencil' })
     expect(tabFor('/homebrew/edit/magic-item').title).toBe('Edit homebrew magic item')
   })
@@ -98,20 +98,20 @@ describe('a section as its own tab (MYDND-61)', () => {
   })
 })
 
-describe('the narrow nav’s groups (MYDND-122)', () => {
-  it('puts every destination in a group, and only Home in Home', () => {
+describe('the page a route is filed under (MYDND-122, MYDND-337)', () => {
+  it('files every destination under itself, and only Home in the home group', () => {
     expect(DESTINATIONS.filter(d => d.group === 'home').map(d => d.path)).toEqual(['/'])
-    for (const d of DESTINATIONS) expect(groupFor(d.path)).toBe(d.group)
+    for (const d of DESTINATIONS) expect(ownerPath(d.path)).toBe(d.path)
   })
 
-  it('counts a sheet, the builder and a conversion as Heroes', () => {
-    expect(groupFor(sheetPath('party/Gibbs.md'))).toBe('heroes')
-    expect(groupFor(BUILDER_NEW_PATH)).toBe('heroes')
-    expect(groupFor(convertPath('123'))).toBe('heroes')
+  it('files a sheet, the builder and a conversion under Characters', () => {
+    expect(ownerPath(sheetPath('party/Gibbs.md'))).toBe('/characters')
+    expect(ownerPath(BUILDER_NEW_PATH)).toBe('/characters')
+    expect(ownerPath(convertPath('123'))).toBe('/characters')
   })
 
-  it('lights no tab for a path nobody claims', () => {
-    expect(groupFor('/map')).toBeUndefined()
+  it('files nothing for a path nobody claims', () => {
+    expect(ownerPath('/map')).toBeUndefined()
   })
 })
 

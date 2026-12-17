@@ -4,8 +4,9 @@ import { createRoot, type Root } from 'react-dom/client'
 
 import type { Compendium } from '../../compendium'
 import { CompendiumProvider } from '../../compendium/host'
-import { overlayNote, itemDataSource } from '../../characterModel'
+import { overlayNote, itemDataSource, type SheetRules } from '../../characterModel'
 import type { Sheet } from '../../characterModel'
+import { DEFAULT_CAMPAIGN_RULES } from '../../platform'
 import { ObsidianProvider } from '../../platform/host'
 import { CharacterSheet } from '../ui/CharacterSheet'
 
@@ -40,8 +41,8 @@ export function renderCharsheetFence(
   source: string,
   el: HTMLElement,
   ctx: MarkdownPostProcessorContext,
-  // The active campaign's loadout system (MYDND-278).
-  loadoutSystem: () => boolean = () => false,
+  // The active campaign's rules (MYDND-278, MYDND-344).
+  campaignRules: () => SheetRules = () => DEFAULT_CAMPAIGN_RULES,
 ): void {
   let sheet: Sheet
   try {
@@ -96,10 +97,7 @@ export function renderCharsheetFence(
     draw(sheet)
     return
   }
-  overlayNote(sheet, noteText, itemDataSource(compendium), undefined, { loadoutSystem: loadoutSystem() }).then(
-    draw,
-    () => draw(sheet),
-  )
+  overlayNote(sheet, noteText, itemDataSource(compendium), undefined, campaignRules()).then(draw, () => draw(sheet))
 }
 
 /**

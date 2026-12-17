@@ -36,9 +36,17 @@ export interface PageFacet<R> extends Facet<R> {
    * The state this facet reads. Changing any of it returns the list to page 1 —
    * being left on page 7 of a list that now has two pages is disorienting even
    * though `paginate` clamps it.
+   *
+   * **Primitives only** (MYDND-382): they are fingerprinted with
+   * `JSON.stringify`, which writes a `Set` or a `Map` as `{}`, so a facet keyed
+   * on one never changed; and an array of rows is stringified on every render.
+   * Pass a string key instead, as `useFacetSet`'s `.key` is.
    */
-  deps?: readonly unknown[]
+  deps?: readonly FacetDep[]
 }
+
+/** What a facet's `deps` may hold: values `JSON.stringify` writes faithfully. */
+export type FacetDep = string | number | boolean | null | undefined
 
 export interface CatalogPageOptions<R> {
   rows: readonly R[]
@@ -92,7 +100,9 @@ export function useCatalogPage<R extends CatalogRow>({
 
   // Every facet's state, flattened into one comparable fingerprint. Used as the
   // memo key and as the signal to return to page 1.
-  const depsKey = JSON.stringify([debouncedSearch, ...facets.flatMap(f => f.deps ?? [])])
+  const facetDeps = facets.flatMap(f => f.deps ?? [])
+  if (import.meta.env.DEV) warnOnObjectDeps(facetDeps)
+  const depsKey = JSON.stringify([debouncedSearch, ...facetDeps])
 
   const filtered = useMemo(
     () =>
@@ -160,5 +170,16 @@ export function useCatalogPage<R extends CatalogRow>({
     selectedId,
     select,
     back,
+  }
+}
+
+/**
+ * In a dev build, say when a facet dep is not a primitive (MYDND-382). The type
+ * forbids it; this catches a cast, or a caller in plain JavaScript. Stripped
+ * from a production build.
+ */
+export function warnOnObjectDeps(deps: readonly unknown[]): void {
+  if (deps.some(d => d !== null && typeof d === 'object')) {
+    console.warn('[my-dnd-vault] useCatalogPage: a facet dep is an object; JSON.stringify keys a Set or Map as {}. Pass a string key.')
   }
 }

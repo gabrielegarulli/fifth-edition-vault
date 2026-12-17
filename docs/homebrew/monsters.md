@@ -8,6 +8,11 @@ is a ` ```statblock ` fence, in the format the Fantasy Statblocks plugin uses;
 neither plugin has to be installed for the note to work. The Bestiary's card
 reads a few numbers copied into frontmatter.
 
+> **Prefer a form?** Press **New homebrew monster** on the Bestiary page (or run
+> **New homebrew monster** from the command palette) to fill in the stat block
+> with a live Bestiary preview and keep frontmatter and the `statblock` block
+> in sync automatically.
+
 ## The smallest monster that works
 
 <!-- template: monster.minimal.md -->

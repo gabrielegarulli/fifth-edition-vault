@@ -66,6 +66,7 @@ export {
   EMPTY_VITALS,
   VITALS_FENCE,
   emptyVitals,
+  extractVitalsForWrite,
   extractVitalsFromNote,
   parseVitals,
   serialiseVitals,
@@ -87,7 +88,9 @@ export {
   refundUse,
   restoreUses,
   revertShape,
+  setConcentration,
   setDefense,
+  setExhaustion,
   setInspiration,
   shapeInto,
   shortRest,
@@ -99,6 +102,7 @@ export {
   type CastCost,
   type ShortRestRecovery,
 } from './vitals/resources'
+export { MAX_EXHAUSTION, clampExhaustion, exhaustionD20Penalty, exhaustionInCondition, foldExhaustion } from './vitals/exhaustion'
 
 // ---------------------------------------------------------------------------
 // Health, hit dice, death saves, and XP. All pure, testable without a vault.

@@ -1,7 +1,7 @@
 // The Character Builder page: the draft, the step tabs, and saving the result
 // as a Vault character.
 
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { Notice } from 'obsidian'
 import { useLocation, useNavigate } from 'react-router-dom'
 
@@ -20,6 +20,7 @@ import {
   stepProblems,
   toVaultJson,
   visibleSteps,
+  withHpMaxOverride,
   type BuilderDraft,
   type BuilderProblem,
   type StepContext,
@@ -29,7 +30,7 @@ import { subclassesOf } from '../../compendium'
 import { BUILDER_EDIT_PREFIX, SPELLS_STEP_HASH, sheetPath } from '../../platform'
 import { useGo } from '../../platform/host'
 import { useCompendium } from '../../compendium/host'
-import { buildVaultSheet, type VaultCharacterJson } from '../../characterModel'
+import { buildVaultSheet, HP_MAX_OVERRIDE_MAX, type VaultCharacterJson } from '../../characterModel'
 import { useCharacters } from '../../characters/host'
 import { Message, useBuilderSources } from '../../choices/host'
 import { ClassStep } from './ClassStep'
@@ -414,7 +415,7 @@ function BuilderForm({ editPath, original }: { editPath: string | null; original
                 languagesHeld,
                 optionalFeatures,
               }}
-              summary={<ClassSummary draft={draft} json={json} maxHp={sheet?.hp.max ?? null} />}
+              summary={<ClassSummary draft={draft} setDraft={setDraft} json={json} maxHp={sheet?.hp.max ?? null} />}
             />
           )}
           {current.key === 'background' && (
@@ -500,8 +501,26 @@ function needs(errors: readonly BuilderProblem[]): string {
  * Above the class cards, as D&D Beyond draws it: the character's level, the
  * class line, and the two numbers a class sets, Max HP and Hit Dice. The HP is
  * the preview's bake, so it is the number Create writes.
+ *
+ * **The Max HP override is here too (MYDND-389)**, beside the number it
+ * replaces: rolled hit points, or a GM's ruling. Blank derives it. A typed
+ * maximum is otherwise lost, because the sheet is projected from the choices on
+ * every save; this is the choice that keeps it.
  */
-function ClassSummary({ draft, json, maxHp }: { draft: BuilderDraft; json: VaultCharacterJson; maxHp: number | null }) {
+function ClassSummary({
+  draft,
+  setDraft,
+  json,
+  maxHp,
+}: {
+  draft: BuilderDraft
+  setDraft: Dispatch<SetStateAction<BuilderDraft>>
+  json: VaultCharacterJson
+  maxHp: number | null
+}) {
+  const overrideId = useId()
+  const hintId = useId()
+  const override = draft.hpMaxOverride ?? null
   const picked = draft.classes.filter(c => c.id)
   const level = picked.reduce((n, c) => n + c.level, 0)
   const dice = new Map<number, number>()
@@ -521,13 +540,36 @@ function ClassSummary({ draft, json, maxHp }: { draft: BuilderDraft; json: Vault
       <dl className="bst-cb-summary-stats">
         <div>
           <dt>Max HP</dt>
-          <dd>{maxHp ?? '—'}</dd>
+          <dd>
+            {maxHp ?? '—'}
+            {override !== null ? <span className="bst-cb-summary-note"> set by hand</span> : null}
+          </dd>
         </div>
         <div>
           <dt>Hit Dice</dt>
           <dd>{hitDice || '—'}</dd>
         </div>
       </dl>
+      <div className="bst-cb-summary-over">
+        <label htmlFor={overrideId}>Override max HP</label>
+        <input
+          id={overrideId}
+          type="number"
+          min={1}
+          max={HP_MAX_OVERRIDE_MAX}
+          placeholder="—"
+          value={override ?? ''}
+          aria-describedby={hintId}
+          onChange={e => {
+            const v = parseInt(e.target.value, 10)
+            setDraft(d => withHpMaxOverride(d, Number.isFinite(v) && v <= HP_MAX_OVERRIDE_MAX ? v : null))
+          }}
+          className="bst-input bst-cb-ab-in"
+        />
+        <span id={hintId} className="bst-cb-summary-hint">
+          For rolled hit points or a GM's ruling. Blank works it out from class, level and Constitution.
+        </span>
+      </div>
     </section>
   )
 }

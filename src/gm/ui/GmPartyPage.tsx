@@ -16,6 +16,7 @@ import {
   addXp,
   heal,
   longRest,
+  setExhaustion,
   setTemp,
   shortRest,
   takeDamage,
@@ -30,8 +31,9 @@ import {
   useRouteLink,
 } from '../../platform/host'
 import { catalogRowPath, nameKey } from '../../platform'
+import { PARTY_WIDE_WIDTH } from '../model/partyLayout'
 import { useEncounter } from './hooks/useGm'
-import { useRoster, useCharacters, PartyInitiativeButton } from '../../characters/host'
+import { ExhaustionStepper, useRoster, useCharacters, PartyInitiativeButton } from '../../characters/host'
 import { sheetPath } from '../../platform'
 import { Rollable, RollLog } from '../../dice/host'
 
@@ -62,8 +64,11 @@ import { Rollable, RollLog } from '../../dice/host'
  * is the only view. That is the single-player decision, not an oversight.
  */
 
-/** Below this the rows stack and the budget moves under them (the narrow board). */
-const WIDE_WIDTH = 900
+/**
+ * Below this the rows stack and the budget moves under them (the narrow board).
+ * It is the wide board's fixed grid summed, not a guess (MYDND-360).
+ */
+const WIDE_WIDTH = PARTY_WIDE_WIDTH
 const DIFFICULTY_LABEL: Record<Difficulty, string> = { low: 'Low', moderate: 'Moderate', high: 'High' }
 
 export default function GmPartyPage() {
@@ -385,6 +390,15 @@ function PartyRow({
               <span className="bst-prow-line">XP not tracked</span>
             )}
             <Chips projected={projected} notes={conditionNotes} />
+            <span className="bst-pchips">
+              <ExhaustionStepper
+                canvas
+                who={entry.name}
+                level={projected.exhaustion}
+                disabled={busy}
+                onChange={n => void apply([entry], v => setExhaustion(v, n))}
+              />
+            </span>
           </div>
 
           <div className="bst-prow-acts">
@@ -425,6 +439,15 @@ function NarrowRow({ entry, projected, busy, apply }: { entry: RosterEntry; proj
         <>
           <HpBar entry={entry} projected={projected} />
           <HpControls entry={entry} busy={busy} apply={apply} compact />
+          <span className="bst-pchips">
+            <ExhaustionStepper
+              canvas
+              who={entry.name}
+              level={projected.exhaustion}
+              disabled={busy}
+              onChange={n => void apply([entry], v => setExhaustion(v, n))}
+            />
+          </span>
           <span className="bst-note">
             {[
               `Perc ${sheet.passives?.perception ?? '—'}`,

@@ -19,7 +19,7 @@ import type {
 } from '../../compendium'
 import type { RosterEntry } from '../../characterModel'
 import { catalogRowPath, noteBuilderPath, OPEN_ROW_PARAM, sheetPath, type SessionNoteRow } from '../../platform'
-import type { SearchEntry, SearchKind } from './search'
+import { entryKey, type SearchEntry, type SearchKind } from './search'
 
 /** Each catalog's rows, as the compendium lists them. */
 export interface CompendiumRows {
@@ -72,7 +72,7 @@ function entry(
   openId = row.id,
 ): SearchEntry {
   return {
-    key: `${kind}:${row.id}`,
+    key: entryKey(kind, row.id),
     kind,
     name: row.name,
     sub: sub || (row.source ?? ''),
@@ -145,7 +145,7 @@ const PAGE_LINES: Record<string, { sub: string; terms: string }> = {
   '/gm/shop': { sub: 'Buy and sell from the whole catalog', terms: 'buy sell gold store' },
   '/gm/log': { sub: 'What happened today', terms: 'activity history' },
   '/gm/notes': { sub: 'Session notes', terms: 'sessions' },
-  '/settings': { sub: 'Campaign, folders, import', terms: 'options campaign preferences' },
+  '/settings': { sub: 'Campaign, look, pages, folders, imports', terms: 'options campaign preferences theme colours icons parchment' },
 }
 
 /** Every page the nav has, Home left out: it is where the search already is. */

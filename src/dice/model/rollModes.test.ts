@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { describeRollMode, rollModes } from './rollModes'
+import { applyPenalty, describeRollMode, rollModes } from './rollModes'
 
 const check = (ability: string) => ({ kind: 'check' as const, ability })
 const save = (ability: string) => ({ kind: 'save' as const, ability })
@@ -45,7 +45,7 @@ describe('rollModes (MYDND-45)', () => {
     }
     expect(rollModes([rage], [], [])(check('STR')).mode).toBeNull()
     const on = rollModes([rage], ['rage'], [])
-    expect(on(check('STR'))).toEqual({ mode: 'advantage', advantage: ['Rage'], disadvantage: [] })
+    expect(on(check('STR'))).toEqual({ mode: 'advantage', advantage: ['Rage'], disadvantage: [], penalty: 0, penaltySource: null })
     expect(on(check('DEX')).mode).toBeNull()
   })
 
@@ -70,7 +70,7 @@ describe('rollModes (MYDND-45)', () => {
 
   it("gives War Caster's advantage to the concentration save, and not to a plain Con save", () => {
     const at = rollModes([warCaster], [], [])
-    expect(at(concentrationSave)).toEqual({ mode: 'advantage', advantage: ['War Caster'], disadvantage: [] })
+    expect(at(concentrationSave)).toEqual({ mode: 'advantage', advantage: ['War Caster'], disadvantage: [], penalty: 0, penaltySource: null })
     expect(at(save('CON')).mode).toBeNull()
     expect(at(save('WIS')).mode).toBeNull()
     expect(describeRollMode(at(concentrationSave), 'this concentration save')).toBe(
@@ -135,6 +135,8 @@ describe('an effect narrowed to a skill', () => {
       mode: null,
       advantage: ['Boots'],
       disadvantage: ['Chain Mail'],
+      penalty: 0,
+      penaltySource: null,
     })
   })
 })
@@ -146,7 +148,57 @@ describe('an attack line’s own disadvantage', () => {
       mode: 'disadvantage',
       advantage: [],
       disadvantage: ['Unproficient armour (Plate)'],
+      penalty: 0,
+      penaltySource: null,
     })
     expect(at(attack).mode).toBeNull()
+  })
+})
+
+describe('Exhaustion is −2 per level on every d20 Test (MYDND-310)', () => {
+  it('reaches checks, initiative, skills, saves, the concentration save and attacks', () => {
+    const at = rollModes([], [], [], 3)
+    const targets = [
+      check('STR'),
+      { kind: 'check' as const, ability: 'DEX', initiative: true },
+      { kind: 'check' as const, ability: 'DEX', skill: 'Stealth' },
+      save('WIS'),
+      { kind: 'save' as const, ability: 'CON', concentration: true },
+      attack,
+    ]
+    for (const t of targets) {
+      expect(at(t).penalty).toBe(-6)
+      expect(at(t).penaltySource).toBe('Exhaustion 3')
+      // A penalty is not a mode: it never pre-selects disadvantage.
+      expect(at(t).mode).toBeNull()
+    }
+  })
+
+  it('is nothing at 0, and clamps a hand-edited level to 6', () => {
+    expect(rollModes([], [], [], 0)(attack)).toMatchObject({ penalty: 0, penaltySource: null })
+    expect(rollModes([], [], [])(attack).penalty).toBe(0)
+    expect(rollModes([], [], [], 40)(attack)).toMatchObject({ penalty: -12, penaltySource: 'Exhaustion 6' })
+    expect(rollModes([], [], [], Number.NaN)(attack).penalty).toBe(0)
+  })
+
+  it('names the penalty beside a mode, and alone', () => {
+    const both = rollModes([], [], ['poisoned'], 2)(check('DEX'))
+    expect(describeRollMode(both, 'Dexterity checks')).toBe(
+      'Disadvantage on Dexterity checks — Poisoned. -4 to Dexterity checks — Exhaustion 2',
+    )
+    expect(describeRollMode(rollModes([], [], [], 1)(save('STR')), 'Strength saves')).toBe(
+      '-2 to Strength saves — Exhaustion 1',
+    )
+  })
+
+  it('shifts a shown modifier, and leaves anything else alone', () => {
+    expect(applyPenalty('+7', -4)).toBe('+3')
+    expect(applyPenalty('+1', -4)).toBe('-3')
+    expect(applyPenalty('-2', -2)).toBe('-4')
+    expect(applyPenalty('−2', -2)).toBe('-4')
+    expect(applyPenalty('3', -2)).toBe('+1')
+    expect(applyPenalty('+7', 0)).toBe('+7')
+    expect(applyPenalty('1d8+3', -2)).toBeNull()
+    expect(applyPenalty('DC 15', -2)).toBeNull()
   })
 })

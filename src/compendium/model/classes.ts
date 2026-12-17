@@ -162,23 +162,6 @@ export function createSubclasses(source: VaultSource, parseYaml: ParseYaml): Sub
   }
 }
 
-/**
- * A class note's name with its **edition suffix** removed — `Alchemist (2014)` →
- * `Alchemist`.
- *
- * Needed because the two sides of the class/subclass link are spelled
- * differently. The exporter splits editions into separate notes and marks the
- * older one in its title, but a subclass's `class:` names the class *plainly*:
- * `classes/alchemist-2014.md` is titled `Alchemist (2014)` while
- * `subclasses/alchemist-amorist-2014.md` says `class: "Alchemist"`.
- *
- * **Only a parenthesised year is an edition suffix.** Stripping any trailing
- * parenthetical looks equivalent and is not: `Bender (Air)`, `Bender (Earth)`,
- * `Bender (Fire)` and `Bender (Water)` are four real classes from Ryoko's Guide
- * whose subclasses name them *with* the parenthetical, and flattening all four to
- * `Bender` gave each of them all sixteen of the others' subclasses. Of 28
- * parentheticals across these notes, 23 are `(2014)` and 5 are part of a name.
- */
 const EDITION_SUFFIX = /\s*\((?:19|20)\d{2}\)\s*$/
 
 export function baseClassName(name: string): string {

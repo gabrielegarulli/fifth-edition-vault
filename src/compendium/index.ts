@@ -159,15 +159,22 @@ export {
   type MonsterRow,
   MOVE_MODES,
   type MoveMode,
+  parseCr,
   type StatblockFence,
 } from './model/monsters'
 export {
+  CR_DPR_RANGES,
+  CR_HP_RANGES,
   CR_STEPS,
+  crToIdealAc,
+  crToIdealAtk,
+  crToIdealDc,
   crToPb,
   crToString,
   crToXp,
   isScalableCr,
   scaledMonsterName,
+  SKILL_TO_ABILITY,
 } from './model/scaleMonsterTables'
 export { type ScaledStatblock, scaleStatblock } from './model/scaleMonster'
 export { cantripTier, diceAtRank } from './model/spellRanks'

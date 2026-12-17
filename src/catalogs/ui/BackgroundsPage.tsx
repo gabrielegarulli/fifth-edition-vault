@@ -29,8 +29,8 @@ export default function BackgroundsPage() {
 
   const sourceOptions = countValues(rows, r => r.source)
   const sources = useSourceFacet(sourceOptions)
-  const editions = useFacetSet()
-  const raises = useFacetSet()
+  const editions = useFacetSet('editions')
+  const raises = useFacetSet('raises')
   const [featOnly, setFeatOnly] = useState(false)
 
   const catalog = useCatalogPage<BackgroundRow>({

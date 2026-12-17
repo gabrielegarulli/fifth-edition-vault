@@ -1,12 +1,12 @@
 // The GM's Shop page, at /gm/shop: stock a shop, buy and sell for a
 // character, and make change in coins.
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Notice } from 'obsidian'
 
-import { copperLabel, kindLabel, shelfOf } from '../../compendium'
+import { copperLabel, kindLabel, kindOf, kindShelf, shelfOf } from '../../compendium'
 import { useCompendium } from '../../compendium/host'
-import type { MagicItemRow } from '../../compendium'
+import type { ItemRow, MagicItemRow } from '../../compendium'
 import {
   useCampaignValuePercent,
   useElementWidth,
@@ -18,7 +18,23 @@ import { useRoster, useCharacters } from '../../characters/host'
 import type { CharacterInventory, InventoryCurrency, InventoryItem } from '../../characterModel'
 import type { ShopItem } from '../store/shop'
 import { hydrateRow } from '../../characterModel'
+import {
+  customTillKey,
+  magicRowToShopItem,
+  mundaneRowToShopItem,
+  mundaneShelfSub,
+  searchShopShelf,
+  shelfPriceLabel,
+  type ShelfFilter,
+} from '../model/shopShelf'
+import {
+  reconcileTill,
+  tillChipVerb,
+  tillPhrase,
+  type TillLine,
+} from '../model/shopTill'
 import { useGmStores } from './context'
+import { ShopCustomLine, type CustomLineDraft } from './ShopCustomLine'
 
 /**
  * The shop, at `/gm/shop` — `buy_item` and `sell_item` without a server.
@@ -68,12 +84,14 @@ export default function GmShopPage() {
   const percent = useCampaignValuePercent()
   const { entries } = useRoster()
   const generation = useVaultGeneration()
+  const items = useCatalogRows(() => compendium.items.list())
   const magicItems = useCatalogRows(() => compendium.magicItems.list())
   const [paneRef, width] = useElementWidth<HTMLDivElement>()
   const narrow = width > 0 && width < WIDE_WIDTH
 
   const [characterPath, setCharacterPath] = useState<string | null>(null)
   const [query, setQuery] = useState('')
+  const [shelfFilter, setShelfFilter] = useState<ShelfFilter>('all')
   const [busy, setBusy] = useState(false)
   const [side, setSide] = useState<'buy' | 'sell'>('buy')
   const [till, setTill] = useState<TillLine[]>([])
@@ -84,6 +102,20 @@ export default function GmShopPage() {
   const active = characterPath ?? entries[0]?.path ?? null
   const key = `${active ?? ''}:${generation}`
   const who = entries.find(e => e.path === active) ?? null
+
+  const activeRef = useRef(active)
+  const keyRef = useRef(key)
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    activeRef.current = active
+    keyRef.current = key
+  }, [active, key])
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
   useEffect(() => {
     if (!active) return
@@ -110,29 +142,43 @@ export default function GmShopPage() {
   )
 
   const q = query.trim().toLowerCase()
-  const shelf = q.length < 2 ? [] : magicItems.filter(i => i.name.toLowerCase().includes(q)).slice(0, 25)
-
-  const asShopItem = (row: MagicItemRow): ShopItem => ({
-    id: row.id,
-    name: row.name,
-    rarity: row.rarity,
-    // The shape `magicItemValue.js` reads, spelled exactly as `MagicItemsPage`
-    // spells it — one mapping, so a price quoted on the shelf is the price
-    // charged at the till.
-    row: { rarity_id: row.rarity, value_cp: row.valueCp, component_type: null, item_type: row.itemType },
-  })
+  const shelf = useMemo(
+    () => searchShopShelf(items, magicItems, query, shelfFilter),
+    [items, magicItems, query, shelfFilter],
+  )
 
   // --- the till -------------------------------------------------------------
 
   const inTill = (k: string) => till.find(l => l.key === k)?.quantity ?? 0
-  const addToTill = (line: Omit<TillLine, 'quantity'>, max = Infinity): void =>
+  const addToTill = (line: Omit<TillLine, 'quantity'>, max = Infinity, qty = 1): void =>
     setTill(prev => {
+      const step = Math.max(1, Math.floor(qty))
       const at = prev.findIndex(l => l.key === line.key)
-      if (at === -1) return [...prev, { ...line, quantity: 1 }]
+      if (at === -1) return [...prev, { ...line, quantity: Math.min(max, step) }]
       if (prev[at].quantity >= max) return prev
-      return prev.map((l, i) => (i === at ? { ...l, quantity: l.quantity + 1 } : l))
+      return prev.map((l, i) => (i === at ? { ...l, quantity: Math.min(max, l.quantity + step) } : l))
     })
   const dropFromTill = (k: string) => setTill(prev => prev.filter(l => l.key !== k))
+
+  const addCustomLine = (draft: CustomLineDraft): void => {
+    const item: ShopItem = {
+      kind: 'custom',
+      name: draft.name,
+      priceCp: draft.unitCp,
+      addToInventory: draft.addToInventory,
+    }
+    addToTill(
+      {
+        key: customTillKey(draft.name, draft.unitCp, draft.addToInventory),
+        kind: 'buy',
+        name: draft.name,
+        unitCp: draft.unitCp,
+        item,
+      },
+      Infinity,
+      draft.quantity,
+    )
+  }
 
   const net = till.reduce((sum, l) => sum + (l.kind === 'sell' ? 1 : -1) * l.unitCp * l.quantity, 0)
   const before = purse ? purseCp(purse.currency) : null
@@ -147,16 +193,19 @@ export default function GmShopPage() {
 
   const settle = (): void => {
     if (!active || busy || till.length === 0) return
+    const targetPath = active
     const lines = [...till.filter(l => l.kind === 'sell'), ...till.filter(l => l.kind === 'buy')]
     setBusy(true)
     void (async () => {
-      const done: string[] = []
+      const done = new Set<string>()
+      const settledLogs: Array<{ kind: 'buy' | 'sell'; phrase: string }> = []
       let moved = 0
+      let wrote = false
       try {
         for (const line of lines) {
           if (line.kind === 'sell') {
             const outcome = await shopStore.sell({
-              characterPath: active,
+              characterPath: targetPath,
               itemId: line.itemId!,
               quantity: line.quantity,
               percent,
@@ -164,28 +213,46 @@ export default function GmShopPage() {
             })
             if (!outcome.ok) throw new Error(outcome.error ?? `Could not sell ${line.name}.`)
             moved += outcome.priceCp ?? 0
-            done.push(line.key)
+            wrote = true
+            done.add(line.key)
+            settledLogs.push({ kind: 'sell', phrase: tillPhrase(line) })
           } else {
-            for (let n = 0; n < line.quantity; n += 1) {
-              const outcome = await shopStore.buy({ characterPath: active, item: line.item!, percent })
-              if (!outcome.ok) throw new Error(outcome.error ?? `Could not buy ${line.name}.`)
-              moved -= outcome.priceCp ?? 0
-            }
-            done.push(line.key)
+            const outcome = await shopStore.buy({
+              characterPath: targetPath,
+              item: line.item!,
+              quantity: line.quantity,
+              percent,
+            })
+            if (!outcome.ok) throw new Error(outcome.error ?? `Could not buy ${line.name}.`)
+            moved -= outcome.priceCp ?? 0
+            wrote = true
+            done.add(line.key)
+            settledLogs.push({ kind: 'buy', phrase: tillPhrase(line) })
           }
         }
-        new Notice(`Settled — ${moved >= 0 ? 'received' : 'paid'} ${copperLabel(Math.abs(moved)) ?? '—'}.`)
+        new Notice(`Settled — ${moved >= 0 ? 'received' : 'paid'} ${shelfPriceLabel(Math.abs(moved), '0 cp')}.`)
       } catch (error) {
-        new Notice((error as Error).message)
+        const msg = error instanceof Error ? error.message : String(error)
+        new Notice(msg)
       } finally {
-        // What went through leaves the till; what did not stays to be looked at.
-        setTill(prev => prev.filter(l => !done.includes(l.key)))
-        if (activeCampaignId && done.length > 0) {
-          const said = lines.filter(l => done.includes(l.key)).map(l => tillPhrase(l))
+        // What went through leaves the till. Each trade is one write
+        // (MYDND-371), so the line that failed changed nothing and stays.
+        setTill(prev => reconcileTill(prev, done))
+        if (wrote) {
+          try {
+            const refreshed = await inventoryStore.getInventory(targetPath)
+            if (mountedRef.current && activeRef.current === targetPath) {
+              setInventory({ key: keyRef.current, value: refreshed })
+            }
+          } catch {
+            // Keep the last known purse; the next vault event will re-read it.
+          }
+        }
+        if (activeCampaignId && settledLogs.length > 0) {
           await activity
             .append(activeCampaignId, {
-              kind: lines.some(l => done.includes(l.key) && l.kind === 'buy') ? 'buy' : 'sell',
-              text: `${who?.name ?? 'Someone'} at the shop: ${said.join(' · ')}`,
+              kind: settledLogs.some(s => s.kind === 'buy') ? 'buy' : 'sell',
+              text: `${who?.name ?? 'Someone'} at the shop: ${settledLogs.map(s => s.phrase).join(' · ')}`,
               character: who?.name ?? null,
             })
             .catch(() => undefined)
@@ -197,28 +264,43 @@ export default function GmShopPage() {
 
   // --- the pieces -----------------------------------------------------------
 
+  const shelfEmptyCount =
+    shelfFilter === 'gear'
+      ? `${items.length.toLocaleString()} gear items on the shelf.`
+      : shelfFilter === 'magic'
+        ? `${magicItems.length.toLocaleString()} magic items on the shelf.`
+        : `${items.length.toLocaleString()} gear and ${magicItems.length.toLocaleString()} magic items on the shelf.`
+
   const shelfList =
     q.length < 2 ? (
       <p className="bst-empty">
         <strong>Search the shelf</strong>
-        {`Type at least two letters. ${magicItems.length.toLocaleString()} magic items on the shelf.`}
+        {`Type at least two letters. ${shelfEmptyCount}`}
       </p>
     ) : shelf.length === 0 ? (
       <p className="bst-empty">{`Nothing matching “${query.trim()}”.`}</p>
     ) : (
       <div className="bst-sh-list">
-        {shelf.map(row => {
-          const item = asShopItem(row)
+        {shelf.map(entry => {
+          const item = entry.kind === 'magic' ? magicRowToShopItem(entry.row) : mundaneRowToShopItem(entry.row)
           const price = shopStore.buyPrice(item, percent)
           const refusal = shopStore.refusal(item)
-          const k = `buy:${row.id}`
+          const k = `buy:${entry.kind}:${entry.row.id}`
           const n = inTill(k)
+          const tone = entry.kind === 'magic' ? shelfOf(entry.row.rarity).tone : kindShelf(kindOf(entry.row)).tone
+          const sub =
+            entry.kind === 'magic'
+              ? `${shelfOf(entry.row.rarity).label} · ${kindLabel(entry.row).toLowerCase()}`
+              : mundaneShelfSub(entry.row)
           return (
-            <div key={row.id} className={refusal ? 'bst-sh-row bst-sh-row--refused' : n > 0 ? 'bst-sh-row bst-sh-row--till' : 'bst-sh-row'}>
-              <span aria-hidden="true" className={`bst-dot bst-dot--r-${shelfOf(row.rarity).tone}`} />
+            <div
+              key={`${entry.kind}:${entry.row.id}`}
+              className={refusal ? 'bst-sh-row bst-sh-row--refused' : n > 0 ? 'bst-sh-row bst-sh-row--till' : 'bst-sh-row'}
+            >
+              <span aria-hidden="true" className={`bst-dot bst-dot--r-${tone}`} />
               <span className="bst-sh-names">
-                <span className="bst-sh-name">{row.name}</span>
-                <span className="bst-sh-sub">{`${shelfOf(row.rarity).label} · ${kindLabel(row).toLowerCase()}`}</span>
+                <span className="bst-sh-name">{entry.row.name}</span>
+                <span className="bst-sh-sub">{sub}</span>
               </span>
               {refusal ? (
                 // Shown with the reason rather than hidden: "not on the
@@ -226,14 +308,14 @@ export default function GmShopPage() {
                 <span className="bst-sh-why">{refusal}</span>
               ) : (
                 <>
-                  <span className="bst-mono bst-sh-price">{copperLabel(price)}</span>
+                  <span className="bst-mono bst-sh-price">{shelfPriceLabel(price)}</span>
                   <button
                     type="button"
                     className={n > 0 ? 'bst-plain bst-sh-btn bst-sh-btn--till' : 'bst-plain bst-sh-btn bst-sh-btn--buy'}
-                    aria-label={n > 0 ? `Add another ${row.name} — ${n} in the till` : `Buy ${row.name}`}
+                    aria-label={n > 0 ? `Add another ${entry.row.name} — ${n} in the till` : `Buy ${entry.row.name}`}
                     disabled={busy || !active || price === null}
                     onClick={() =>
-                      addToTill({ key: k, kind: 'buy', name: row.name, unitCp: price ?? 0, item })
+                      addToTill({ key: k, kind: 'buy', name: entry.row.name, unitCp: price ?? 0, item })
                     }
                   >
                     {n > 0 ? `In till ×${n}` : 'Buy'}
@@ -256,21 +338,23 @@ export default function GmShopPage() {
         const unit = shopStore.sellPrice(item, percent, catalogs)
         const locked = item.equipped || Boolean(item.loadout_slot)
         const name = item.custom_name || item.name || item.content_item_id || item.magic_item_id || 'Item'
-        const row = item.magic_item_id ? magicItems.find(m => m.id === item.magic_item_id) : undefined
+        const magicRow = item.magic_item_id ? magicItems.find(m => m.id === item.magic_item_id) : undefined
+        const mundaneRow = !magicRow && item.content_item_id ? items.find(i => i.id === item.content_item_id) : undefined
+        const tone = magicRow ? shelfOf(magicRow.rarity).tone : mundaneRow ? kindShelf(kindOf(mundaneRow)).tone : 'none'
         const k = `sell:${item.id}`
         const n = inTill(k)
         return (
           <div key={item.id} className={n > 0 ? 'bst-sh-row bst-sh-row--till' : 'bst-sh-row'}>
-            <span aria-hidden="true" className={`bst-dot bst-dot--r-${row ? shelfOf(row.rarity).tone : 'none'}`} />
+            <span aria-hidden="true" className={`bst-dot bst-dot--r-${tone}`} />
             <span className="bst-sh-names">
               <span className="bst-sh-name">{name}</span>
-              <span className="bst-sh-sub">{packSub(item, row, locked)}</span>
+              <span className="bst-sh-sub">{packSub(item, magicRow, mundaneRow, locked)}</span>
             </span>
             {locked ? null : unit === null ? (
               <span className="bst-sh-why">no recorded value</span>
             ) : (
               <>
-                <span className="bst-mono bst-sh-price">{`${copperLabel(unit)}${item.quantity > 1 ? ' ea' : ''}`}</span>
+                <span className="bst-mono bst-sh-price">{`${shelfPriceLabel(unit, '0 cp')}${item.quantity > 1 ? ' ea' : ''}`}</span>
                 <button
                   type="button"
                   className={n > 0 ? 'bst-plain bst-sh-btn bst-sh-btn--till' : 'bst-plain bst-sh-btn'}
@@ -336,8 +420,8 @@ export default function GmShopPage() {
           <span className="bst-sh-chips">
             {till.map(l => (
               <span key={l.key} className={`bst-sh-chip bst-sh-chip--${l.kind}`}>
-                {`${l.kind === 'sell' ? 'Sell' : 'Buy'} ${l.quantity > 1 ? `${l.quantity} × ` : ''}${l.name} `}
-                <span className="bst-mono">{`${l.kind === 'sell' ? '+' : '−'}${copperLabel(l.unitCp * l.quantity)}`}</span>
+                {`${tillChipVerb(l)} ${l.quantity > 1 ? `${l.quantity} × ` : ''}${l.name} `}
+                <span className="bst-mono">{`${l.kind === 'sell' ? '+' : '−'}${shelfPriceLabel(l.unitCp * l.quantity, '0 cp')}`}</span>
                 <button
                   type="button"
                   className="bst-plain bst-sh-chip-x"
@@ -358,7 +442,7 @@ export default function GmShopPage() {
           <span className={short ? 'bst-note bst-note--warn' : 'bst-note'}>
             {short
               ? `${copperLabel(-after)} more than the purse holds — take something out.`
-              : `net ${net >= 0 ? '+' : '−'}${copperLabel(Math.abs(net)) ?? '0'} · sells first, then buys · one log line`}
+              : `net ${net >= 0 ? '+' : '−'}${shelfPriceLabel(Math.abs(net), '0 cp')} · sells first, then buys · one log line`}
           </span>
         </span>
       ) : null}
@@ -386,16 +470,33 @@ export default function GmShopPage() {
     <span className="bst-sh-percent">{narrow ? `magic ${percent}%` : `Magic at ${percent}% · sells at twice what it pays`}</span>
   )
 
-  const search = (
-    <input
-      type="search"
-      value={query}
-      placeholder="Search the shelf…"
-      aria-label="Shop search"
-      className="bst-input"
-      onChange={e => setQuery(e.target.value)}
-    />
+  const shelfControls = (
+    <div className="bst-sh-controls">
+      <div role="group" aria-label="Shelf category" className="bst-sh-tabs">
+        {SHELF_FILTERS.map(f => (
+          <button
+            key={f.id}
+            type="button"
+            aria-pressed={shelfFilter === f.id}
+            className="bst-plain bst-sh-tab"
+            onClick={() => setShelfFilter(f.id)}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+      <input
+        type="search"
+        value={query}
+        placeholder="Search the shelf…"
+        aria-label="Shop search"
+        className="bst-input"
+        onChange={e => setQuery(e.target.value)}
+      />
+    </div>
   )
+
+  const customLine = <ShopCustomLine disabled={busy || !active} onAdd={addCustomLine} />
 
   const nobody =
     entries.length === 0 ? (
@@ -426,11 +527,18 @@ export default function GmShopPage() {
               </button>
             ))}
           </div>
-          {side === 'buy' ? search : null}
+          {side === 'buy' ? shelfControls : null}
         </header>
         <div className="my-dnd-vault__scroll bst-sh-narrow">
           {nobody}
-          {side === 'buy' ? shelfList : packList}
+          {side === 'buy' ? (
+            <>
+              {customLine}
+              {shelfList}
+            </>
+          ) : (
+            packList
+          )}
         </div>
         {tillBar}
       </div>
@@ -452,11 +560,12 @@ export default function GmShopPage() {
             <h2 className="bst-sh-h">The shelf</h2>
             <span className="bst-note">the whole catalog — search is the stock</span>
           </div>
-          {search}
+          {shelfControls}
           <div className="my-dnd-vault__scroll bst-sh-scroll">
             {nobody}
             {shelfList}
           </div>
+          {customLine}
         </section>
         <section aria-label={`${who?.name ?? 'The'} pack`} className="bst-sh-col">
           <div className="bst-sh-head">
@@ -474,29 +583,26 @@ export default function GmShopPage() {
 /** Below this the two columns become a Buy / Sell switch (the narrow board). */
 const WIDE_WIDTH = 760
 
-interface TillLine {
-  key: string
-  kind: 'buy' | 'sell'
-  name: string
-  /** Per unit, as quoted — the trade itself re-prices through the state layer. */
-  unitCp: number
-  quantity: number
-  item?: ShopItem
-  itemId?: string
-}
+const SHELF_FILTERS: ReadonlyArray<{ id: ShelfFilter; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'gear', label: 'Gear' },
+  { id: 'magic', label: 'Magic' },
+]
 
 /** `copperLabel`, except an empty purse is "0 gp" rather than a dash. */
 const coins = (cp: number): string => (cp === 0 ? '0 gp' : (copperLabel(cp) ?? '—'))
 
 const purseCp = (c: InventoryCurrency): number => c.pp * 1000 + c.gp * 100 + c.sp * 10 + c.cp
 
-const tillPhrase = (l: TillLine): string =>
-  `${l.kind === 'sell' ? 'sold' : 'bought'} ${l.quantity > 1 ? `${l.quantity} × ` : ''}${l.name}`
-
-function packSub(item: InventoryItem, row: MagicItemRow | undefined, locked: boolean): string {
+function packSub(
+  item: InventoryItem,
+  magicRow: MagicItemRow | undefined,
+  mundaneRow: ItemRow | undefined,
+  locked: boolean,
+): string {
   return [
     item.quantity > 1 ? `×${item.quantity}` : null,
-    row ? shelfOf(row.rarity).label.toLowerCase() : null,
+    magicRow ? shelfOf(magicRow.rarity).label.toLowerCase() : mundaneRow?.itemType ? mundaneRow.itemType.toLowerCase() : null,
     item.quirks && item.quirks.length > 0 ? `${item.quirks.length} quirk${item.quirks.length === 1 ? '' : 's'}` : null,
     // Under the loadout system the slot *is* what puts an item on the sheet,
     // so selling an equipped one is an AC change nobody asked for.

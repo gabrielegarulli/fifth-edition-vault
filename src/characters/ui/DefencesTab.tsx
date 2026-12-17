@@ -7,7 +7,8 @@ import type { ResolvedEffect } from '../../compendium'
 import type { Sheet, DefenseType, StoredDefense, Vitals } from '../../characterModel'
 import { isLocalId } from '../../characterModel'
 import { Block, LABEL } from './CharacterSheet'
-import { Icon, MenuButton, openNote, useCatalogRows, useObsidian } from '../../platform/host'
+import { Icon, MenuButton, openNote, SetMark, useCatalogRows, useObsidian } from '../../platform/host'
+import { artKey } from '../../platform'
 import { useCompendium } from '../../compendium/host'
 import { languagesByName } from '../../compendium'
 import { STANDARD_CONDITIONS } from '../../compendium'
@@ -103,7 +104,8 @@ export function DefencesTab({
   // proficiencies, and "None" would be a claim about the character.
   const outdated = !sheet.proficiencies
 
-  const chips = (entries: Entry[], vocabulary: readonly string[]) =>
+  // A damage type or a condition wears its mark from the look (MYDND-357).
+  const chips = (entries: Entry[], vocabulary: readonly string[], set: 'damage' | 'conditions' = 'damage') =>
     entries.length === 0 ? (
       <span className="text-faint">None</span>
     ) : (
@@ -115,6 +117,7 @@ export function DefencesTab({
             className="inline-flex items-center gap-1 rounded-full border border-background-modifier-border px-2 py-0.5"
             title={e.sources.length > 0 ? `From ${e.sources.join(', ')}` : 'Set by hand'}
           >
+            <SetMark set={set} artKey={artKey(set, e.value)} className="bst-school--xs" />
             <span className="font-semibold text-normal">{titled(e.value)}</span>
             {e.sources.length > 0 ? <span className="text-smallest text-faint">{e.sources.join(', ')}</span> : null}
             {e.stored ? (
@@ -194,7 +197,7 @@ export function DefencesTab({
         )}
         {section(
           'Condition immunities',
-          chips(conditions.immunity, STANDARD_CONDITIONS),
+          chips(conditions.immunity, STANDARD_CONDITIONS, 'conditions'),
           add('condition_immunity', STANDARD_CONDITIONS, claimedConditions, 'a condition immunity'),
         )}
       </Block>

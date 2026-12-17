@@ -38,6 +38,7 @@ const isCombatantKind = value => COMBATANT_KINDS.some(kind => kind === value)
  *   characterId?: unknown, monsterId?: unknown, tokenId?: unknown,
  *   scaledCr?: unknown,
  *   initiative?: unknown, dexMod?: unknown, hp?: unknown, maxHp?: unknown, tempHp?: unknown, ac?: unknown,
+ *   conditions?: unknown, concentration?: unknown,
  *   tokenUrl?: unknown, imageUrl?: unknown, avatarUrl?: unknown,
  * }} CombatantInput
  */
@@ -50,6 +51,7 @@ const isCombatantKind = value => COMBATANT_KINDS.some(kind => kind === value)
  *   characterId: string | null, monsterId: string | null, tokenId: string | null,
  *   scaledCr: number | null,
  *   initiative: number | null, dexMod: number, hp: number, maxHp: number, tempHp: number, ac: number | null,
+ *   conditions: string[], concentration: string | null,
  *   imageUrl: string | null,
  * }} Combatant
  */
@@ -88,6 +90,37 @@ function toId(value) {
   return value === null || value === undefined || value === '' ? null : String(value)
 }
 
+/**
+ * @param {unknown} value
+ * @returns {string | null}
+ */
+function toOptionalText(value) {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  return trimmed === '' ? null : trimmed
+}
+
+/**
+ * @param {unknown} value
+ * @returns {string[]}
+ */
+function toConditions(value) {
+  if (!Array.isArray(value)) return []
+  const seen = new Set()
+  /** @type {string[]} */
+  const out = []
+  for (const item of value) {
+    if (typeof item !== 'string') continue
+    const trimmed = item.trim()
+    if (!trimmed) continue
+    const key = trimmed.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(trimmed)
+  }
+  return out
+}
+
 // Normalise anything either app builds — a party member, a bestiary row, a
 // dragged token, a typed name — into the one shape.
 //
@@ -119,6 +152,8 @@ export function makeCombatant(input = {}) {
     maxHp,
     tempHp: Math.max(0, toNumber(input.tempHp, 0)),
     ac: toOptionalNumber(input.ac),
+    conditions: toConditions(input.conditions),
+    concentration: toOptionalText(input.concentration),
 
     // The Vault carried `avatarUrl` (a portrait) and the extension carried
     // `tokenUrl` (the art on the map). One picture is all an initiative row

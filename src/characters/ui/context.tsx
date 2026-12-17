@@ -1,6 +1,17 @@
 import { createContext, useContext, useMemo, type ComponentType, type ReactNode } from 'react'
 
-import type { Roster, RosterEntry, Quirk, VaultCharacterJson } from '../../characterModel'
+import type {
+  HydratedRow,
+  InventoryCatalogs,
+  InventoryItem,
+  Roster,
+  RosterEntry,
+  Quirk,
+  Sheet,
+  VaultCharacterJson,
+} from '../../characterModel'
+import type { BuilderDraft } from '../../choices'
+import type { ClassFence, SubclassFence } from '../../compendium'
 import type { CharacterStore } from '../store/characters'
 import type { InventoryStore } from '../store/inventory'
 import type { VitalsStore } from '../store/vitals'
@@ -76,6 +87,41 @@ export interface CharactersHost {
    * builder shows a portrait without offering to change it.
    */
   pickPortrait: (() => Promise<string | null>) | null
+  /**
+   * Optional armour mastery picking UI (MYDND-344), from the private
+   * armourMasteries domain. `null` in the SRD edition and the harness by
+   * default — nothing renders when absent.
+   */
+  armourMasteries: ArmourMasteriesSlot | null
+}
+
+/** What the private armourMasteries domain plugs into the sheet and level-up (MYDND-344). */
+export interface ArmourMasteriesSlot {
+  FeaturesSection: ComponentType<{
+    sheet: Sheet
+    vaultJson: VaultCharacterJson
+    notePath: string
+  }>
+  /**
+   * In the same place for a D&D Beyond character, which cannot keep techniques:
+   * a way to the conversion that can (MYDND-348).
+   */
+  ConvertForTechniques: ComponentType<{ ddbId: string; notePath: string }>
+  LevelUpReminder: ComponentType<{
+    before: VaultCharacterJson
+    after: BuilderDraft
+    classFences: ReadonlyArray<ClassFence | null>
+    subclassFences: ReadonlyArray<SubclassFence | null>
+  }>
+  /** Under a Vault character's inventory row: what is fitted to a suit of armour (MYDND-345). */
+  InventoryRow: ComponentType<{
+    item: InventoryItem
+    row: HydratedRow
+    /** The row's name as the bag draws it. */
+    label: string
+    notePath: string
+    catalogs: InventoryCatalogs
+  }>
 }
 
 /**
@@ -107,6 +153,7 @@ export function CharactersProvider({
   FileImport,
   QuirkList,
   pickPortrait,
+  armourMasteries,
   children,
 }: Pick<CharactersHost, 'roster' | 'characters' | 'inventory' | 'vitals'> & {
   /**
@@ -128,6 +175,8 @@ export function CharactersProvider({
   QuirkList?: NonNullable<CharactersHost['QuirkList']>
   /** The Obsidian host's image picker; absent is `null`. */
   pickPortrait?: NonNullable<CharactersHost['pickPortrait']>
+  /** Optional armour mastery picking UI; absent is `null`. */
+  armourMasteries?: NonNullable<CharactersHost['armourMasteries']>
   children: ReactNode
 }) {
   const host = useMemo<CharactersHost>(
@@ -144,8 +193,9 @@ export function CharactersProvider({
       FileImport: FileImport ?? null,
       QuirkList: QuirkList ?? null,
       pickPortrait: pickPortrait ?? null,
+      armourMasteries: armourMasteries ?? null,
     }),
-    [roster, characters, inventory, vitals, importCharacter, saveVaultCharacter, rebuildVaultCharacter, ddb, LinkImport, FileImport, QuirkList, pickPortrait],
+    [roster, characters, inventory, vitals, importCharacter, saveVaultCharacter, rebuildVaultCharacter, ddb, LinkImport, FileImport, QuirkList, pickPortrait, armourMasteries],
   )
   return <CharactersContext.Provider value={host}>{children}</CharactersContext.Provider>
 }

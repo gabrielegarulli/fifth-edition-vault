@@ -13,6 +13,7 @@ import {
 import type { SettingRow, SettingsGroup } from '../../platform/host'
 
 import type MyDndVaultPlugin from '../../main'
+import type { NativeSection } from '../ui/settings/native'
 import { VAULT_SHEET_TEMPLATE_ID } from '../../characters'
 import { pickVaultImage } from '../../characters/host'
 import { TYPE_TOKEN_KEYS, type TypeTokenKey } from '../../catalogs'
@@ -63,27 +64,40 @@ export class MyDndVaultSettingTab extends PluginSettingTab {
   }
 
   getSettingDefinitions(): SettingsGroup[] {
+    const sections = this.sectionGroups(this.refresh)
+    return NATIVE_ORDER.flatMap(section => sections[section])
+  }
+
+  /**
+   * The tab's groups, by the settings modal's section (MYDND-357). The modal
+   * draws a section at a time from here (`nativeSettings`), so its rows and
+   * this tab's are one list; `redraw` is what a row calls when the rows
+   * themselves change.
+   */
+  sectionGroups(redraw: () => void): Record<NativeSection | 'appearance', SettingsGroup[]> {
     // The network half — portraits, the relay and its test, the web sign-in —
     // is `Online`'s, and the SRD edition has none (MYDND-133).
-    const online = this.plugin.online?.settingDefinitions(this.refresh)
-    return [
-      {
-        type: 'group',
-        heading: online ? 'D&D Beyond import' : 'Characters',
-        items: [...this.characterRows(online !== undefined), ...(online?.importRows ?? [])],
-      },
+    const online = this.plugin.online?.settingDefinitions(redraw)
+    return {
+      characters: [
+        {
+          type: 'group',
+          heading: online ? 'D&D Beyond import' : 'Characters',
+          items: [...this.characterRows(online !== undefined), ...(online?.importRows ?? [])],
+        },
+      ],
       // The three rows about how a character note meets Atlas, apart from where
       // the notes are and how they arrive (MYDND-299).
-      { type: 'group', heading: 'Atlas VTT', items: this.atlasRows() },
-      ...(online ? [online.webSync] : []),
-      ...this.noteFolderGroups(),
+      atlas: [{ type: 'group', heading: 'Atlas VTT', items: this.atlasRows(redraw) }],
+      sync: online ? [online.webSync] : [],
+      folders: this.noteFolderGroups(),
       // The SRD edition's own notes, written into the folders just above (MYDND-185).
-      ...(this.plugin.srdNotes ? [this.plugin.srdNotes.settingsGroup()] : []),
+      srdNotes: this.plugin.srdNotes ? [this.plugin.srdNotes.settingsGroup()] : [],
       // Its update check and What's new (MYDND-215); the full plugin has neither.
-      ...(this.plugin.updates ? [this.plugin.updates.settingsGroup()] : []),
-      { type: 'group', heading: 'Monster tokens', items: this.typeTokenRows() },
-      { type: 'group', heading: 'Appearance', items: this.appearanceRows() },
-    ]
+      updates: this.plugin.updates ? [this.plugin.updates.settingsGroup()] : [],
+      tokens: [{ type: 'group', heading: 'Monster tokens', items: this.typeTokenRows() }],
+      appearance: [{ type: 'group', heading: 'Appearance', items: this.appearanceRows() }],
+    }
   }
 
   /** Obsidian before 1.13 only; see the class comment. */
@@ -132,7 +146,7 @@ export class MyDndVaultSettingTab extends PluginSettingTab {
   }
 
   /** Each character note's statblock flag and template, and the button that applies both now. */
-  private atlasRows(): SettingRow[] {
+  private atlasRows(redraw: () => void): SettingRow[] {
     const { plugin } = this
     return [
       ...([]),
@@ -179,7 +193,7 @@ export class MyDndVaultSettingTab extends PluginSettingTab {
                   `${outcome === 'created' ? 'Template written' : outcome === 'updated' ? 'Template updated' : 'Template already current'}. ` +
                     'Press Apply below to bring every character in step now.',
                 )
-                this.refresh()
+                redraw()
               } catch (err) {
                 new Notice(`Could not write the template: ${err instanceof Error ? err.message : String(err)}`, 20000)
                 b.setDisabled(false)
@@ -404,7 +418,7 @@ export class MyDndVaultSettingTab extends PluginSettingTab {
         aliases: ['theme', 'colour', 'color'],
         render: s => {
           s.addToggle(t =>
-            t.setValue(plugin.settings.vaultLook).onChange(async v => {
+            t.setValue(plugin.settings.look.theme === 'vault').onChange(async v => {
               await plugin.setVaultLook(v)
             }),
           )
@@ -416,7 +430,7 @@ export class MyDndVaultSettingTab extends PluginSettingTab {
         aliases: ['embers', 'animation'],
         render: s => {
           s.addToggle(t =>
-            t.setValue(plugin.settings.embers).onChange(async v => {
+            t.setValue(plugin.settings.look.embers).onChange(async v => {
               await plugin.setEmbers(v)
             }),
           )
@@ -451,6 +465,18 @@ export function drawSettingGroups(containerEl: HTMLElement, groups: SettingsGrou
 function intro(desc: string): SettingRow {
   return { name: '', desc, searchable: false, render: () => {} }
 }
+
+/** The tab's sections in the order the tab draws them. `appearance` is the tab's only: the modal draws the look itself. */
+const NATIVE_ORDER: readonly (NativeSection | 'appearance')[] = [
+  'characters',
+  'atlas',
+  'sync',
+  'folders',
+  'srdNotes',
+  'updates',
+  'tokens',
+  'appearance',
+]
 
 function shown(visible: boolean | (() => boolean) | undefined): boolean {
   return typeof visible === 'function' ? visible() : visible !== false

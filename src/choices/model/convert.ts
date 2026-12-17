@@ -5,7 +5,7 @@
 import { VAULT_SKILLS } from '@vault/derive/vaultDerive.js'
 
 import type { InventoryCurrency, DdbPayload, Sheet } from '../../characterModel'
-import { buildSheet, type AbilityAdjustment, type AbilityOverrides } from '../../characterModel'
+import { buildSheet, readHpMaxOverride, type AbilityAdjustment, type AbilityOverrides } from '../../characterModel'
 import { speciesHints } from './convert/speciesHints'
 import {
   ABILITIES,
@@ -246,6 +246,9 @@ export function buildConversionPlan(payload: DdbPayload, ddbId: string, catalog:
     })),
     abilityAdjustments,
     abilityOverrides,
+    // An override already includes everything (MYDND-106), so it crosses as
+    // the whole maximum, as the Vault reads it (MYDND-389).
+    hpMaxOverride: readHpMaxOverride(payload?.overrideHitPoints),
     saveProficiencies: sheet.saves.filter(s => s.proficient).map(s => s.label.toLowerCase() as AbilityKey),
     skillProficiencies: sheet.skills
       .filter(s => s.proficient)

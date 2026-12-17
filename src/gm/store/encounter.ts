@@ -1,12 +1,37 @@
+// The active encounter store (`encounters/<campaign>.md`) and pure combatant transforms.
+
 import {
   addCombatants,
   EMPTY_ENCOUNTER,
   makeCombatant,
 } from '@vault/derive/combatant.js'
-import { nextTurn, previousTurn, removeCombatant, sortCombatants } from '@vault/derive/initiative.js'
+import {
+  applyDamage,
+  applyHealing,
+  nextTurn,
+  previousTurn,
+  removeCombatant,
+  placeCombatant,
+  repositionCombatant,
+  sortCombatants,
+} from '@vault/derive/initiative.js'
 
-import { extractFence, fromYaml, parseNote, serialiseNote, setFence } from '../../platform'
+import {
+  extractFence,
+  fromYaml,
+  mappingForWrite,
+  mappingListForWrite,
+  parseNote,
+  readFenceForWrite,
+  serialiseNote,
+  setFence,
+} from '../../platform'
 import type { StateVault } from '../../platform'
+import {
+  mutateCampaignPresets,
+  readCampaignPresets,
+  type EncounterPreset,
+} from './encounterPresets'
 
 /**
  * The encounter — one note per campaign, replaced in place.
@@ -55,6 +80,8 @@ export interface Combatant {
   maxHp: number
   tempHp: number
   ac: number | null
+  conditions: string[]
+  concentration: string | null
   imageUrl: string | null
 }
 
@@ -69,6 +96,13 @@ export interface EncounterStore {
   read(campaignId: string): Promise<EncounterState>
   /** Apply a pure transform and write it. One mutation, one file write. */
   mutate(campaignId: string, transform: (state: EncounterState) => EncounterState): Promise<EncounterState>
+  /** Read saved encounter presets for this campaign (`encounters/presets/<campaign>.md`). */
+  readPresets(campaignId: string): Promise<EncounterPreset[]>
+  /** Apply a pure transform to this campaign's saved presets. One mutation, one file write. */
+  mutatePresets(
+    campaignId: string,
+    transform: (presets: EncounterPreset[]) => EncounterPreset[],
+  ): Promise<EncounterPreset[]>
 }
 
 export const emptyEncounter = (): EncounterState => ({
@@ -123,7 +157,25 @@ export function serialiseEncounter(state: EncounterState): Record<string, unknow
   }
 }
 
+/** The encounter, for the reader. **Never inside a write**: see `extractEncounterForWrite`. */
 export function extractEncounterFromNote(markdown: string): EncounterState {
+  return parseEncounter(extractFence(markdown, ENCOUNTER_FENCE))
+}
+
+/**
+ * The encounter, for the write that replaces it: refuses what `parseEncounter`
+ * degrades (ADR 0003 rule 2, MYDND-369).
+ *
+ * Throws when the fence is not YAML, is not a set of keys, or has `combatants`
+ * that is not a list of mappings. The reader opens those as an empty fight, or
+ * a bare `-` as a blank combatant, and the GM's next click would save that over
+ * the fight. Absent is an empty encounter.
+ */
+export function extractEncounterForWrite(markdown: string, where?: string): EncounterState {
+  const raw = readFenceForWrite(markdown, ENCOUNTER_FENCE, where)
+  if (raw === null) return parseEncounter(null)
+  const root = mappingForWrite(raw, ENCOUNTER_FENCE, 'the block', where)
+  mappingListForWrite(root?.combatants, ENCOUNTER_FENCE, '`combatants`', where)
   return parseEncounter(extractFence(markdown, ENCOUNTER_FENCE))
 }
 
@@ -141,7 +193,7 @@ export function createEncounters(vault: StateVault): EncounterStore {
   ): Promise<EncounterState> => {
     let result: EncounterState | null = null
     await vault.write(pathFor(campaignId), markdown => {
-      const next = transform(extractEncounterFromNote(markdown))
+      const next = transform(extractEncounterForWrite(markdown, pathFor(campaignId)))
       result = next
       const doc = parseNote(markdown)
       return serialiseNote({
@@ -162,15 +214,33 @@ export function createEncounters(vault: StateVault): EncounterStore {
     return result
   }
 
-  return { read, mutate }
+  return {
+    read,
+    mutate,
+    readPresets: campaignId => readCampaignPresets(vault, campaignId),
+    mutatePresets: (campaignId, transform) => mutateCampaignPresets(vault, campaignId, transform),
+  }
 }
 
 // ---------------------------------------------------------------------------
 // The transforms. All pure, all over `@vault/derive`'s rules.
 // ---------------------------------------------------------------------------
 
+/**
+ * Add combatants. Before Start they are appended (Start sorts); once the fight
+ * is under way each joiner takes its place by initiative and the acting
+ * combatant keeps the turn (MYDND-378), so a monster that rolls 19 in round 3
+ * no longer acts after everyone.
+ */
 export function addToEncounter(state: EncounterState, incoming: Partial<Combatant>[]): EncounterState {
-  return { ...state, combatants: addCombatants(state.combatants, incoming) as Combatant[] }
+  const all = addCombatants(state.combatants, incoming) as Combatant[]
+  if (!state.started) return { ...state, combatants: all }
+  // `addCombatants` keeps the existing rows and appends the new ones.
+  let placed = { combatants: state.combatants, turnIndex: state.turnIndex }
+  for (const joiner of all.slice(state.combatants.length)) {
+    placed = placeCombatant(placed.combatants, joiner, placed.turnIndex)
+  }
+  return { ...state, combatants: placed.combatants, turnIndex: placed.turnIndex }
 }
 
 export function removeFromEncounter(state: EncounterState, id: string): EncounterState {
@@ -182,19 +252,91 @@ export function removeFromEncounter(state: EncounterState, id: string): Encounte
   return { ...state, combatants: next.combatants, turnIndex: next.turnIndex }
 }
 
+/**
+ * Set one initiative. Once the fight is under way the row moves to its new
+ * place and the acting combatant keeps the turn, even when it is their own
+ * number that changed (MYDND-378).
+ */
 export function setInitiative(state: EncounterState, id: string, initiative: number | null): EncounterState {
-  return {
-    ...state,
-    combatants: state.combatants.map(c => (c.id === id ? { ...c, initiative } : c)),
-  }
+  const combatants = state.combatants.map(c => (c.id === id ? { ...c, initiative } : c))
+  if (!state.started) return { ...state, combatants }
+  const moved = repositionCombatant(combatants, id, state.turnIndex)
+  return { ...state, combatants: moved.combatants, turnIndex: moved.turnIndex }
 }
 
 export function setCombatantHp(state: EncounterState, id: string, hp: number): EncounterState {
+  if (!Number.isFinite(hp)) return state
   return {
     ...state,
-    combatants: state.combatants.map(c =>
-      c.id === id ? { ...c, hp: Math.max(0, Math.min(c.maxHp > 0 ? c.maxHp : hp, Math.floor(hp))) } : c,
-    ),
+    combatants: state.combatants.map(c => {
+      if (c.id !== id) return c
+      const nextHp = Math.max(0, Math.min(c.maxHp > 0 ? c.maxHp : Math.floor(hp), Math.floor(hp)))
+      return {
+        ...c,
+        hp: nextHp,
+        // Dropping to 0 HP makes a creature Incapacitated, ending concentration outright (no save).
+        concentration: c.maxHp > 0 && nextHp <= 0 ? null : c.concentration,
+      }
+    }),
+  }
+}
+
+export function damageCombatant(state: EncounterState, id: string, amount: number): EncounterState {
+  const n = Number.isFinite(amount) ? Math.floor(amount) : 0
+  if (n <= 0) return state
+  return {
+    ...state,
+    combatants: state.combatants.map(c => {
+      if (c.id !== id) return c
+      const damaged = applyDamage(c, n)
+      return {
+        ...damaged,
+        concentration: damaged.maxHp > 0 && damaged.hp <= 0 ? null : damaged.concentration,
+      }
+    }),
+  }
+}
+
+export function healCombatant(state: EncounterState, id: string, amount: number): EncounterState {
+  const n = Number.isFinite(amount) ? Math.floor(amount) : 0
+  if (n <= 0) return state
+  return {
+    ...state,
+    combatants: state.combatants.map(c => (c.id === id ? applyHealing(c, n) : c)),
+  }
+}
+
+export function toggleCombatantCondition(
+  state: EncounterState,
+  id: string,
+  condition: string,
+  on?: boolean,
+): EncounterState {
+  const name = condition.trim()
+  if (!name) return state
+  const key = name.toLowerCase()
+  return {
+    ...state,
+    combatants: state.combatants.map(c => {
+      if (c.id !== id) return c
+      const has = c.conditions.some(x => x.toLowerCase() === key)
+      const want = on ?? !has
+      const without = c.conditions.filter(x => x.toLowerCase() !== key)
+      return { ...c, conditions: want ? [...without, name] : without }
+    }),
+  }
+}
+
+export function setCombatantConcentration(
+  state: EncounterState,
+  id: string,
+  spell: string | null,
+): EncounterState {
+  const trimmed = typeof spell === 'string' ? spell.trim() : ''
+  const next = trimmed === '' ? null : trimmed
+  return {
+    ...state,
+    combatants: state.combatants.map(c => (c.id === id ? { ...c, concentration: next } : c)),
   }
 }
 

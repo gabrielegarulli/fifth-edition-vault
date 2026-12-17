@@ -27,6 +27,7 @@ import { languagesByName } from '../../compendium'
 import { languageSegments } from '../model/languageLinks'
 import { MonsterToken } from './BestiaryCards'
 import { CrScaleIcon, CrScalerTray } from './CrScaler'
+import { EditNoteButton } from './EditNoteButton'
 import { MonsterTokenArt } from './TokenArt'
 import { Rollable } from '../../dice/host'
 import type { MonsterEncounter } from './context'
@@ -223,6 +224,7 @@ export function MonsterDetail({
           <button type="button" className="bst-plain bst-btn-secondary" onClick={() => openNote(app, monster.path)}>
             Open note
           </button>
+          <EditNoteButton kind="monster" path={monster.path} label="monster" />
         </div>
         <MonsterTokenArt monster={monster} />
       </div>

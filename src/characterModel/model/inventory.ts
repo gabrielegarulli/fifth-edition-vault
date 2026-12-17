@@ -3,7 +3,20 @@
 
 import { SLOTS } from '@vault/derive/loadout.js'
 
-import { extractFence, fromYaml, parseNote, serialiseNote, setFence } from '../../platform'
+import {
+  bool,
+  exporterSlug,
+  extractFence,
+  FenceUnreadableError,
+  fromYaml,
+  mappingForWrite,
+  mappingListForWrite,
+  num,
+  parseNote,
+  readFenceForWrite,
+  serialiseNote,
+  setFence,
+} from '../../platform'
 import type { ItemDataSource } from './sheet/equipment'
 
 export const INVENTORY_FENCE = 'vault-inventory'
@@ -47,7 +60,22 @@ export interface InventoryItem {
    * **Quirks defeat stacking** — see `AddItemInput.quirks`.
    */
   quirks?: Quirk[]
+  /**
+   * The modifications fitted to this suit of armour (MYDND-345). On the row
+   * because they belong to the one suit, as quirks do; **they defeat stacking**
+   * for the same reason, and leave when the suit changes hands.
+   */
+  modifications?: FittedModification[]
   updated_at?: string
+}
+
+/** One modification fitted to a suit of armour. */
+export interface FittedModification {
+  /** The technique note's slug, which is the pick's id too. */
+  id: string
+  name: string
+  /** What was chosen on fitting it, where the note asks: a damage type. */
+  choice?: string
 }
 
 /** One crafting quirk, as `@vault/derive/craftingQuirks.js` draws it. */
@@ -132,6 +160,45 @@ export interface InventoryCatalogs {
   }
 }
 
+/**
+ * What must hold of the bag, as written, for a command to go through (MYDND-371).
+ *
+ * `refuse` words the refusal: it is given what the bag holds of the row, or the
+ * shortfall in copper. Without it the store says something plain.
+ */
+export type InventoryRequirement =
+  | {
+      /** The row's id: it must still be in the bag, with at least `quantity`. */
+      item: string
+      quantity: number
+      /** It must not be equipped or in a loadout slot either. */
+      unworn?: boolean
+      refuse?: (have: number, row: InventoryItem | undefined) => string
+    }
+  | { coin: number; refuse?: (shortCp: number) => string }
+
+/**
+ * One change to a character's bag, relative to the bag as written: nothing
+ * here is an absolute quantity or a purse read earlier (MYDND-371).
+ */
+export type InventoryChange =
+  /** A row added, stacking as `addToInventory` does. */
+  | { add: AddItemInput }
+  /** `quantity` taken from a row; the row goes when none is left. */
+  | { remove: { item: string; quantity: number } }
+  /** A price paid, change made by `spendCp` against the purse as written. */
+  | { pay: number }
+  /** Money received, in coins by `receiveCp`. */
+  | { receive: number }
+  /** Fields set on a row. */
+  | { set: { item: string; fields: Partial<InventoryItem> } }
+
+/** A use case's whole effect on one bag, decided and written at once. */
+export interface InventoryCommand {
+  require?: InventoryRequirement[]
+  changes: InventoryChange[]
+}
+
 export interface TransferInput {
   fromCharacterPath: string
   toCharacterPath: string
@@ -163,12 +230,46 @@ export interface ToggleInput {
   content?: InventoryCatalogs
 }
 
+/**
+ * A change to one suit's modifications (MYDND-345). The change is decided inside
+ * the write, against the row as it is then: the list to keep, or why not.
+ */
+export interface FitInput {
+  characterPath: string
+  itemId: string
+  change: (fitted: readonly FittedModification[]) => FittedModification[] | { error: string }
+  content?: InventoryCatalogs
+}
+
 export function generateItemId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return `inv-${crypto.randomUUID()}`
   }
   return `inv-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`
 }
+
+/**
+ * The id a row with none reads as: its place in the list and its name
+ * (MYDND-375).
+ *
+ * **Never random.** It was `generateItemId()`, so every parse minted a new one:
+ * the sheet held one id, the store's own parse another, and `updateItem` threw
+ * "not found" while `removeItem` did nothing, until some unrelated write saved
+ * the ids. It also made a `Vault.process` transform impure. Deterministic, the
+ * reader and the writer agree, and the first write persists it like any id.
+ */
+function fallbackRowId(row: Record<string, unknown>, index: number): string {
+  const label = [row.name, row.custom_name, row.magic_item_id, row.content_item_id].find(
+    v => typeof v === 'string' && v.trim() !== '',
+  ) as string | undefined
+  const slug = label ? exporterSlug(label) : ''
+  return `inv-row-${index + 1}${slug ? `-${slug}` : ''}`
+}
+
+/** A purse amount for the reader: a number, never below zero; unreadable is 0. */
+const coin = (v: unknown): number => Math.max(0, num(v) ?? 0)
+
+const COINS = ['pp', 'gp', 'sp', 'cp'] as const
 
 /** Quirks off a row, keeping only what has a slug. */
 function parseQuirks(value: unknown): Quirk[] | undefined {
@@ -196,6 +297,24 @@ function parseQuirks(value: unknown): Quirk[] | undefined {
   return out.length > 0 ? out : undefined
 }
 
+/** Fitted modifications off a row, keeping only what names one, each once. */
+function parseModifications(value: unknown): FittedModification[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const out: FittedModification[] = []
+  for (const raw of value as unknown[]) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue
+    const row = raw as Record<string, unknown>
+    const id = typeof row.id === 'string' ? row.id.trim() : ''
+    if (id === '' || out.some(m => m.id === id)) continue
+    out.push({
+      id,
+      name: typeof row.name === 'string' && row.name.trim() ? row.name.trim() : id,
+      ...(typeof row.choice === 'string' && row.choice.trim() ? { choice: row.choice.trim() } : {}),
+    })
+  }
+  return out.length > 0 ? out : undefined
+}
+
 export function parseInventory(text: string | null | undefined): CharacterInventory {
   if (!text) {
     return {
@@ -209,13 +328,13 @@ export function parseInventory(text: string | null | undefined): CharacterInvent
     const items = Array.isArray(parsed?.items) ? parsed.items : []
     return {
       currency: {
-        pp: Math.max(0, Number(cur.pp) || 0),
-        gp: Math.max(0, Number(cur.gp) || 0),
-        sp: Math.max(0, Number(cur.sp) || 0),
-        cp: Math.max(0, Number(cur.cp) || 0),
+        pp: coin(cur.pp),
+        gp: coin(cur.gp),
+        sp: coin(cur.sp),
+        cp: coin(cur.cp),
       },
-      items: items.map((it: Record<string, unknown>) => ({
-        id: String(it.id || generateItemId()),
+      items: items.map((it: Record<string, unknown>, index: number) => ({
+        id: it.id != null && String(it.id).trim() !== '' ? String(it.id) : fallbackRowId(it, index),
         quantity: Math.max(1, Number(it.quantity) || 1),
         name: it.name != null ? String(it.name) : null,
         content_item_id: it.content_item_id != null ? String(it.content_item_id) : null,
@@ -223,8 +342,10 @@ export function parseInventory(text: string | null | undefined): CharacterInvent
         component_id: it.component_id != null ? String(it.component_id) : null,
         essence_id: it.essence_id != null ? String(it.essence_id) : null,
         base_content_item_id: it.base_content_item_id != null ? String(it.base_content_item_id) : null,
-        equipped: Boolean(it.equipped),
-        attuned: Boolean(it.attuned),
+        // `bool`, not `Boolean` (MYDND-375): a hand-typed `"false"` or `no` is a
+        // non-empty string, and `Boolean` made it equipped.
+        equipped: bool(it.equipped),
+        attuned: bool(it.attuned),
         loadout_slot: it.loadout_slot != null ? String(it.loadout_slot) : null,
         switch_mode: typeof it.switch_mode === 'number' ? it.switch_mode : null,
         custom_name: it.custom_name != null ? String(it.custom_name) : null,
@@ -235,6 +356,8 @@ export function parseInventory(text: string | null | undefined): CharacterInvent
         // read-modify-write — and a crafted item would quietly shed its quirks
         // the first time its quantity changed.
         quirks: parseQuirks(it.quirks),
+        // The same trap (MYDND-345).
+        modifications: parseModifications(it.modifications),
         updated_at: it.updated_at ? String(it.updated_at) : undefined,
       })),
     }
@@ -246,14 +369,56 @@ export function parseInventory(text: string | null | undefined): CharacterInvent
   }
 }
 
+/**
+ * The bag, for the reader: a fence it cannot read is an empty bag.
+ *
+ * **Never inside a write** (ADR 0003 rule 2, MYDND-369): writing that empty bag
+ * back is how a bare `-` in the list lost every item. A write reads with
+ * `extractInventoryForWrite`; `src/storeWritesAreStrict.test.ts` holds it.
+ */
 export function extractInventoryFromNote(markdown: string): CharacterInventory {
   const fence = extractFence(markdown, INVENTORY_FENCE)
   return parseInventory(fence)
 }
 
+/**
+ * The bag, for a write that will replace it: refuses what the reader degrades.
+ *
+ * Throws when the fence is not YAML, is not a set of keys, has `items` that is
+ * not a list of mappings, or `currency` that is not a mapping. Past those
+ * checks `parseInventory` reads every row (its `catch` was the bare `-`), so
+ * the bag written back holds every item the note did. Absent is an empty bag.
+ *
+ * **A coin amount it cannot read is refused too** (MYDND-375), the one coerced
+ * value that is: the reader shows `gp: "12 gp"` as 0, and writing that 0 back
+ * empties a purse with nothing on screen to say so.
+ */
+export function extractInventoryForWrite(markdown: string, where?: string): CharacterInventory {
+  const raw = readFenceForWrite(markdown, INVENTORY_FENCE, where)
+  if (raw === null) return parseInventory(null)
+  const root = mappingForWrite(raw, INVENTORY_FENCE, 'the block', where)
+  mappingListForWrite(root?.items, INVENTORY_FENCE, '`items`', where)
+  const currency = mappingForWrite(root?.currency, INVENTORY_FENCE, '`currency`', where)
+  for (const key of COINS) {
+    const value = currency?.[key]
+    if (value === null || value === undefined || num(value) !== null) continue
+    throw new FenceUnreadableError(
+      `The \`${INVENTORY_FENCE}\` block in ${where ?? 'this note'} has ${JSON.stringify(value)} as \`currency.${key}\`, which is not a number, so it cannot be written to safely. Fix it in Obsidian first.`,
+    )
+  }
+  return parseInventory(extractFence(markdown, INVENTORY_FENCE))
+}
+
+/**
+ * **A row with none left is not written** (MYDND-371). `parseInventory` reads a
+ * missing quantity as one, which is what a hand-typed row means, and so read a
+ * written `0` back as one too: a transfer that took a shrunken stack below zero
+ * duplicated the item. Whatever path took it there, an empty row goes here.
+ */
 export function writeInventoryToNote(markdown: string, inventory: CharacterInventory): string {
   const { frontmatter, body } = parseNote(markdown)
-  const updatedBody = setFence(body, INVENTORY_FENCE, inventory)
+  const kept = inventory.items.filter(i => i.quantity > 0)
+  const updatedBody = setFence(body, INVENTORY_FENCE, kept.length === inventory.items.length ? inventory : { ...inventory, items: kept })
   return serialiseNote({ frontmatter, body: updatedBody })
 }
 
@@ -283,6 +448,8 @@ export interface HydratedRow {
   equipped?: boolean
   attuned?: boolean
   quantity: number
+  /** What is fitted to this suit, for the overlay (MYDND-345). */
+  modifications?: readonly FittedModification[]
   magic_item?: {
     id?: string | null
     name?: string | null
@@ -337,6 +504,7 @@ export function hydrateRow(
     attuned: Boolean(item.attuned),
     quantity: item.quantity,
     ...(Number(item.charges_used) > 0 ? { charges_used: Math.floor(Number(item.charges_used)) } : {}),
+    ...(item.modifications?.length ? { modifications: item.modifications } : {}),
   }
 
   const rawName = item.custom_name || item.name || item.magic_item_id || item.content_item_id || 'Item'

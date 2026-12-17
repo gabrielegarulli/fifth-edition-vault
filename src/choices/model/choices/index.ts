@@ -102,6 +102,10 @@ export {
   optionalFeatureOptions,
   optionalFeaturePicks,
   optionalFeatureRequires,
+  PROGRESSION_FEATURE_MARK,
+  progressionCountAt,
+  progressionCounts,
+  progressionFeatures,
   requiredOptionalFeatures,
 } from './optionalFeatures'
 export {

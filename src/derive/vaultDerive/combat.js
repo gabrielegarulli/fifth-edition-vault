@@ -87,6 +87,20 @@ export function acBonusApplies(requires, armor, shield) {
 }
 
 /**
+ * The most Dexterity adds to AC in Medium armour (MYDND-345): 2, or the highest
+ * an `armor_dex_cap` effect states. Never below 2, so a mistyped one costs nothing.
+ *
+ * @param {readonly Effect[]} effects
+ * @returns {number}
+ */
+function mediumDexCap(effects) {
+  return effectsOfType(effects, 'armor_dex_cap')
+    .map(e => e.amount)
+    .filter(/** @returns {n is number} */ n => typeof n === 'number' && Number.isFinite(n))
+    .reduce((best, n) => Math.max(best, n), 2)
+}
+
+/**
  * @param {VaultChar} char
  * @param {readonly InventoryRow[]} [equippedItems]
  * @param {readonly Effect[]} [effects]
@@ -105,7 +119,7 @@ export function vaultAc(char, equippedItems = [], effects = []) {
     const itemType = equippedArmor.content_item?.item_type
     const armorAc = statedAc(equippedArmor) ?? 10
     if (itemType === 'Light Armor') base = armorAc + dexMod
-    else if (itemType === 'Medium Armor') base = armorAc + Math.min(dexMod, 2)
+    else if (itemType === 'Medium Armor') base = armorAc + Math.min(dexMod, mediumDexCap(effects))
     else base = armorAc // Heavy Armor
   } else {
     base = unarmoredBase(char, scores, effects, !!equippedShield)
@@ -295,9 +309,11 @@ export function vaultSpeeds(char, effects = [], { isWearingArmor = false, hasShi
   }
   speeds.walk += fastMovementBonus(vaultClassLevel(char, 'Barbarian'), isWearingHeavyArmor)
   // "If you wear armor with a Strength requirement you don't meet, your Speed
-  // is reduced by 10 feet" (MYDND-278). The armour's note states the number.
+  // is reduced by 10 feet" (MYDND-278). The armour's note states the number, and
+  // `ignore_armor_strength` waives it (MYDND-345).
   const str = scores.find(a => a.key === 'str')?.score ?? 10
-  if (typeof armorStrength === 'number' && armorStrength > 0 && str < armorStrength) {
+  const waived = effectsOfType(effects, 'ignore_armor_strength').length > 0
+  if (!waived && typeof armorStrength === 'number' && armorStrength > 0 && str < armorStrength) {
     speeds.walk = Math.max(0, speeds.walk - 10)
   }
   speeds.walk += rovingBonus(vaultClassLevel(char, 'Ranger'), isWearingHeavyArmor)

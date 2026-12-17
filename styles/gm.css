@@ -68,7 +68,7 @@
 }
 .my-dnd-vault .bst-prow-hpv { font-size: 15px; }
 .my-dnd-vault .bst-hp-bar--tall { flex: none; height: 10px; border-radius: 5px; }
-.my-dnd-vault .bst-hp-fill--temp { background: var(--bst-r-rare); border-radius: 0; }
+.my-dnd-vault .bst-hp-fill--temp { background: var(--look-tempHp, var(--bst-r-rare)); border-radius: 0; }
 .my-dnd-vault .bst-hpctl {
   display: flex;
   flex-wrap: wrap;
@@ -93,8 +93,8 @@
 }
 .my-dnd-vault .bst-nprow .bst-hpctl-btn { height: 44px; padding: 0 12px; }
 .my-dnd-vault .bst-hpctl-btn:disabled { opacity: 0.5; cursor: default; }
-.my-dnd-vault .bst-hpctl-btn--dmg { background: var(--bst-r-artifact-bg); color: var(--bst-r-artifact-fg); }
-.my-dnd-vault .bst-hpctl-btn--heal { background: var(--bst-fits-bg); color: var(--bst-fits-fg); }
+.my-dnd-vault .bst-hpctl-btn--dmg { background: var(--bst-r-artifact-bg); color: var(--look-damage-ink, var(--bst-r-artifact-fg)); }
+.my-dnd-vault .bst-hpctl-btn--heal { background: var(--bst-fits-bg); color: var(--look-healing-ink, var(--bst-fits-fg)); }
 .my-dnd-vault .bst-ptiles {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -135,6 +135,36 @@
 /* A condition with a note opens it on /conditions (MYDND-321): a button, so
    24px tall for the target floor, and underlined so the colour is not the only
    sign it goes somewhere. */
+/* Exhaustion's stepper on a party row (MYDND-310): the chip's colours, with
+   two 24px buttons for the target floor. No opacity on a disabled step, which
+   would count against its contrast. */
+.my-dnd-vault .bst-pchip--stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.my-dnd-vault .bst-pstep {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  cursor: pointer;
+}
+.my-dnd-vault .bst-pstep:disabled {
+  cursor: default;
+}
+.my-dnd-vault .bst-pstep-value {
+  min-width: 1ch;
+  text-align: center;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
 .my-dnd-vault .bst-pchip--link {
   display: inline-flex;
   align-items: center;
@@ -302,6 +332,7 @@
 .my-dnd-vault .bst-enc-row--narrow .bst-enc-init { grid-row: 2; grid-column: 1; }
 .my-dnd-vault .bst-enc-row--narrow .bst-enc-hp,
 .my-dnd-vault .bst-enc-row--narrow .bst-note { grid-row: 2; grid-column: 2; justify-self: end; }
+.my-dnd-vault .bst-enc-row--narrow .bst-enc-sub { grid-row: 3; grid-column: 1 / -1; }
 .my-dnd-vault .bst-enc-init {
   display: flex;
   align-items: center;
@@ -401,6 +432,266 @@
   border-top: 1px solid var(--bst-line);
 }
 .my-dnd-vault .bst-enc-upnext { border-bottom: 1px solid var(--bst-line-soft); min-height: 36px; }
+
+/* Combatant status strip: conditions, concentration, quick Damage/Heal (MYDND-309). */
+.my-dnd-vault .bst-enc-sub {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  padding-top: 6px;
+  border-top: 1px solid var(--bst-line-soft);
+}
+.my-dnd-vault .bst-enc-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.my-dnd-vault .bst-enc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 0 4px 0 8px;
+  border-radius: 999px;
+  background: var(--bst-over-bg);
+  color: var(--bst-over-fg);
+  font-size: 12px;
+}
+.my-dnd-vault .bst-enc-chip--conc {
+  background: var(--bst-fits-bg);
+  color: var(--bst-fits-fg);
+}
+.my-dnd-vault .bst-enc-chip-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.my-dnd-vault .bst-enc-chip-link:hover { text-decoration-thickness: 2px; }
+.my-dnd-vault .bst-enc-chip-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
+  border-radius: 999px;
+  color: inherit;
+  cursor: pointer;
+}
+.my-dnd-vault .bst-enc-chip-x:disabled { opacity: 0.5; cursor: default; }
+.my-dnd-vault .bst-enc-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.my-dnd-vault .bst-enc-cond-select {
+  width: auto;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+.my-dnd-vault .bst-enc-mini-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--bst-control-line);
+  border-radius: 6px;
+  background: var(--bst-raised);
+  color: var(--bst-text-2);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.my-dnd-vault .bst-enc-mini-btn:hover { background: var(--bst-surface); color: var(--bst-text); }
+.my-dnd-vault .bst-enc-mini-btn:disabled { opacity: 0.5; cursor: default; }
+.my-dnd-vault .bst-enc-conc-edit {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.my-dnd-vault .bst-enc-conc-input {
+  width: 140px;
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+.my-dnd-vault .bst-enc-dmg {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.my-dnd-vault .bst-enc-amt {
+  width: 56px;
+  height: 28px;
+  padding: 0 6px;
+  text-align: right;
+  font-family: var(--bst-mono);
+  font-size: 12px;
+}
+.my-dnd-vault .bst-enc-hp-btn {
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+.my-dnd-vault .bst-enc-aside-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px 22px 0;
+}
+
+/* Concentration-save prompt banner (matches PlayStrip, MYDND-309). */
+.my-dnd-vault .bst-enc-conc-alert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--bst-orange);
+  border-radius: 8px;
+  background: var(--bst-over-bg);
+  color: var(--bst-over-fg);
+}
+.my-dnd-vault .bst-enc-main--narrow .bst-enc-conc-alert { margin: 8px 12px; }
+.my-dnd-vault .bst-enc-conc-alert-text { flex: 1 1 200px; min-width: 0; }
+.my-dnd-vault .bst-enc-conc-alert-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Saved encounter presets fold (MYDND-309). */
+.my-dnd-vault .bst-enc-presets {
+  padding: 10px 14px;
+  border: 1px solid var(--bst-line);
+  border-radius: 8px;
+  background: var(--bst-surface);
+}
+.my-dnd-vault .bst-enc-main--narrow .bst-enc-presets { margin: 8px 12px; }
+.my-dnd-vault .bst-enc-presets > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+  cursor: pointer;
+}
+.my-dnd-vault .bst-enc-presets-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--bst-line-soft);
+}
+.my-dnd-vault .bst-enc-preset-save {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.my-dnd-vault .bst-enc-preset-input {
+  flex: 1 1 180px;
+  width: auto;
+  height: 32px;
+  padding: 0 10px;
+}
+.my-dnd-vault .bst-enc-preset-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.my-dnd-vault .bst-enc-preset-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--bst-line-soft);
+  border-radius: 6px;
+  background: var(--bst-sunken);
+}
+.my-dnd-vault .bst-enc-preset-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 160px;
+}
+.my-dnd-vault .bst-enc-preset-name { color: var(--bst-text); }
+.my-dnd-vault .bst-enc-preset-acts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* The Party check: a fold under the turn order whose summary is the answer. */
+.my-dnd-vault .bst-enc-check {
+  margin: 12px 0;
+  padding: 10px 14px;
+  border: 1px solid var(--bst-line);
+  border-radius: 8px;
+  background: var(--bst-surface);
+}
+.my-dnd-vault .bst-enc-check > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+  cursor: pointer;
+}
+.my-dnd-vault .bst-enc-check-verdict {
+  font-weight: 600;
+  color: var(--bst-teal);
+}
+.my-dnd-vault .bst-enc-check-verdict--hot { color: var(--bst-rose); }
+.my-dnd-vault .bst-enc-check-table {
+  width: 100%;
+  margin-top: 12px;
+  border-collapse: collapse;
+}
+.my-dnd-vault .bst-enc-check-table caption { text-align: left; padding-bottom: 4px; }
+.my-dnd-vault .bst-enc-check-table th,
+.my-dnd-vault .bst-enc-check-table td {
+  padding: 4px 8px 4px 0;
+  border-bottom: 1px solid var(--bst-line-soft);
+  text-align: left;
+  font-weight: 400;
+}
+.my-dnd-vault .bst-enc-check-table thead th { color: var(--bst-muted); }
+.my-dnd-vault .bst-enc-check-notes { margin: 12px 0 0; padding-left: 18px; color: var(--bst-warn); }
+.my-dnd-vault .bst-enc-check-foot { margin: 10px 0 0; }
+.my-dnd-vault .bst-enc-check-heal {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--bst-line-soft);
+}
+.my-dnd-vault .bst-enc-check-heal > p { margin: 8px 0 0; }
+.my-dnd-vault .bst-enc-check-uses { margin: 8px 0 0; padding-left: 18px; }
+/* Advice ("isn't worth its turn"), not a warning: the panel's quiet colour. */
+.my-dnd-vault .bst-enc-check-advice { margin: 8px 0 0; padding-left: 18px; color: var(--bst-muted); }
+/* The tables scroll sideways in a narrow pane rather than being cut off: nothing
+   is lost at 320px. The scroller takes focus (tabindex), so a keyboard can scroll
+   it, and draws the plugin's ring from bst.css; nothing inside it is focusable,
+   so no ring is clipped. The floor is what makes it scroll instead of crushing
+   the five columns to a word each. */
+.my-dnd-vault .bst-enc-check-scroll { overflow-x: auto; }
+.my-dnd-vault .bst-enc-check-scroll > .bst-enc-check-table { min-width: 28rem; }
 
 /* --- the activity log (MYDND-92) ------------------------------------------ */
 /* The days down the left, the kinds as dotted pills with the day's counts, a
@@ -559,6 +850,8 @@
    links — and the chosen note rendered beside them. */
 
 .my-dnd-vault .bst-notes-form { width: 460px; max-width: 100%; }
+/* The filter beside the form (MYDND-314): narrower than a catalog's, so the two fit one row. */
+.my-dnd-vault .bst-search--notes { width: 240px; }
 .my-dnd-vault .bst-notes-main {
   box-sizing: border-box;
   display: flex;

@@ -12,11 +12,11 @@ import {
   vaultCharacterProblems,
   type VaultCharacterJson,
   isLocalId,
-  extractInventoryFromNote,
+  extractInventoryForWrite,
   writeInventoryToNote,
   type InventoryCurrency,
   type InventoryItem,
-  extractVitalsFromNote,
+  extractVitalsForWrite,
   seedFromSheet,
   setXp,
   writeVitalsToNote,
@@ -26,6 +26,7 @@ import {
   DEFAULT_DDB_SETTINGS,
 } from '../../characterModel'
 import { withAtlasMirror } from './atlasMirror'
+import { choicesBeforeReconvert, withPreservedReconvertChoices } from './reconvert'
 import { withSceneEffect, type SceneEffect } from '../../spellEffects'
 import { fromYaml, parseNote, serialiseNote, setFence, toYaml } from '../../platform'
 import type { StateVault } from '../../platform'
@@ -296,6 +297,26 @@ export function withSceneEffectInNote(markdown: string, key: string, effect: Sce
   })
 }
 
+/**
+ * A note with one top-level key in its ` ```vault-character ` fence set, or
+ * removed when `value === undefined` (MYDND-344).
+ *
+ * Pure. Only the fence changes and only that key: frontmatter, charsheet and
+ * every other choice are written back as read. **A writer refuses**: a note
+ * with no fence, or invalid YAML, throws rather than writing a partial block.
+ */
+export function withVaultCharacterKeyInNote(markdown: string, key: string, value: unknown): string {
+  const json = readVaultCharacterOrThrow(markdown)
+  const { frontmatter, body } = parseNote(markdown)
+  const next: VaultCharacterJson = { ...json }
+  if (value === undefined) delete next[key]
+  else next[key] = value
+  return serialiseNote({
+    frontmatter,
+    body: setFence(body, VAULT_CHARACTER_FENCE, persistedVaultCharacter(next)),
+  })
+}
+
 /** Everything a conversion writes, built by the caller from the reviewed plan (MYDND-105). */
 export interface DdbConversion {
   /** The choices, with `ddbImport` stamped. */
@@ -310,6 +331,8 @@ export interface DdbConversion {
   /** What D&D Beyond says it carries, as inventory rows and a purse. */
   items: InventoryItem[]
   currency: InventoryCurrency
+  /** The private domains' choices a Re-convert keeps (`reconvert.ts`); none by default. */
+  preserveKeys?: readonly string[]
 }
 
 /**
@@ -327,7 +350,9 @@ export interface DdbConversion {
  *    D&D Beyond's items and purse **added** to ` ```vault-inventory `.
  *
  * A re-conversion (`firstConversion: false`) replaces only the choices and the
- * sheet. By then inventory and vitals are the vault's, and adding D&D Beyond's
+ * sheet, keeping the choices D&D Beyond cannot know (`reconvert.ts`, MYDND-347).
+ * The caller has kept them already, before it built the sheet; here they are
+ * kept again from the text this write replaces. By then inventory and vitals are the vault's, and adding D&D Beyond's
  * items a second time would duplicate every one.
  */
 export function renderConvertedNote(
@@ -337,12 +362,15 @@ export function renderConvertedNote(
   syncedAt: string,
   firstConversion: boolean,
 ): string {
-  let text = renderVaultCharacterNote(conversion.json, conversion.sheet, settings, existing, syncedAt)
+  const json = firstConversion
+    ? conversion.json
+    : withPreservedReconvertChoices(conversion.json, choicesBeforeReconvert(existing), conversion.preserveKeys)
+  let text = renderVaultCharacterNote(json, conversion.sheet, settings, existing, syncedAt)
   const { frontmatter, body } = parseNote(text)
   text = serialiseNote({ frontmatter: { ...frontmatter, [DDB_SOURCE_KEY]: conversion.ddbId }, body })
   if (!firstConversion) return text
 
-  const vitals = extractVitalsFromNote(text)
+  const vitals = extractVitalsForWrite(text)
   if (!vitals.present) {
     let seeded = seedFromSheet(vitals, conversion.ddbSheet)
     if (conversion.xp !== null) seeded = setXp(seeded, conversion.xp)
@@ -350,7 +378,7 @@ export function renderConvertedNote(
   }
 
   if (conversion.items.length > 0 || Object.values(conversion.currency).some(n => n > 0)) {
-    const inv = extractInventoryFromNote(text)
+    const inv = extractInventoryForWrite(text)
     const c = conversion.currency
     text = writeInventoryToNote(text, {
       currency: {
@@ -373,7 +401,11 @@ export interface ConversionResult extends SaveResult {
 export interface CharacterStore {
   /** The vault path of the note holding `ddbId`, or `null` when there is none. */
   findByDdbId(ddbId: string): string | null
-  /** Write a sheet to its note, creating or re-syncing as appropriate. */
+  /**
+   * Write a sheet to its note, creating or re-syncing as appropriate: the
+   * target, else the note carrying this id, else `<folder>/<name>.md` when free,
+   * else `<name> 2.md` (MYDND-368). **Refuses** a note that carries another id.
+   */
   save(sheet: Sheet, settings: CharacterNoteSettings, targetPath?: string | null): Promise<SaveResult>
   /**
    * Write a Vault character — its choices and the sheet projected from them —
@@ -423,6 +455,12 @@ export interface CharacterStore {
    * usable vault-character fence.
    */
   setSceneEffect(path: string, key: string, effect: SceneEffect | null): Promise<void>
+  /**
+   * Set or remove (`value === undefined`) one top-level key inside a note's
+   * ` ```vault-character ` fence in one file write that touches nothing else
+   * (MYDND-344). Throws where the note has no usable vault-character fence.
+   */
+  setVaultCharacterKey(path: string, key: string, value: unknown): Promise<void>
 }
 
 export function createCharacterStore(
@@ -453,20 +491,55 @@ export function createCharacterStore(
     return null
   }
 
+  /** The `vc_ddb_id` a note carries; `undefined` for none, or for frontmatter that cannot be parsed. */
+  const noteDdbId = (markdown: string): string | undefined => {
+    try {
+      const id = parseNote(markdown).frontmatter[DDB_ID_KEY]
+      return id === undefined ? undefined : String(id)
+    } catch {
+      return undefined
+    }
+  }
+
+  /**
+   * Where an import with no target and no note of its own lands (MYDND-368).
+   *
+   * Its name, `<folder>/Gibbs.md`, only if that note is free or already this
+   * id. A same-named note is otherwise someone else's — a local Gibbs, another
+   * D&D Beyond Gibbs, or a hand-written note — and writing there replaced its
+   * sheet and id and reported "Re-synced". So the import takes `Gibbs 2`, as a
+   * new Vault character does.
+   */
+  const importPath = async (sheet: Sheet, folder: string): Promise<string> => {
+    const named = `${folder}/${sanitiseFileName(sheet.name)}.md`
+    const there = await vault.read(named)
+    if (there !== null && noteDdbId(there) === String(sheet.ddb_id)) return named
+    return freshPath(folder, sheet.name)
+  }
+
   const save = async (
     sheet: Sheet,
     settings: CharacterNoteSettings,
     targetPath?: string | null,
   ): Promise<SaveResult> => {
-    const path =
-      targetPath ||
-      findByDdbId(sheet.ddb_id) ||
-      `${settings.folder}/${sanitiseFileName(sheet.name)}.md`
+    const path = targetPath || findByDdbId(sheet.ddb_id) || (await importPath(sheet, settings.folder))
 
     // Read before writing, so the warning can describe what is about to go.
     // A read plus a write rather than one operation, but only the write
     // mutates — the "one mutation is one file write" rule is intact.
     const existing = await vault.read(path)
+
+    // A writer refuses (ADR 0003): an explicit target that is another
+    // character's note — another D&D Beyond id, or a Vault character's
+    // `local:` one — is never re-synced over (MYDND-368). A note with no id is
+    // the player's own, and importing into it is how one is absorbed.
+    if (existing !== null) {
+      const fmId = parseNote(existing).frontmatter[DDB_ID_KEY]
+      if (fmId !== undefined && String(fmId) !== String(sheet.ddb_id)) {
+        throw new Error(`${path} belongs to character ${String(fmId)}, not ${sheet.ddb_id}`)
+      }
+    }
+
     const losses = describeSheetLosses(readSheetFromNote(existing ?? '', fromYaml), sheet)
 
     const syncedAt = now().toISOString()
@@ -478,13 +551,12 @@ export function createCharacterStore(
   /**
    * A path for a **new** Vault character that no note already occupies.
    *
-   * `save` above writes `<folder>/<name>.md` for a D&D Beyond import whether or
-   * not that file exists, and for an import that is right: it is the same
-   * character arriving again. A *new* local character called "Gibbs" is not the
-   * imported Gibbs, and writing to his file would replace his sheet with this
-   * one's. So a taken name becomes `Gibbs 2`, the way Obsidian names a
-   * duplicate. Compared case-insensitively, because Windows and macOS file
-   * systems are.
+   * A *new* character called "Gibbs" is not the Gibbs whose note is already
+   * there, and writing to his file would replace his sheet with this one's. So
+   * a taken name becomes `Gibbs 2`, the way Obsidian names a duplicate — for a
+   * new Vault character, and since MYDND-368 for an import that finds no note
+   * of its own (`importPath`). Compared case-insensitively, because Windows and
+   * macOS file systems are.
    */
   const freshPath = (folder: string, name: string): string => {
     const taken = new Set(vault.notesIn(folder).map(n => n.slug.toLowerCase()))
@@ -604,6 +676,10 @@ export function createCharacterStore(
     await vault.write(path, markdown => withSceneEffectInNote(markdown, key, effect))
   }
 
+  const setVaultCharacterKey = async (path: string, key: string, value: unknown): Promise<void> => {
+    await vault.write(path, markdown => withVaultCharacterKeyInNote(markdown, key, value))
+  }
+
   return {
     findByDdbId,
     save,
@@ -613,5 +689,6 @@ export function createCharacterStore(
     convertFromDdb,
     applyAtlasSettings,
     setSceneEffect,
+    setVaultCharacterKey,
   }
 }

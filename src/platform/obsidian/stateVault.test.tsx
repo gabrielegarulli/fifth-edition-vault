@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { createOnly } from '../store/vault'
 import { ObsidianStateVault } from './stateVault'
 
 /**
@@ -8,7 +9,7 @@ import { ObsidianStateVault } from './stateVault'
  * there, spelled as it is; `indexed` is what Obsidian has picked up of it.
  * `create` refuses the way Obsidian 1.15's does: by asking the disk.
  */
-function vaultOn(disk: string[], indexed: string[] = disk) {
+function vaultOn(disk: string[], indexed: string[] = disk, meanwhile?: (folder: string) => void) {
   const onDisk = new Set(disk)
   const index = new Set(indexed)
   const written: Record<string, string> = {}
@@ -22,17 +23,20 @@ function vaultOn(disk: string[], indexed: string[] = disk) {
       if (await exists(path)) throw new Error('Folder already exists.')
       onDisk.add(path)
       index.add(path)
+      meanwhile?.(path)
     },
+    // Indexed once it resolves, as Obsidian's is: it answers the new `TFile`.
     create: async (path: string, text: string) => {
       if (await exists(path)) throw new Error('File already exists.')
       onDisk.add(path)
+      index.add(path)
       written[path] = text
     },
     process: async (file: { path: string }, transform: (markdown: string) => string) => {
       written[file.path] = transform(written[file.path] ?? '')
     },
   }
-  return { state: new ObsidianStateVault({ vault } as never), written, onDisk }
+  return { state: new ObsidianStateVault({ vault } as never), written, onDisk, index }
 }
 
 const note = () => 'note'
@@ -75,5 +79,50 @@ describe('ObsidianStateVault.write, against a disk that ignores capitals (MYDND-
     const { state, written } = vaultOn(['characters', 'characters/Din.md'])
     await state.write('characters/Din.md', md => `${md}!`)
     expect(written).toEqual({ 'characters/Din.md': '!' })
+  })
+})
+
+describe('ObsidianStateVault.write, two writes to one path (MYDND-376)', () => {
+  const line = (text: string) => (md: string) => `${md}${text}\n`
+
+  it('lands both of two writes to a new note, in order', async () => {
+    // The first two lines of a day's log: a roll's settle and a damage line.
+    const { state, written } = vaultOn([])
+    await Promise.all([
+      state.write('log/table/2026-12-16.md', line('settle')),
+      state.write('log/table/2026-12-16.md', line('damage')),
+    ])
+    expect(written).toEqual({ 'log/table/2026-12-16.md': 'settle\ndamage\n' })
+  })
+
+  it('runs the next write after one that failed', async () => {
+    const { state, written } = vaultOn([])
+    const failing = state.write('log/table/2026-12-16.md', () => {
+      throw new Error('a writer refused')
+    })
+    const next = state.write('log/table/2026-12-16.md', line('damage'))
+    await expect(failing).rejects.toThrow('a writer refused')
+    await next
+    expect(written).toEqual({ 'log/table/2026-12-16.md': 'damage\n' })
+  })
+
+  it('rewrites a note something else created while the folder was being made', async () => {
+    const { state, written, onDisk, index } = vaultOn([], [], folder => {
+      if (folder !== 'log/table') return
+      onDisk.add('log/table/2026-12-16.md')
+      index.add('log/table/2026-12-16.md')
+      written['log/table/2026-12-16.md'] = 'synced\n'
+    })
+    await state.write('log/table/2026-12-16.md', line('damage'))
+    expect(written).toEqual({ 'log/table/2026-12-16.md': 'synced\ndamage\n' })
+  })
+
+  it('refuses a create-only write to a note that is there, and leaves it', async () => {
+    const { state, written } = vaultOn(['harvests', 'harvests/Owlbear.md'])
+    written['harvests/Owlbear.md'] = 'kept\n'
+    await expect(state.write('harvests/Owlbear.md', createOnly('harvests/Owlbear.md', 'new\n'))).rejects.toThrow(
+      'harvests/Owlbear.md already exists',
+    )
+    expect(written).toEqual({ 'harvests/Owlbear.md': 'kept\n' })
   })
 })

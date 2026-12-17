@@ -31,7 +31,7 @@ export default function SpeciesPage() {
 
   const sourceOptions = countValues(rows, r => r.source)
   const sources = useSourceFacet(sourceOptions)
-  const editions = useFacetSet()
+  const editions = useFacetSet('editions')
   const [darkvisionOnly, setDarkvisionOnly] = useState(false)
 
   const catalog = useCatalogPage<SpeciesRow>({

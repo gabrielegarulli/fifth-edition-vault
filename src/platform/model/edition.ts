@@ -35,6 +35,20 @@ export const DEFAULT_RULES_ROOT = SRD
 export const QUIRK_COSTS_NOTE_LINE = ''
 
 /**
+ * The campaign note's line for the optional armour masteries rule that only
+ * the full plugin has, with its newline; empty in the SRD edition
+ * (`platform/store/campaigns`).
+ */
+export const ARMOUR_MASTERIES_NOTE_LINE = ''
+
+/**
+ * What a D&D Beyond Re-convert keeps of the choices made only in the vault
+ * (MYDND-347), for the review page's sentence (`ddbConvert/ui/ConvertSections`).
+ * `characters/store/reconvert.ts` is what keeps them.
+ */
+export const RECONVERT_KEEPS = 'effects for spells and attacks, and weapon masteries'
+
+/**
  * Sources whose items the starting-equipment resolver files under
  * `@vault/derive`'s `PREFERRED_SOURCE` (`choices/model/choices/equipment`).
  * The SRD edition's `PREFERRED_SOURCE` is the SRD, so it maps nothing.

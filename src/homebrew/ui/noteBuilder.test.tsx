@@ -13,7 +13,7 @@ import { MemoryVault } from '../../platform/store/__fixtures__/memoryVault'
 import { TestProviders } from '../../test-support/providers.stub.test'
 import { buildNote } from '../model/emit'
 import { builderDefaults, type BuilderDefaults, type BuilderKind, type BuilderSettings } from '../model/kinds'
-import { hearthbound } from '../model/__fixtures__/forms'
+import { FULL, hearthbound } from '../model/__fixtures__/forms'
 import { createHomebrewNote } from '../store/create'
 import { replaceHomebrewNote } from '../store/replace'
 import { HomebrewProvider, type HomebrewHost } from './context'
@@ -51,12 +51,57 @@ tags:
 const HEARTH_PATH = 'Homebrew/Feats/hearthbound-resolve.md'
 const HEARTH = buildNote(hearthbound()).text
 
+/** One exported monster and one homebrew monster (MYDND-341). */
+const EXPORTED_MONSTER = `---
+title: "Goblin"
+source: "Homebrew Test"
+statblock: "inline"
+cr: 1/4
+type: "humanoid"
+size: "Small"
+ac: 15
+hp: 7
+speed: 30
+tags:
+  - "monster"
+---
+
+\`\`\`statblock
+name: "Goblin"
+size: "Small"
+type: "humanoid"
+ac: 15
+hp: 7
+speed: "30 ft."
+stats: [8, 14, 10, 10, 8, 8]
+cr: "1/4"
+\`\`\`
+`
+const MOTH_PATH = 'Homebrew/Bestiary/ember-moth.md'
+const MOTH = buildNote(FULL.monster()).text
+
 const content = (): VaultSource => {
-  const files: Record<string, string> = { 'feats/alert.md': ALERT, [HEARTH_PATH]: HEARTH }
+  const files: Record<string, string> = {
+    'feats/alert.md': ALERT,
+    [HEARTH_PATH]: HEARTH,
+    'bestiary/goblin.md': EXPORTED_MONSTER,
+    [MOTH_PATH]: MOTH,
+  }
   const fm = (text: string) => parse(text.split('---')[1]) as Record<string, unknown>
   return {
-    notesIn: folder => (folder === 'feats' ? [{ path: 'feats/alert.md', slug: 'alert', frontmatter: fm(ALERT) }] : []),
-    notesUnder: folder => (folder === 'Homebrew' ? [{ path: HEARTH_PATH, slug: 'hearthbound-resolve', frontmatter: fm(HEARTH) }] : []),
+    notesIn: folder =>
+      folder === 'feats'
+        ? [{ path: 'feats/alert.md', slug: 'alert', frontmatter: fm(ALERT) }]
+        : folder === 'bestiary'
+          ? [{ path: 'bestiary/goblin.md', slug: 'goblin', frontmatter: fm(EXPORTED_MONSTER) }]
+          : [],
+    notesUnder: folder =>
+      folder === 'Homebrew'
+        ? [
+            { path: HEARTH_PATH, slug: 'hearthbound-resolve', frontmatter: fm(HEARTH) },
+            { path: MOTH_PATH, slug: 'ember-moth', frontmatter: fm(MOTH) },
+          ]
+        : [],
     homebrewFolder: () => 'Homebrew',
     readBody: p => Promise.resolve(files[p] ?? ''),
   }
@@ -315,5 +360,78 @@ describe('Edit: a saved homebrew note in its builder (MYDND-272)', () => {
     mount(editPath('feats/alert.md'), { vault: new MemoryVault({ 'feats/alert.md': ALERT }) })
     expect((await screen.findByRole('alert')).textContent).toMatch(/is not under your homebrew folder/)
     expect(screen.queryByLabelText('Name')).toBeNull()
+  })
+})
+
+describe('monster builder UI journey (MYDND-341)', () => {
+  it('/monsters offers "New homebrew monster" and Edit on homebrew rows only', async () => {
+    const { unmount } = mount('/monsters')
+    expect(screen.getByRole('button', { name: 'New homebrew monster' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /^Ember Moth/ }))
+    await screen.findByRole('button', { name: 'Open note' })
+    expect(screen.getByRole('button', { name: 'Edit this monster in its builder' })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: /^Goblin/ }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Edit this monster in its builder' })).toBeNull())
+    unmount()
+
+    mount('/monsters', { builders: false })
+    expect(screen.queryByRole('button', { name: 'New homebrew monster' })).toBeNull()
+  })
+
+  it('creates a monster with CR auto-XP, DEX auto-Initiative, attack snippet, live preview, and no preamble', async () => {
+    const vault = new MemoryVault()
+    mount('/homebrew/new/monster', { vault })
+
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Ash Hound' } })
+    fireEvent.change(screen.getByLabelText('Challenge Rating'), { target: { value: '3' } })
+    expect((screen.getByLabelText('XP') as HTMLInputElement).value).toBe('700')
+    expect(screen.getByText(/DMG CR 3 guide: PB \+2/)).toBeTruthy()
+
+    fireEvent.change(screen.getByLabelText('DEX'), { target: { value: '16' } })
+    expect((screen.getByLabelText('Initiative') as HTMLInputElement).value).toBe('+3 (13)')
+    // Manual edit to Initiative survives later DEX changes.
+    fireEvent.change(screen.getByLabelText('Initiative'), { target: { value: '+5 (15)' } })
+    fireEvent.change(screen.getByLabelText('DEX'), { target: { value: '18' } })
+    expect((screen.getByLabelText('Initiative') as HTMLInputElement).value).toBe('+5 (15)')
+
+    fireEvent.change(screen.getByLabelText('AC note (optional)'), { target: { value: 'natural armor' } })
+    fireEvent.click(screen.getByRole('button', { name: '+ Action' }))
+    fireEvent.change(screen.getByLabelText('Action name'), { target: { value: 'Bite' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Insert attack' }))
+
+    // Live Bestiary preview renders the monster's heading and rollable attack chip.
+    const preview = screen.getByRole('region', { name: 'Preview' })
+    await within(preview).findByRole('heading', { name: 'Ash Hound' })
+    await within(preview).findByText(/\+6 to hit/)
+
+    await screen.findByText(/Reads back every field as written/)
+    fireEvent.click(saveButton())
+    const dialog = screen.getByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create note' }))
+    await screen.findByText('Homebrew/Bestiary/ash-hound.md')
+
+    const written = vault.files.get('Homebrew/Bestiary/ash-hound.md') ?? ''
+    expect(written).toContain('statblock: "inline"')
+    expect(written).toContain('ac: "12 (natural armor)"')
+    expect(written).not.toContain('# Ash Hound')
+  })
+
+  it('opens a saved homebrew monster in Edit and preserves its token art image path', async () => {
+    const vault = new MemoryVault({ [MOTH_PATH]: MOTH })
+    mount(`/homebrew/edit/monster?${new URLSearchParams({ path: MOTH_PATH })}`, { vault })
+
+    expect(await screen.findByRole('heading', { name: 'Edit homebrew monster' })).toBeTruthy()
+    expect((screen.getByLabelText('Token art (optional)') as HTMLInputElement).value).toBe('Homebrew/Bestiary/images/ember-moth.webp')
+    fireEvent.change(screen.getByLabelText('Hit Points'), { target: { value: '9' } })
+    await screen.findByText(/Reads back every field as written/)
+    const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement
+    await waitFor(() => expect(save.disabled).toBe(false))
+    fireEvent.click(save)
+
+    await screen.findByText(MOTH_PATH)
+    const updated = vault.files.get(MOTH_PATH) ?? ''
+    expect(updated).toContain('hp: 9')
+    expect(updated).toContain('image: "Homebrew/Bestiary/images/ember-moth.webp"')
   })
 })

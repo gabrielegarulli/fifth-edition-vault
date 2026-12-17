@@ -2,28 +2,31 @@
 
 import { useCallback, useEffect, useId, useRef, type ReactNode } from 'react'
 
-import { openNote, useElementWidth, useGo, useObsidian } from '../../platform/host'
+import { openNote, useElementWidth, useGo, useObsidian, useOpenInTab, useSearchRequest } from '../../platform/host'
 import type { SearchEntry } from '../model/search'
 import { SearchChips, SearchField, SearchFooter, SearchPreview, SearchResults } from './SearchParts'
-import { useVaultSearch } from './useVaultSearch'
+import { type ActVia, useVaultSearch } from './useVaultSearch'
 
 /** Below this the preview covers the list instead of sitting beside it. */
 const BESIDE_WIDTH = 760
 
 /**
  * Takes an entry's main action: a session note opens in Obsidian, anything
- * else is a route in this pane. `back` names where the page's Back returns.
+ * else is a route, in this pane unless `via` asks for another. `back` names
+ * where the page's Back returns; another tab has nothing to go back to.
  */
-export function useSearchAct(back?: string, after?: () => void): (entry: SearchEntry) => void {
+export function useSearchAct(back?: string, after?: () => void): (entry: SearchEntry, via?: ActVia) => void {
   const app = useObsidian()
   const go = useGo()
+  const openInTab = useOpenInTab()
   return useCallback(
-    (entry: SearchEntry) => {
+    (entry: SearchEntry, via: ActVia = null) => {
       if (entry.kind === 'session' && entry.notePath) openNote(app, entry.notePath)
-      else go(entry.route, null, back ? { back } : undefined)
+      else if (via === 'tab') openInTab(entry.route)
+      else go(entry.route, via, back ? { back } : undefined)
       after?.()
     },
-    [app, go, back, after],
+    [app, go, openInTab, back, after],
   )
 }
 
@@ -51,6 +54,9 @@ export function SpotlightSearch({ builderKinds, children }: { builderKinds: read
     const active = input?.ownerDocument.activeElement
     if (input && (!active || active === input.ownerDocument.body)) input.focus({ preventScroll: true })
   }, [])
+
+  // Ctrl/Cmd+K and the "Search the vault" command (MYDND-311).
+  useSearchRequest(inputRef, () => inputRef.current?.focus({ preventScroll: true }))
 
   return (
     <div ref={rootRef} className={search.typed ? 'vs vs-spot vs-spot--typed' : 'vs vs-spot'}>
@@ -96,7 +102,7 @@ export function SpotlightSearch({ builderKinds, children }: { builderKinds: read
                     search.closePreview()
                     inputRef.current?.focus()
                   }}
-                  onAct={() => act(open)}
+                  onAct={via => act(open, via)}
                 />
               ) : null}
             </div>

@@ -20,7 +20,7 @@ import { featContext, originFeatComplete } from './feats'
 import { invocationCountAt, invocationsComplete } from './invocations'
 import { featureRows, additionalSpellsFeature, itemLabel } from './features'
 import { masteryCountAt } from './masteries'
-import { optionalFeatureCount, optionalFeaturePicks } from './optionalFeatures'
+import { optionalFeatureCount, optionalFeaturePicks, progressionFeatures } from './optionalFeatures'
 import { languagesComplete, TOOL_CHOICE_LABEL, toolChoiceComplete } from './languagesAndTools'
 import { type CasterCaps, spellsComplete } from './spells'
 import { doubledClassSkills, doubledSkillText, doubledTools } from './overlap'
@@ -51,8 +51,16 @@ export function levelItems(draft: BuilderDraft, contexts: readonly ClassContext[
     const cls = draft.classes[ctx.index]
     if (!cls?.id || !ctx.source) continue
     const level = cls.level ?? 1
-    const classRows = featureRows(ctx.source.row.id, ctx.source.fence?.features)
-    const subRows = ctx.subclassId && ctx.subclassFence ? featureRows(ctx.subclassId, ctx.subclassFence.features) : []
+    const ownRows = featureRows(ctx.source.row.id, ctx.source.fence?.features)
+    const ownSubRows = ctx.subclassId && ctx.subclassFence ? featureRows(ctx.subclassId, ctx.subclassFence.features) : []
+    // An imported 5etools note's `optionalfeatureProgression` asks too (MYDND-335),
+    // unless a feature of the class or subclass already asks for its codes.
+    const both = [...ownRows, ...ownSubRows]
+    const className = cls.name ?? ctx.source.row.name
+    const classRows = [...ownRows, ...progressionFeatures(ctx.source.row.id, className, ctx.source.fence?.data, both, level)]
+    const subRows = ctx.subclassId && ctx.subclassFence
+      ? [...ownSubRows, ...progressionFeatures(ctx.subclassId, className, ctx.subclassFence.data, both, level)]
+      : []
     const masteries = masteryCountAt(ctx.source.fence, ctx.subclassFence, level)
     const invocations = invocationCountAt(ctx.source, level)
 

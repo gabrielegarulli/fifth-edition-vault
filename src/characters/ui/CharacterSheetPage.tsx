@@ -101,7 +101,7 @@ export function CharacterSheetView({ notePath, inCard = false }: { notePath: str
   const { entry, loading } = useCharacterEntry(notePath)
   const rosterList = useRosterList()
   const link = useRouteLink()
-  const { importCharacter, rebuildVaultCharacter, characters, vitals: vitalsStore } = useCharacters()
+  const { importCharacter, rebuildVaultCharacter, characters, vitals: vitalsStore, armourMasteries } = useCharacters()
   const compendium = useCompendium()
   const generation = useVaultGeneration({
     match: path => (notePath !== null && path === notePath) || compendium.feats.watchesPath?.(path) === true,
@@ -136,10 +136,11 @@ export function CharacterSheetView({ notePath, inCard = false }: { notePath: str
     [vaultJson, notePath, characters, vitalsStore],
   )
   const benefits = useActivatableBenefits(entry?.sheet ?? null, effects.effects, vitals.activeEffects)
-  // What each roll is advantaged or disadvantaged by right now (MYDND-45).
+  // What each roll is advantaged or disadvantaged by right now (MYDND-45), and
+  // Exhaustion's −2 per level on every d20 Test (MYDND-310).
   const modes = useMemo(
-    () => rollModes(effects.effects, vitals.activeEffects, vitals.conditions),
-    [effects.effects, vitals.activeEffects, vitals.conditions],
+    () => rollModes(effects.effects, vitals.activeEffects, vitals.conditions, vitals.exhaustion),
+    [effects.effects, vitals.activeEffects, vitals.conditions, vitals.exhaustion],
   )
 
   // The root carries the width ref on every path. The two roots are different
@@ -181,6 +182,7 @@ export function CharacterSheetView({ notePath, inCard = false }: { notePath: str
     effects: effects.effects,
     activeEffects: vitals.activeEffects,
     conditions: vitals.conditions,
+    exhaustion: vitals.exhaustion,
   })
   const resources = Array.isArray(sheet.class_resources) ? sheet.class_resources : []
   const missing = resourcesMissing(sheet)
@@ -352,6 +354,12 @@ export function CharacterSheetView({ notePath, inCard = false }: { notePath: str
             extraFeats={vitals.feats}
             vault={vaultJson && notePath ? { json: vaultJson, notePath } : null}
           />
+
+          {armourMasteries && vaultJson && notePath ? (
+            <armourMasteries.FeaturesSection sheet={sheet} vaultJson={vaultJson} notePath={notePath} />
+          ) : armourMasteries && !local && entry.ddbId ? (
+            <armourMasteries.ConvertForTechniques ddbId={entry.ddbId} notePath={entry.path} />
+          ) : null}
 
           {effects.resolved.length > 0 || effects.unknown.length > 0 ? (
             <Block title="Feat effects">

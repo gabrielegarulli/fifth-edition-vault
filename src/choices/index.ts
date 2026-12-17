@@ -94,6 +94,7 @@ export {
   withAdjustment,
   withAdjustmentAdded,
   withAdjustmentRemoved,
+  withHpMaxOverride,
   withOverride,
 } from './model/abilityAdjustments'
 export {

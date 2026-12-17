@@ -1,4 +1,4 @@
-import { createCatalog, num, str, strList, type Catalog, type CatalogRow } from '../../platform'
+import { bool, createCatalog, num, str, strList, type Catalog, type CatalogRow } from '../../platform'
 import type { ParseYaml, VaultSource } from '../../platform'
 
 /**
@@ -21,6 +21,14 @@ export interface OptionalFeatureRow extends CatalogRow {
   prerequisite: string | null
   /** The lowest level any alternative asks for. */
   prerequisiteLevel: number | null
+  /** Technique tree (`light`, `medium`, `heavy`), when a feature belongs to one. */
+  tree: string | null
+  /** Technique tier (1–4), when a feature belongs to a tiered tree. */
+  tier: number | null
+  /** Whether this feature is an item modification. */
+  modification: boolean
+  /** Minimum martial level required (`martial_level`), distinct from `prerequisite_level`. */
+  martialLevel: number | null
   /** The resource a use spends, "Superiority Die". */
   consumes: string | null
   tags: string[]
@@ -42,6 +50,10 @@ export interface OptionalFeatureFence {
   feature_type?: string[]
   prerequisites?: OptionalFeaturePrerequisiteFence[]
   consumes?: { name: string; amount?: number }
+  /** What it does, in the effect vocabulary, where a note states it (MYDND-345). */
+  effects?: Record<string, unknown>[]
+  /** The ids of features that cannot be used with this one. */
+  excludes?: string[]
 }
 
 export type OptionalFeatureCatalog = Catalog<OptionalFeatureRow, OptionalFeatureFence>
@@ -109,6 +121,10 @@ export function createOptionalFeatures(source: VaultSource, parseYaml: ParseYaml
         kind: str(fm.kind),
         prerequisite: str(fm.prerequisite),
         prerequisiteLevel: num(fm.prerequisite_level),
+        tree: str(fm.tree),
+        tier: num(fm.tier),
+        modification: bool(fm.modification),
+        martialLevel: num(fm.martial_level),
         consumes: str(fm.consumes),
         tags: strList(fm.tags),
       }

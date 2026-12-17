@@ -47,6 +47,10 @@ function optEntry(
     kind: null,
     prerequisite: null,
     prerequisiteLevel,
+    tree: null,
+    tier: null,
+    modification: false,
+    martialLevel: null,
     consumes: fence?.consumes?.name ?? null,
     tags: ['optional-feature'],
   }

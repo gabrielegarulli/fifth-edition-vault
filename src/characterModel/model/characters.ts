@@ -2,11 +2,11 @@ import { readSheetWithReason, type SheetProblem } from './ddb/charsheet'
 import type { Sheet } from './sheet/sheet'
 import { extractVitalsFromNote, type Vitals } from './vitals'
 import { applyVitalsToSheet } from './vitalsProjection'
-import { str } from '../../platform'
+import { DEFAULT_CAMPAIGN_RULES, str, type ParseYaml, type VaultSource } from '../../platform'
 import { DEFAULT_DDB_SETTINGS } from './ddb/settings'
 import type { ItemDataSource } from './sheet/equipment'
+import type { SheetRules } from './sheet/wornFeatures'
 import { overlayNote } from './sheetProjection'
-import type { ParseYaml, VaultSource } from '../../platform'
 
 /**
  * The roster — which notes in the vault are characters, and what their sheets
@@ -93,9 +93,8 @@ export function createCharacters(
   items?: ItemDataSource,
   // The character folder, from the plugin's live settings (MYDND-226).
   folder: () => string = () => DEFAULT_CHARACTER_FOLDER,
-  // The active campaign's loadout system, read live (MYDND-278): it decides
-  // which worn items the sheet counts.
-  loadoutSystem?: () => boolean,
+  // The active campaign's rules, read live (MYDND-278, MYDND-344).
+  campaignRules: () => SheetRules = () => DEFAULT_CAMPAIGN_RULES,
 ): Roster {
   /** Character notes, by frontmatter, anywhere under the character folder. */
   const notes = (): { path: string; slug: string; frontmatter: Record<string, unknown> }[] =>
@@ -124,7 +123,7 @@ export function createCharacters(
     // which note it came from. See `Sheet.notePath`.
     if (sheet) {
       sheet.notePath = note.path
-      await overlayNote(sheet, body, batchItems, undefined, { loadoutSystem: loadoutSystem?.() })
+      await overlayNote(sheet, body, batchItems, undefined, campaignRules())
       // Vitals *after* inventory, because inventory can change the maximum
       // nothing yet but will (a Belt of Giant Strength), and `hp.current`
       // is derived from whatever the maximum ended up being.

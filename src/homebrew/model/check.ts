@@ -1,13 +1,17 @@
+// The two checks before a note builder may save: form validation (`formProblems`)
+// and catalog read-back (`readBackProblems`).
+
 import { noteProblems } from '@vault/derive/noteProblems.js'
 
-import { createCompendium } from '../../compendium'
+import { createCompendium, parseCr } from '../../compendium'
 import { fromYaml, type NoteRef, type VaultSource } from '../../platform'
 import { resolveToolSlug } from '@vault/derive/tools.js'
 
 import { effectFormProblems, type EffectForm } from './effects'
 import type { BuiltNote } from './emit'
 import type { BuilderForm } from './forms'
-import { BUILDER_CATALOG } from './kinds'
+import { BUILDER_CATALOG, DESCRIPTION_LABEL } from './kinds'
+import { monsterFormProblems } from './monster'
 
 /**
  * The two checks before a builder may save (MYDND-233, ADR 0014).
@@ -28,6 +32,18 @@ const whole = (s: string): number | null => (/^-?\d+$/.test(s.trim()) ? Number(s
 const isDecimal = (s: string) => s.trim() === '' || /^\d+(\.\d+)?$/.test(s.trim())
 const DICE = /^\d+d\d+( ?[+-] ?\d+)?$/i
 
+/** A CommonMark fenced code block opener/closer line (0–3 leading spaces, 3+ backticks or tildes). */
+const FENCE_LINE = /^\s{0,3}(`{3,}|~{3,})/
+
+/** How many fenced code block lines `text` holds; shared with `parse.ts` so Save and Edit agree. */
+export const fenceLineCount = (text: string): number => text.split(/\r\n|\r|\n/).filter(l => FENCE_LINE.test(l)).length
+
+/** Whether `text` contains a fenced code block once trimmed as `emit.ts` writes it. */
+export const hasCodeFence = (text: string): boolean => fenceLineCount(text.trim()) > 0
+
+const CODE_FENCE_REASON =
+  'cannot contain a fenced code block (``` or ~~~): Edit refuses notes with extra code blocks, and catalog views hide them.'
+
 /** What the GM must fix before saving, a sentence each. Empty means the form is complete. */
 export function formProblems(form: BuilderForm): string[] {
   const out: string[] = []
@@ -35,6 +51,7 @@ export function formProblems(form: BuilderForm): string[] {
   if (name === '') out.push('Give it a name.')
   else if (!/[a-z0-9]/i.test(name)) out.push('The name needs at least one letter or digit: it becomes the file name.')
   if (form.source.trim() === '') out.push('Give it a source: your own book, or Homebrew.')
+  if (hasCodeFence(form.description)) out.push(`${DESCRIPTION_LABEL[form.kind]} ${CODE_FENCE_REASON}`)
 
   switch (form.kind) {
     case 'spell': {
@@ -96,6 +113,9 @@ export function formProblems(form: BuilderForm): string[] {
       })
       break
     }
+    case 'monster':
+      out.push(...monsterFormProblems(form))
+      break
     case 'condition':
     case 'language':
       break
@@ -111,6 +131,7 @@ function namedListProblems(list: ReadonlyArray<{ name: string; text: string; eff
     .forEach((t, i) => {
       const label = t.name.trim() ? `"${t.name.trim()}"` : `${noun} ${i + 1}`
       if (t.name.trim() === '') out.push(`${label} needs a name.`)
+      if (hasCodeFence(t.text)) out.push(`${label} ${CODE_FENCE_REASON}`)
       t.effects.forEach((e, j) => out.push(...effectFormProblems(e).map(p => `${label}, effect ${j + 1}: ${p}`)))
     })
   return out
@@ -160,8 +181,11 @@ export function previewCompendium(built: BuiltNote) {
   return noteCompendium(built.slug, built.text)
 }
 
+/** One frontmatter-to-row check, with an optional normaliser when the reader parses strings (e.g. fractional CR). */
+type RowFieldSpec = readonly [field: string, key: string, absent: unknown, normalise?: (raw: unknown) => unknown]
+
 /** The row field each frontmatter key the builders write is read into, and what an absent key reads as. */
-const ROW_FIELDS: Record<BuiltNote['kind'], ReadonlyArray<[field: string, key: string, absent: unknown]>> = {
+const ROW_FIELDS: Record<BuiltNote['kind'], ReadonlyArray<RowFieldSpec>> = {
   spell: [
     ['level', 'level', -1],
     ['school', 'school', null],
@@ -233,6 +257,19 @@ const ROW_FIELDS: Record<BuiltNote['kind'], ReadonlyArray<[field: string, key: s
     ['className', 'class', null],
     ['subclassTitle', 'subclass_title', null],
   ],
+  monster: [
+    ['cr', 'cr', null, parseCr],
+    ['xp', 'xp', null],
+    ['creatureType', 'type', null],
+    ['size', 'size', null],
+    ['ac', 'ac', null],
+    ['hp', 'hp', null],
+    ['speed', 'speed', null],
+    ['moves', 'moves', []],
+    ['legendary', 'legendary', false],
+    ['spellcasting', 'spellcasting', false],
+    ['image', 'image', null],
+  ],
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
@@ -255,8 +292,9 @@ export async function readBackProblems(built: BuiltNote): Promise<string[]> {
   const fm = built.frontmatter
   if (row.name !== fm.title) out.push(`It would list as "${String(row.name)}", not "${String(fm.title)}".`)
   if (row.source !== fm.source) out.push(`Its source would read as "${String(row.source)}", not "${String(fm.source)}".`)
-  for (const [field, key, absent] of ROW_FIELDS[built.kind]) {
-    const want = fm[key] === undefined ? absent : fm[key]
+  for (const [field, key, absent, normalise] of ROW_FIELDS[built.kind]) {
+    const raw = fm[key]
+    const want = raw === undefined ? absent : normalise ? normalise(raw) : raw
     if (!same(row[field], want)) out.push(`Its ${key} would read back as ${JSON.stringify(row[field])}, not ${JSON.stringify(want)}.`)
   }
 

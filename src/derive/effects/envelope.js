@@ -295,8 +295,10 @@ export function resolveAmount(raw, ctx = {}) {
       const mod = ctx.abilityMods?.[ability]
       if (typeof mod !== 'number') return null
       // "equal to your Charisma modifier (minimum of +1)" — Aura of Protection,
-      // Thaumaturge, Wholeness of Body (MYDND-265). A floor, never a cap.
-      return typeof amount.min === 'number' ? Math.max(amount.min, mod) : mod
+      // Thaumaturge, Wholeness of Body (MYDND-265). `max` is the other end,
+      // "(maximum bonus of +2)" (MYDND-345).
+      const floored = typeof amount.min === 'number' ? Math.max(amount.min, mod) : mod
+      return typeof amount.max === 'number' ? Math.min(amount.max, floored) : floored
     }
     case 'class_level': {
       const level = ctx.classLevels?.[amount.class ?? '']

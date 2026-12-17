@@ -1,5 +1,5 @@
-import { useState, type ComponentType } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useCallback, useEffect, useRef, useState, type ComponentType } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 
 import {
   BUILDER_EDIT_PREFIX,
@@ -28,11 +28,13 @@ import {
 } from '../../catalogs/host'
 import { GmEncounterPage, GmLogPage, GmNotesPage, GmPartyPage, GmShopPage } from '../../gm/host'
 import HomePage from './HomePage'
-import SettingsPage from './SettingsPage'
-import { useElementWidth } from '../../platform/host'
+import { LookScope, SettingsOpenerContext, useElementWidth, useLook, useMenu, useOpenSettings } from '../../platform/host'
+import { SettingsModal } from './settings/SettingsModal'
 import { AppBar, type AccountHost } from './AppBar'
 import { BlazeBackground } from './BlazeBackground'
-import { GroupStrip, NARROW_NAV_WIDTH, TabBar } from './NarrowNav'
+import { TabBar } from './NarrowNav'
+import { NavRail, RailDrawer } from './NavRail'
+import { railBand, railMode, useRail } from './railState'
 import { useNoteBuilder } from './context'
 
 /**
@@ -44,9 +46,10 @@ import { useNoteBuilder } from './context'
  * comparisons factored out. It reads a pathname and does not care that there is
  * no URL behind it; `MemoryRouter` (see `view.tsx`) supplies the history.
  *
- * The layout is not the web app's. There is no nav rail on a field of chrome and
- * no inset page sheet — the pane *is* the viewport, and Obsidian's own chrome is
- * already around it. Colours come from Obsidian's CSS variables via Tailwind.
+ * The layout: the bar across the top, then a row of the nav rail (MYDND-337)
+ * and `<main>`, then the phone's tab bar. The pane *is* the viewport, and
+ * Obsidian's own chrome is already around it. Colours come from Obsidian's CSS
+ * variables via Tailwind.
  *
  * **`<main>` no longer scrolls.** It did after Phase 0, which is right for a page
  * read top to bottom and wrong for a catalog: scrolling 1785 spells would carry
@@ -70,7 +73,8 @@ const PAGES: Record<string, ComponentType> = {
   '/languages': LanguagesPage,
   '/characters': CharactersPage,
   [BUILDER_NEW_PATH]: CharacterBuilderPage,
-  '/settings': SettingsPage,
+  // Settings is a modal over the pane since MYDND-357; the route opens it.
+  '/settings': SettingsRoute,
   '/gm/party': GmPartyPage,
   '/gm/encounter': GmEncounterPage,
   '/gm/shop': GmShopPage,
@@ -80,28 +84,43 @@ const PAGES: Record<string, ComponentType> = {
 }
 
 /**
- * `navInHeader`: the host draws its own bar, `MainNav` in it, so the frame draws
- * none. The web build passes it. The plugin does not, and the frame draws
+ * `navInHeader`: the host draws its own bar, with the ≡ toggle in it, so the
+ * frame draws none. The web build passes it. The plugin does not, and the frame draws
  * `AppBar` (MYDND-131), whose menu acts through `account`.
  *
- * `embers`: draw the fire behind the pages. The plugin passes its setting; the
- * web build has no such setting, so it stays off there.
+ * The look (MYDND-357) is the host's, read through `useLook`: the embers, the
+ * theme and the colours, put on the page by `LookScope`. The frame also owns
+ * the settings modal, which any page opens through `useOpenSettings`.
  */
-export function App({
-  navInHeader = false,
-  account,
-  embers = false,
-}: {
-  navInHeader?: boolean
-  account?: AccountHost
-  embers?: boolean
-}) {
+export function App({ navInHeader = false, account }: { navInHeader?: boolean; account?: AccountHost }) {
   const { pathname } = useLocation()
+  const { look } = useLook()
+  // `null` closed; a section's id, or `''` for the first, open.
+  const [settings, setSettings] = useState<string | null>(null)
+  const openSettings = useCallback((section?: string) => setSettings(section ?? ''), [])
+  const closeSettings = useCallback(() => setSettings(null), [])
+  // Going to another page closes it: a link in a section leads somewhere, and
+  // the modal left over the page it led to would hide it. Not the hop through
+  // `/settings` and back, which is how the route opens it. Set while rendering,
+  // React's way to follow a change of a value, not in an effect.
+  const [lastPath, setLastPath] = useState(pathname)
+  if (pathname !== lastPath) {
+    setLastPath(pathname)
+    if (settings !== null && lastPath !== '/settings' && pathname !== '/settings') setSettings(null)
+  }
   const destination = destinationFor(pathname)
-  // The pane's width, not the screen's (MYDND-122). Unmeasured — jsdom, or
-  // the first frame — is 0, and draws the row.
-  const [mainRef, width] = useElementWidth<HTMLElement>()
-  const narrow = width > 0 && width <= NARROW_NAV_WIDTH
+  // The pane's width, not the screen's (MYDND-122), measured on the row that
+  // holds the rail and `<main>`: `<main>` is narrower by the rail, so measuring
+  // it would let the rail decide its own band. Unmeasured (jsdom, the first
+  // frame) is 0, which is wide.
+  const [bodyRef, width] = useElementWidth<HTMLDivElement>()
+  const band = railBand(width)
+  const narrow = band === 'phone'
+  const rail = useRail()
+  const mode = railMode(band, rail.collapsed)
+  const sections = useMenu()
+  const { setBand } = rail
+  useEffect(() => setBand(band), [band, setBand])
   // The bar's search has its results open (MYDND-334): the page dims under them.
   const [searching, setSearching] = useState(false)
   // The exact-match table first, then the one parameterised route. A character
@@ -125,15 +144,16 @@ export function App({
         : undefined)
 
   return (
-    <>
-      {embers ? <BlazeBackground /> : null}
+    <SettingsOpenerContext.Provider value={openSettings}>
+    <LookScope route={pathname}>
+      {look.embers ? <BlazeBackground /> : null}
       {/* Each slot keeps its place when the layout flips, so `<main>` and the
-          page inside it are never remounted by a resize. Over 760px the nav is
-          in the bar — this one, or the web build's. */}
+          page inside it are never remounted by a resize: the rail's slot is
+          empty on a phone, never gone. */}
       {navInHeader ? null : <AppBar narrow={narrow} account={account} onSearchOpen={setSearching} />}
-      {narrow ? <GroupStrip pathname={pathname} /> : null}
-
-      <main ref={mainRef} className={searching ? 'my-dnd-vault__main my-dnd-vault__main--searching' : 'my-dnd-vault__main'}>
+      <div ref={bodyRef} className={mode === 'none' ? 'my-dnd-vault__body' : 'my-dnd-vault__body my-dnd-vault__body--rail'}>
+      {mode === 'none' ? null : <NavRail sections={sections} pathname={pathname} mode={mode} placement="docked" />}
+      <main className={searching ? 'my-dnd-vault__main my-dnd-vault__main--searching' : 'my-dnd-vault__main'}>
         {Page ? (
           <Page />
         ) : destination ? (
@@ -143,9 +163,36 @@ export function App({
         )}
         {searching ? <div aria-hidden="true" className="vs vs-scrim vs-in-scrim" /> : null}
       </main>
+      </div>
+      {band === 'slim' ? <RailDrawer sections={sections} pathname={pathname} /> : null}
       {narrow && <TabBar pathname={pathname} />}
-    </>
+      {settings !== null ? <SettingsModal section={settings || null} onClose={closeSettings} /> : null}
+    </LookScope>
+    </SettingsOpenerContext.Provider>
   )
+}
+
+/**
+ * `/settings`, which the nav, a link or a saved tab names: it opens the modal
+ * and steps back off the route to the page it was opened from, or Home, so
+ * closing it leaves the page it covered.
+ */
+function SettingsRoute() {
+  const open = useOpenSettings()
+  const navigate = useNavigate()
+  const { key } = useLocation()
+  // Once: StrictMode runs a mount's effect twice, and a second `navigate(-1)`
+  // would leave the page the nav was pressed on as well.
+  const done = useRef(false)
+  useEffect(() => {
+    if (done.current) return
+    done.current = true
+    open?.()
+    // Back to the page the nav was pressed on; a tab that opened here goes Home.
+    if (key === 'default') void navigate('/', { replace: true })
+    else void navigate(-1)
+  }, [open, navigate, key])
+  return null
 }
 
 /**

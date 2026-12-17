@@ -34,9 +34,11 @@ bundled into `main.js`, and a release commit adds its own.
 | a roll | `src/dice/ui/RollContext.tsx` and `useRoll.ts`; the Atlas VTT bridge is `src/dice/obsidian/` |
 | a fenced code block in a note (` ```charsheet `, ` ```vault-sheet `) | `src/characters/obsidian/charsheetFence.tsx`, `src/app/obsidian/sheetFence.tsx` |
 | a GM page (party, encounter, shop, log, notes) | `src/gm/ui/` |
-| the search on Home and in the bar, or what it finds | `src/search/`: what an entry says `model/entries.ts`, the ranking `model/search.ts`, the keys `ui/useVaultSearch.ts`, what applies a condition `model/appliedBy.ts` |
+| the search on Home and in the bar, or what it finds | `src/search/`: what an entry says `model/entries.ts`, the ranking `model/search.ts`, the keys `ui/useVaultSearch.ts`, what applies a condition `model/appliedBy.ts`, the slot `model/extension.ts` |
 | a route, or what a page is called | `src/platform/model/routes.ts`; the dispatch is `src/app/ui/App.tsx` |
-| a setting | `src/main.ts` (stored in `data.json`) and `src/app/ui/SettingsPage.tsx`; a campaign's rules live in the campaign's note |
+| the nav: the rail, the phone's tabs and sheets, the menu | the menu `src/platform/model/menu.ts`; the rail `src/app/ui/NavRail.tsx` and `railState.tsx`; the phone's `src/app/ui/NarrowNav.tsx`; the builder `src/app/ui/settings/MenuSection.tsx`; `styles/nav.css` |
+| a setting | the settings modal, `src/app/ui/settings/SettingsModal.tsx`; `data.json` values in `src/app/model/settings.ts` (what it holds, the merge, the reload) and their setters in `src/main.ts`, a campaign's rules in the campaign's note, the look and a page's settings in `src/platform/model/look.ts` (the web build's in `web/look.ts`) |
+| the look: theme, accent, colours, icons, a page's sheet | `src/platform/model/look.ts`, `src/platform/ui/look.tsx` (`LookScope`), `ArtMark.tsx`, `ColourField.tsx`; a page's sheet `src/catalogs/ui/PageSheet.tsx` over `catalogs/model/pageOptions.ts`; `styles/look.css`, `styles/parchment.css` |
 | the update notice, What's new, or a release's notes | `src/app/obsidian/updates.ts` and `whatsNewModal.ts`, over `src/app/model/updates.ts` and `changelog.ts`; the notes are `changelog/<version>.md` |
 | styling | `styles/index.css`, the one entry point, importing a partial per area (`styles/builder.css`, `styles/gm.css`, …) |
 | the plugin's entry point | `src/main.ts` |
@@ -93,7 +95,11 @@ frontmatter coercions (`model/catalog.ts`), fences (`model/fence.ts`), routes,
 campaigns and the activity log, `ObsidianContext` (the one carrier of
 Obsidian's `App`), and the shared UI kit: `DetailPane`, `Icon`, `Markdown`,
 the controls. `model/edition.ts` holds the values that differ between the two
-editions.
+editions. The look (MYDND-357) is here too, because every page draws it: the
+model (`model/look.ts`: themes, the contrast gate, the art), `LookScope` and
+`useLook()`, the marks (`ArtMark`), `ColourField`, and `useOpenSettings()`, the
+context the settings modal opens through. A host gives it a `LookHost`: the
+plugin's over `data.json`, the web build's over `localStorage`.
 
 **`compendium`, the rules content.** The thirteen readers (spells, monsters,
 classes, subclasses, conditions, feats, items, magic items, species,
@@ -119,7 +125,7 @@ with their subclasses write notes (MYDND-333); a subrace lands as a lineage in
 its species' fence, and a class's features come from the index. `FiveEToolsImportCoordinator` is the one way
 in; `obsidian/vault.ts` is the vault it writes through. Only `app` reaches it:
 `DomainProviders`' `importFiveETools` prop, which the plugin fills in both
-editions, and the Settings page's 5etools section.
+editions, and the settings modal's Imports section.
 
 **`dice`, every roll.** The formula parser, dice groups, interventions, roll
 modes (advantage, disadvantage) and the roll log in `model/`; the provider and
@@ -168,12 +174,12 @@ because the sheet draws its buttons; the stores that write `scene_effects` and
 **`characters`, the sheet and the roster.** The stores that write a character
 note (`store/characters.ts`), its vitals and inventory, and the Atlas mirror;
 the sheet, the roster, level-up and the ` ```charsheet ` fence. Hook:
-`useCharacters()`. Its provider has six **slots**: `importCharacter`, `ddb`
-(the roster's Re-sync all) and `QuirkList`, which the full edition fills;
+`useCharacters()`. Its provider has seven **slots**: `importCharacter`, `ddb`
+(the roster's Re-sync all), `QuirkList` and `armourMasteries`, which the full edition fills;
 `LinkImport` and `FileImport`, the roster's "Import a character" by a link and
 "Import from a file", which `ddbConvert` fills in both plugin editions; and
 `pickPortrait`, the builder's image picker, which the plugin fills and the web
-build does not. Empty, the roster, inventory and builder draw
+build does not. Empty, the roster, inventory, sheet and builder draw
 nothing for them.
 
 **`builder`, the Character Builder.** The page and its steps, over the
@@ -190,16 +196,24 @@ VTT's own token import, which the plugin fills (`obsidian/tokenArt.ts`) and
 the web build does not.
 
 **`gm`, the GM pages.** Party, encounter, shop, log and session notes, with the
-encounter and shop stores. Hook: `useGmStores()`.
+encounter and shop stores. Hook: `useGmStores()`. `model/partyCheck*.ts` is the
+Encounter page's Party check (MYDND-349): the party's sheets against the
+encounter's stat blocks, in expected values, read-only and pure.
+`model/encounterStatus.ts` resolves what an encounter row shows, a PC's from its live `vault-vitals` (MYDND-309), and `store/encounterPresets.ts`
+writes the campaign's saved encounters to `encounters/presets/<campaign>.md`.
+`model/shopShelf.ts` and `model/shopTill.ts` hold the shop's shelf search, custom price parsing, and partial-settle till reconciliation.
 
 **`search`, the vault search (MYDND-334).** One box over every rules note,
 character, session note, page and note builder: `model/entries.ts` turns what
 the readers already give into entries, `model/search.ts` matches and ranks
 them, and `ui/` draws Home (`SpotlightSearch`) and the bar's box
-(`HeaderSearch`). It writes nothing, and only `app` draws it.
+(`HeaderSearch`). It writes nothing, and only `app` draws it. It has one
+**slot**, `SearchExtensionProvider` (MYDND-353): a domain above it supplies
+entries of its own and what links each, `model/extension.ts` the contract, and
+the search lists them as it lists what applies a condition.
 
 **`homebrew`, the note builders.** A form per kind of rules note (spell,
-condition, item, magic item, feat, species, background, subclass, language) that writes one new note into the homebrew
+condition, item, magic item, feat, species, background, subclass, language, monster) that writes one new note into the homebrew
 folder, after reading it back through its own catalog, or opens a saved one
 there and replaces it (Edit, `model/parse.ts`, `store/replace.ts`). The plugin's only:
 `App` draws the route through `DomainProviders`' `noteBuilder` slot, which the
@@ -220,7 +234,8 @@ mounts its provider in every host; the plugin passes the write and a fetch
 runs in the plugin.
 
 **`app`, the composition root.** `src/main.ts` (the plugin), the view, `App`
-(the frame and the route dispatch), Home, Settings, the bar, and
+(the frame and the route dispatch), Home, the settings modal (`ui/settings/`,
+which draws the settings tab's own rows through the `nativeSettings` slot), the bar, and
 `DomainProviders` (`ui/context.tsx`), the one place that nests every domain's
 provider and fills their slots. The factories that build every reader and
 store (`model/content.ts`, `model/state.ts`, `obsidian/vault.ts`) are here too.
@@ -263,13 +278,26 @@ has a copy of. So the writes follow four rules:
 1. **One mutation is one file write.** `StateVault` exposes a single atomic
    read-modify-write (`Vault.process`) and nothing else.
 2. **A reader degrades; a writer refuses.** A malformed fence reads as absent.
-   But a writer that cannot parse a note's frontmatter **throws**, because
-   writing `{}` back would delete what the user typed.
+   But a writer that cannot parse a note's frontmatter, or a fence it is about
+   to rewrite, **throws**, because writing `{}` or an empty list back would
+   delete what the user typed. A store reads its fence with the `*ForWrite`
+   parser (`platform/store/fenceForWrite.ts`, MYDND-369), never the reader's.
 3. **The writers use the `yaml` package**, both ways, and quote every string
    they write.
 4. **A note's name is its identity; there are no uuids.** A campaign *is* its
    note's name. A renamed note is rebound, and a lookup that finds nothing is
    handled wherever it is called.
+
+**A higher domain describes a change to a character's bag; the inventory
+decides it (MYDND-371).** The character note is the aggregate. A use case that
+changes more than one thing in a bag, as a shop's trade or a transfer's
+sender does, hands `inventory.apply` a command: what must hold (a row still
+has *n*, the purse can pay *x*) and relative changes (add, remove *n*,
+pay, receive, set fields). The store checks and applies all of it in one write,
+against the note as it is then, and answers a refusal sentence or the new bag.
+A use case that composes `updateItem`, `removeItem` and `updateCurrency` from
+its own earlier read writes back what it read, and stops half done when one
+of the writes fails.
 
 `data.json` holds the plugin's settings and nothing else. A campaign's rules
 live in the campaign's note.
@@ -289,9 +317,10 @@ Content and state are Markdown notes, in two tiers:
 
 Three things bite here:
 
-- **Never call a reader's `list()`, `byId()` or `byName()` in a render.** Each
-  walks every note in the vault. Go through `useCatalogRows`, which memoises
-  per vault generation, and find a row with `rows.find(...)`.
+- **A catalog caches its own rows** (MYDND-374), against the vault's change
+  journal, and walks its folders again only when a note under them changed:
+  `byId` and `byName` are map lookups anywhere. A list read in a render still
+  goes through `useCatalogRows`, which is what re-renders the page.
 - **Frontmatter is not typed the way it looks.** `concentration: yes` is the
   string `"yes"`, and `cr: 1/4` is `"1/4"`, which `Number()` turns into `NaN`.
   Coerce through `platform/model/catalog.ts`'s helpers.

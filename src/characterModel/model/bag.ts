@@ -57,9 +57,18 @@ export function sortDdbItems(items: readonly SheetItem[]): SheetItem[] {
 export const isEssence = (item: InventoryItem): boolean =>
   Boolean(item.essence_id) || /\bessence\b/i.test(item.component_id || item.name || '')
 
-/** What a row is called: the player's own name, then the catalog's, then its id. */
+/**
+ * What a row is called: the player's own name, then the catalog's, then its
+ * id. `null` for a row with none of them, which the Atlas mirror leaves out
+ * rather than list as "Item" (MYDND-388).
+ */
+export function rowName(item: InventoryItem, catalogName?: string | null): string | null {
+  return item.custom_name || catalogName || item.name || item.magic_item_id || item.content_item_id || item.component_id || null
+}
+
+/** `rowName`, with "Item" for a row that has none. */
 export function rowLabel(item: InventoryItem, catalogName?: string | null): string {
-  return item.custom_name || catalogName || item.name || item.magic_item_id || item.content_item_id || item.component_id || 'Item'
+  return rowName(item, catalogName) ?? 'Item'
 }
 
 // ---------------------------------------------------------------------------

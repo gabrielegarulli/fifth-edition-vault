@@ -156,41 +156,280 @@ export function preprocessTags(value: string): string {
 }
 
 /**
+ * One requirement inside a prerequisite entry: its rendered text and, for an
+ * ability score, the scores, so alternatives can merge into one clause.
+ */
+interface PrerequisitePart {
+  text: string
+  abilities?: { name: string; score: string }[]
+}
+
+/** One prerequisite entry: its parts, and whether it holds a key not read. */
+interface PrerequisiteAlternative {
+  parts: PrerequisitePart[]
+  /** A key `prerequisiteParts` does not read (`other`, `campaign`, …) was dropped. */
+  partial: boolean
+}
+
+/**
+ * The prerequisite keys `prerequisiteParts` reads. `campaign` is read and
+ * says nothing (MYDND-354): the setting is not a character's requirement, and
+ * the engine prints nothing for it either. `exclusiveFeatCategory` and
+ * `featCategory` stay unread: they do ask something, and the engine prints
+ * nothing for them.
+ */
+const READ_PREREQUISITE_KEYS = new Set([
+  'level', 'ability', 'race', 'feature', 'proficiency', 'spellcasting', 'spellcastingFeature',
+  'spellcasting2020', 'feat', 'background', 'other', 'otherSummary', 'special', 'campaign',
+])
+
+/**
+ * "A", "A or B", "A, B, or C".
+ *
+ * @param items The alternatives.
+ * @returns Them joined with "or".
+ */
+function joinOr(items: readonly string[]): string {
+  if (items.length <= 1) return items[0] ?? ''
+  if (items.length === 2) return `${items[0]} or ${items[1]}`
+  return `${items.slice(0, -1).join(', ')}, or ${items[items.length - 1]}`
+}
+
+/**
+ * "Strength or Dexterity 13+", or "Strength 13+ or Dexterity 15+" when the
+ * scores differ.
+ *
+ * @param abilities The alternative scores.
+ * @returns One ability clause.
+ */
+function abilityText(abilities: readonly { name: string; score: string }[]): string {
+  const scores = new Set(abilities.map(ability => ability.score))
+  if (scores.size === 1) return `${joinOr(abilities.map(ability => ability.name))} ${abilities[0].score}+`
+  return joinOr(abilities.map(ability => `${ability.name} ${ability.score}+`))
+}
+
+/**
+ * One entry of a feat's prerequisite array, as the parts it requires together.
+ *
+ * @param entry One prerequisite entry.
+ * @returns Its parts, each already rendered, and whether a key was left unread.
+ */
+function prerequisiteAlternative(entry: Record<string, unknown>): PrerequisiteAlternative {
+  return {
+    parts: prerequisiteParts(entry),
+    partial: Object.keys(entry).some(key => !READ_PREREQUISITE_KEYS.has(key)),
+  }
+}
+
+/**
+ * "Elf", with its first letter capitalised, as the engine writes a race.
+ *
+ * @param value Text.
+ * @returns It with a capital first letter.
+ */
+function capitalised(value: string): string {
+  return `${value.charAt(0).toUpperCase()}${value.slice(1)}`
+}
+
+/**
+ * One proficiency a prerequisite asks, as dnd-rules-engine's
+ * `proficiencyText` writes it: `{armor: "medium"}` is "Proficiency with
+ * medium armor" (MYDND-354).
+ *
+ * @param kind The proficiency's key: `armor`, `weapon`, `skill`, …
+ * @param value Its name, or names (alternatives).
+ * @returns The rendered requirement.
+ */
+function proficiencyText(kind: string, value: unknown): string {
+  const names = (Array.isArray(value) ? value : [value]).map(name => String(name).split('|')[0])
+  switch (kind) {
+    case 'armor':
+      return `Proficiency with ${joinOr(names.map(name => (name === 'shield' ? 'shields' : `${name} armor`)))}`
+    case 'weapon':
+    case 'weaponGroup':
+      return `Proficiency with ${joinOr(names.map(name => `${name} weapons`))}`
+    case 'skill':
+      return `Proficiency in ${joinOr(names.map(name => name.replace(/\b\w/g, letter => letter.toUpperCase())))}`
+    case 'tool':
+      return `Proficiency with ${joinOr(names)}`
+    default:
+      return `Proficiency with ${joinOr(names)} ${kind}`
+  }
+}
+
+/**
+ * A feat's `proficiency` prerequisite array, mirroring dnd-rules-engine's
+ * `proficienciesText` (MYDND-363): separate objects in the array are
+ * alternatives (OR), while multiple keys inside one object are required
+ * together (AND). When every object asks for a single key of the same kind
+ * (Inscription Adept's three tools), collapse them into one `proficiencyText`.
+ *
+ * @param list Raw `proficiency` array from one prerequisite entry.
+ * @returns The rendered proficiency requirement, or an empty string.
+ */
+function proficienciesText(list: readonly unknown[]): string {
+  const entries = list
+    .filter(isRecord)
+    .map(proficiency => Object.entries(proficiency))
+    .filter(pairs => pairs.length > 0)
+  if (entries.length === 0) return ''
+  if (entries.every(pairs => pairs.length === 1) && new Set(entries.map(pairs => pairs[0][0])).size === 1) {
+    const kind = entries[0][0][0]
+    const values: unknown[] = entries.flatMap(pairs => {
+      const value = pairs[0][1]
+      return Array.isArray(value) ? (value as unknown[]) : [value]
+    })
+    return proficiencyText(kind, values)
+  }
+  return joinOr(entries.map(pairs => pairs.map(([kind, value]) => proficiencyText(kind, value)).join(' and ')))
+}
+
+/**
+ * The parts one prerequisite entry requires together, in the order and the
+ * words of dnd-rules-engine's `featPrerequisiteParts` (MYDND-354, MYDND-363):
+ * change one, change the other.
+ *
+ * @param entry One prerequisite entry.
+ * @returns Its parts, each already rendered.
+ */
+function prerequisiteParts(entry: Record<string, unknown>): PrerequisitePart[] {
+  const parts: PrerequisitePart[] = []
+  if (typeof entry.level === 'number' && entry.level) parts.push({ text: `Level ${entry.level}+` })
+  else if (isRecord(entry.level)) {
+    // Dragonlance's `{level: 1, class: {name: "Sorcerer"}}`: that class's level, not any.
+    const className = isRecord(entry.level.class) ? stringValue(entry.level.class.name) : undefined
+    parts.push({ text: className ? `Level ${String(entry.level.level)} ${className}` : `Level ${String(entry.level.level)}+` })
+  }
+  if (Array.isArray(entry.ability)) {
+    // Each object, and each key in one, is an alternative (MYDND-351):
+    // `[{str:13},{dex:13}]` is "Strength or Dexterity 13+", not both.
+    const abilities: { name: string; score: string }[] = []
+    for (const requirement of entry.ability) {
+      if (!isRecord(requirement)) continue
+      for (const [ability, score] of Object.entries(requirement)) {
+        abilities.push({ name: ABILITY_NAMES[ability] ?? ability, score: String(score) })
+      }
+    }
+    if (abilities.length > 0) parts.push({ text: abilityText(abilities), abilities })
+  }
+  if (Array.isArray(entry.race)) {
+    // A string is this importer's own shorthand; 5etools writes `{name, displayEntry, subrace}`.
+    const races = entry.race
+      .map(race => {
+        if (typeof race === 'string') return race ? capitalised(race) : ''
+        if (!isRecord(race)) return ''
+        // Keep `displayEntry` verbatim ("a Small race"); only capitalise bare `name` (MYDND-363).
+        const display = stringValue(race.displayEntry)
+        const name = stringValue(race.name)
+        const base = display ?? (name ? capitalised(name) : '')
+        if (!base) return ''
+        const subrace = stringValue(race.subrace)
+        return subrace ? `${base} (${subrace})` : base
+      })
+      .filter(Boolean)
+    if (races.length > 0) parts.push({ text: preprocessFeatTags(joinOr(races)) })
+  }
+  const feature = prerequisiteValue(entry.feature, true)
+  if (feature) parts.push({ text: preprocessFeatTags(feature) })
+  if (Array.isArray(entry.proficiency)) {
+    const text = proficienciesText(entry.proficiency)
+    if (text) parts.push({ text: preprocessFeatTags(text) })
+  }
+  if (entry.spellcastingFeature || entry.spellcasting2020) {
+    parts.push({ text: 'Spellcasting or Pact Magic feature' })
+  } else if (entry.spellcasting) {
+    // 2014 `spellcasting: true` is "The ability to cast at least one spell" (PHB),
+    // distinct from the 2024 class-feature gate (MYDND-363).
+    parts.push({ text: 'The ability to cast at least one spell' })
+  }
+  if (Array.isArray(entry.feat)) {
+    // `spellfire spark|frhof`: the name is the first segment, as the engine writes it.
+    const feats = entry.feat
+      .filter((feat): feat is string => typeof feat === 'string')
+      .map(feat => feat.split('|')[0])
+      .filter(Boolean)
+      .map(name => `${name.charAt(0).toUpperCase()}${name.slice(1)} feat`)
+    if (feats.length > 0) parts.push({ text: preprocessFeatTags(joinOr(feats)) })
+  }
+  if (Array.isArray(entry.background)) {
+    const backgrounds = entry.background
+      .map(background => (typeof background === 'string' ? background : isRecord(background) ? stringValue(background.name) ?? stringValue(background.displayEntry) ?? '' : ''))
+      .filter(Boolean)
+      .map(name => `${name} background`)
+    if (backgrounds.length > 0) parts.push({ text: preprocessFeatTags(joinOr(backgrounds)) })
+  }
+  // Aberrant Dragonmark's "No other dragonmark".
+  if (typeof entry.other === 'string' && entry.other) parts.push({ text: preprocessFeatTags(entry.other) })
+  // A replacement fighting style's `{entry: 'When Gaining the Level 2 Paladin …', entrySummary}`.
+  const summary = isRecord(entry.otherSummary)
+    ? stringValue(entry.otherSummary.entry) ?? stringValue(entry.otherSummary.entrySummary)
+    : stringValue(entry.otherSummary)
+  if (summary) parts.push({ text: preprocessFeatTags(summary) })
+  // Not the engine's: no 5etools feat has one, but a homebrew file may.
+  const special = prerequisiteValue(entry.special, false)
+  if (special) parts.push({ text: preprocessFeatTags(special) })
+  return parts
+}
+
+/**
+ * The alternatives as one line, as dnd-rules-engine's
+ * `joinPrerequisiteAlternatives` writes them on `export:lore` (MYDND-346,
+ * mirrored here by MYDND-351): change one, change the other.
+ *
+ * What every alternative shares comes first, and only what differs is joined
+ * with "or". Athlete's `[{level:4, ability:[{str:13}]}, {level:4,
+ * ability:[{dex:13}]}]` reads "Level 4+, Strength or Dexterity 13+", not
+ * "Level 4+, Strength 13+; Level 4+, Dexterity 13+". An alternative of several
+ * parts is joined with "; or", so its own commas stay inside it.
+ *
+ * @param alternatives Each entry's parts, and whether it held a key left unread.
+ * @returns The prerequisite line, or an empty string.
+ */
+function joinPrerequisiteAlternatives(alternatives: readonly PrerequisiteAlternative[]): string {
+  const read = alternatives
+    .map(({ parts, partial }) => ({
+      parts: parts.filter((part, i) => part.text && parts.findIndex(other => other.text === part.text) === i),
+      partial,
+    }))
+    .filter(({ parts }) => parts.length > 0)
+  const alts = read.map(({ parts }) => parts)
+  if (alts.length === 0) return ''
+  if (alts.length === 1) return alts[0].map(part => part.text).join(', ')
+
+  const shared = alts[0].filter(part => alts.every(alt => alt.some(other => other.text === part.text)))
+  const sharedText = new Set(shared.map(part => part.text))
+  const head = shared.map(part => part.text)
+  const remaining = read.map(({ parts, partial }) => ({ parts: parts.filter(part => !sharedText.has(part.text)), partial }))
+
+  // One alternative asks for nothing past the shared parts: those are the
+  // requirement. Not when it held a key left unread: Spellfire Adept's
+  // `{level: 4, feat: [...]}` read without its feat would make the line
+  // easier than the book's.
+  if (remaining.some(({ parts, partial }) => parts.length === 0 && !partial)) return head.join(', ')
+  const rest = remaining.map(({ parts }) => parts).filter(parts => parts.length > 0)
+  if (rest.length === 0) return head.join(', ')
+
+  let tail: string
+  if (rest.every(parts => parts.length === 1 && parts[0].abilities)) {
+    tail = abilityText(rest.flatMap(parts => parts[0].abilities ?? []))
+  } else if (rest.every(parts => parts.length === 1)) {
+    tail = joinOr([...new Set(rest.map(parts => parts[0].text))])
+  } else {
+    tail = rest.map(parts => parts.map(part => part.text).join(', ')).join('; or ')
+  }
+  return [...head, tail].join(', ')
+}
+
+/**
  * Converts all prerequisite alternatives into display text.
  *
- * @param value Raw 5etools prerequisite array.
- * @returns Human-readable prerequisite text joined across prerequisite groups.
+ * @param value Raw 5etools prerequisite array: any one entry suffices, and
+ *   every part of an entry is required.
+ * @returns Human-readable prerequisite text.
  */
 export function prerequisiteText(value: unknown): string {
   if (!Array.isArray(value)) return ''
-  return value
-    .map(item => {
-      if (!item || typeof item !== 'object') return ''
-      const entry = item as Record<string, unknown>
-      const parts: string[] = []
-      if (typeof entry.level === 'number') parts.push(`Level ${entry.level}+`)
-      if (Array.isArray(entry.ability)) {
-        parts.push(
-          entry.ability
-            .map(requirement => {
-              if (!requirement || typeof requirement !== 'object') return ''
-              return Object.entries(requirement as Record<string, unknown>)
-                .map(([ability, score]) => `${ABILITY_NAMES[ability] ?? ability} ${score}+`)
-                .join(' or ')
-            })
-            .filter(Boolean)
-            .join(', '),
-        )
-      }
-      if (entry.spellcasting === true) parts.push('Spellcasting feature')
-      for (const key of ['feature', 'race', 'background', 'proficiency', 'special']) {
-        const text = prerequisiteValue(entry[key], key === 'feature')
-        if (text) parts.push(text)
-      }
-      return preprocessFeatTags(parts.join(', '))
-    })
-    .filter(Boolean)
-    .join('; ')
+  return joinPrerequisiteAlternatives(value.filter(isRecord).map(prerequisiteAlternative))
 }
 
 /**
@@ -298,15 +537,14 @@ function textFromEntries(entries: unknown): string {
 function prerequisiteValue(value: unknown, feature: boolean): string {
   if (typeof value === 'string') return feature ? `${value} feature` : value
   if (!Array.isArray(value)) return ''
-  const text = value
+  const text = joinOr(value
     .map(item => {
       if (typeof item === 'string') return item
       if (!item || typeof item !== 'object') return ''
       const entry = item as Record<string, unknown>
       return stringValue(entry.name) ?? stringValue(entry.displayName) ?? ''
     })
-    .filter(Boolean)
-    .join(' or ')
+    .filter(Boolean))
   return feature && text ? `${text} feature` : text
 }
 

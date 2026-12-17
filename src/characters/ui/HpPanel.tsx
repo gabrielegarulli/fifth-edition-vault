@@ -95,12 +95,13 @@ export function HpPanel({
           {max === null ? '' : ` / ${max}`}
         </span>
         {temp > 0 ? (
-          <span className="rounded-full bg-obs-blue/15 px-2 py-0.5 font-mono font-semibold tabular-nums text-obs-blue">
+          <span className="look-temp-chip rounded-full px-2 py-0.5 font-mono font-semibold tabular-nums">
             +{temp} temp
           </span>
         ) : null}
         {vitals.dead ? (
-          <span className="badge text-obs-red">Dead</span>
+          // Exhaustion 6 is death too (MYDND-310), and the badge says which.
+          <span className="badge text-obs-red">{vitals.exhaustion >= 6 ? 'Dead · Exhaustion 6' : 'Dead'}</span>
         ) : vitals.stable ? (
           <span className="badge text-obs-green">Stable</span>
         ) : vitals.down ? (
@@ -119,7 +120,7 @@ export function HpPanel({
           aria-label="Hit points"
         >
           <div className={`h-full ${tone}`} style={{ width: `${fraction * 100}%` }} />
-          {tempFraction > 0 ? <div className="h-full bg-obs-blue" style={{ width: `${tempFraction * 100}%` }} /> : null}
+          {tempFraction > 0 ? <div className="look-temp-fill h-full" style={{ width: `${tempFraction * 100}%` }} /> : null}
         </div>
       )}
 
@@ -187,14 +188,14 @@ export function HpPanel({
           <Rollable value="1d20" label="Death saving throw" character={character} />
           <span className="flex items-center gap-1">
             <span className="text-smallest text-muted">Successes</span>
-            <span className="tabular-nums text-obs-green">
+            <span className="look-ink-healing tabular-nums">
               {'●'.repeat(vitals.deathSaves.successes)}
               {'○'.repeat(3 - vitals.deathSaves.successes)}
             </span>
           </span>
           <span className="flex items-center gap-1">
             <span className="text-smallest text-muted">Failures</span>
-            <span className="tabular-nums text-obs-red">
+            <span className="look-ink-damage tabular-nums">
               {'●'.repeat(vitals.deathSaves.failures)}
               {'○'.repeat(3 - vitals.deathSaves.failures)}
             </span>

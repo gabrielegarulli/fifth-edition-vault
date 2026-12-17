@@ -11,7 +11,8 @@ import {
 } from '../../compendium'
 import type { SpellRow } from '../../compendium'
 import { Chevron } from './BestiaryCards'
-import { SCHOOL_ART, SCHOOL_CLIP, SCHOOL_SPLATTER, type SchoolIconName } from '../../platform/host'
+import { ArtMark, SCHOOL_ART, type SchoolIconName, useSchoolArt } from '../../platform/host'
+import { usePageView } from './PageSheet'
 
 /**
  * The spell catalog's list shapes (MYDND-66): a card on a shelf when the pane is
@@ -21,29 +22,6 @@ import { SCHOOL_ART, SCHOOL_CLIP, SCHOOL_SPLATTER, type SchoolIconName } from '.
  * `.bst` root, as the Bestiary and Feats are.
  */
 
-const uris = new Map<SchoolIconName, string>()
-
-/**
- * A school's icon as an `<img>` source: the shared splatter in the school's
- * colour, its white glyph on top. Built once per school and kept, so a list of a
- * thousand rows hands the browser nine distinct images, not a thousand SVGs.
- * A `data:` URI, not a file: a release ships `main.js`, `styles.css` and
- * `manifest.json` and nothing else.
- */
-function iconUri(name: SchoolIconName): string {
-  const known = uris.get(name)
-  if (known) return known
-  const { color, glyph } = SCHOOL_ART[name]
-  const svg =
-    '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 340 340">' +
-    `<g fill="${color}" clip-path="url(#c)">${SCHOOL_SPLATTER}</g>` +
-    `<path fill="#F9FAFA" d="${glyph}"/>` +
-    `<defs><clipPath id="c"><path fill="#fff" d="${SCHOOL_CLIP}"/></clipPath></defs></svg>`
-  const uri = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
-  uris.set(name, uri)
-  return uri
-}
-
 /** `Evocation` → `evocation`, when there is an icon for it. A stray code has none. */
 export function schoolIconName(school: string | null): SchoolIconName | null {
   const key = schoolLabel(school).toLowerCase()
@@ -51,19 +29,16 @@ export function schoolIconName(school: string | null): SchoolIconName | null {
 }
 
 /**
- * The school's icon — or, for a school with no icon (a stray code like `EN`),
- * the canvas's own drawing: its first two letters in a circle.
+ * The school's icon: the shared splatter in the school's colour with its white
+ * glyph (MYDND-66), or as the user restyled it (MYDND-357): their colour, a
+ * disc or the glyph alone, a Lucide icon or a vault image in place of the
+ * glyph. For a school with no icon (a stray code like `EN`), the canvas's own
+ * drawing: its first two letters in a circle.
  */
 export function SchoolIcon({ school, size }: { school: string | null; size?: 'xs' | 'sm' | 'lg' }) {
   const name = schoolIconName(school)
   const sized = size ? ` bst-school--${size}` : ''
-  if (name) {
-    return (
-      <span aria-hidden="true" className={`bst-school${sized}`}>
-        <img src={iconUri(name)} alt="" />
-      </span>
-    )
-  }
+  if (name) return <KnownSchoolIcon name={name} className={`bst-school${sized}`} />
   const code = schoolLabel(school).replace(/[^A-Za-z]/g, '').slice(0, 2).toUpperCase() || '—'
   return (
     <span aria-hidden="true" className={`bst-token bst-token--code${size ? ` bst-token--${size}` : ''}`}>
@@ -72,26 +47,35 @@ export function SchoolIcon({ school, size }: { school: string | null; size?: 'xs
   )
 }
 
+function KnownSchoolIcon({ name, className }: { name: SchoolIconName; className: string }) {
+  const { color, style, icon } = useSchoolArt(name, SCHOOL_ART[name])
+  return <ArtMark color={color} style={style} icon={icon} className={className} />
+}
+
 export function SpellCard({ spell, selected, onOpen }: { spell: SpellRow; selected: boolean; onOpen: () => void }) {
   const school = schoolLabel(spell.school)
   const line = cardLine(spell)
   const pips = componentPips(spell.components)
   const lit = pips.filter(p => p.on).map(p => p.label)
   const cast = [shortTime(spell.castingTime), shortRange(spell.range)].filter(Boolean).join(' · ')
+  // The fields the Spells page's sheet leaves on (MYDND-357); all of them by default.
+  const { shows } = usePageView()
+  const kind = kindLine({ ...spell, classes: shows('classes') ? spell.classes : [] }, shows('kind') ? school : '')
   return (
     <button type="button" onClick={onOpen} aria-pressed={selected} className="bst-plain bst-card bst-card--spell">
       {/* The header: icon, then the name over the school and classes, ruled off
           from the rest of the card (MYDND-69). */}
       <span className="bst-card-top bst-card-head">
-        <SchoolIcon school={spell.school} />
+        {shows('school') ? <SchoolIcon school={spell.school} /> : null}
         <span className="bst-card-names">
           <span className="bst-card-name">{spell.name}</span>
-          <span className="bst-card-kind">{kindLine(spell, school)}</span>
+          {kind ? <span className="bst-card-kind">{kind}</span> : null}
         </span>
       </span>
-      {cast && <span className="bst-card-cast">{cast}</span>}
-      {line && <span className="bst-card-stats">{line}</span>}
+      {shows('facts') && cast ? <span className="bst-card-cast">{cast}</span> : null}
+      {shows('facts') && line ? <span className="bst-card-stats">{line}</span> : null}
       <span className="bst-card-foot">
+        {shows('components') ? (
         <span role="img" aria-label={lit.length ? `Components: ${lit.join(', ')}` : 'No components'} className="bst-pips">
           {pips.map(p => (
             <span key={p.label} aria-hidden="true" className={p.on ? 'bst-pip bst-pip--comp bst-pip--on' : 'bst-pip bst-pip--comp'}>
@@ -99,6 +83,7 @@ export function SpellCard({ spell, selected, onOpen }: { spell: SpellRow; select
             </span>
           ))}
         </span>
+        ) : null}
         <span className="bst-spacer" />
         {spellFlagsOf(spell).map(f => (
           <span key={f.text} className={`bst-flag bst-flag--${f.tone}`}>

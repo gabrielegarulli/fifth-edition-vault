@@ -6,6 +6,7 @@ import type { SpellRow } from '../../../compendium'
 import { classData, type ClassSource } from '../draft'
 
 import { asList } from './shared'
+import { progressionCountAt } from './optionalFeatures'
 
 // Eldritch Invocations: the count, the options, their targets.
 // One module of the builder's choices (MYDND-197); index.ts says what the folder is.
@@ -15,10 +16,15 @@ import { asList } from './shared'
  *
  * Both spellings of the column count: the 2024 table says `Invocations`, the
  * 2014 one `Invocations Known`. The plugin read both itself from MYDND-29;
- * VAULT-243 moved that rule into `@vault/derive`'s `invocationsAtLevel`.
+ * VAULT-243 moved that rule into `@vault/derive`'s `invocationsAtLevel`. With
+ * neither, an `EI` entry of the class's `optionalfeatureProgression` answers.
  */
 export function invocationCountAt(source: ClassSource | null, level: number): number {
-  return source ? invocationsAtLevel(classData(source), level) : 0
+  if (!source) return 0
+  const data = classData(source)
+  // A 5etools import whose table has no Invocations column still says the
+  // count in its `optionalfeatureProgression` (MYDND-335).
+  return invocationsAtLevel(data, level) || progressionCountAt(data.data, 'EI', level)
 }
 
 // --- Invocations --------------------------------------------------------------

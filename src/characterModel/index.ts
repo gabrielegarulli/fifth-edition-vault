@@ -13,6 +13,7 @@ export {
   type PickerOption,
   pouchGp,
   rowLabel,
+  rowName,
   sortDdbItems,
   splitBag,
 } from './model/bag'
@@ -48,22 +49,43 @@ export {
   type AddItemInput,
   type CharacterInventory,
   type EquipInput,
+  extractInventoryForWrite,
   extractInventoryFromNote,
+  type FitInput,
+  type FittedModification,
   generateItemId,
   type HydratedRow,
   hydrateRow,
   type InventoryCatalogs,
+  type InventoryChange,
+  type InventoryCommand,
   type InventoryCurrency,
   type InventoryItem,
+  type InventoryRequirement,
   type Quirk,
   type ToggleInput,
   type TransferInput,
   type UnequipInput,
   writeInventoryToNote,
 } from './model/inventory'
+export {
+  addCoins,
+  breakIntoCoins,
+  emptyCurrency,
+  receiveCp,
+  spendCp,
+  type SpendResult,
+} from './model/coins'
 export { isLocalId, mintLocalId } from './model/localId'
 export { companionView, parseSpeed, tamerLevelOf } from './model/sheet/companion'
-export { itemDataSource, preloadCatalogs } from './model/sheet/equipment'
+export { armourTypeOf, type EquippedRow, type ItemBenefitOpts, itemDataSource, preloadCatalogs } from './model/sheet/equipment'
+export type {
+  SheetRules,
+  WornFeatureNumbers,
+  WornFeatureResolver,
+  WornFeatures,
+  WornFeatureSource,
+} from './model/sheet/wornFeatures'
 export { featureSources, picksAt } from './model/sheet/features'
 export { beastForms, druidLevel, formFromStatblock, wildShapeRules, type WildShapeRules } from './model/sheet/wildShape'
 export {
@@ -126,6 +148,8 @@ export {
   OVERRIDE_MIN,
   readAdjustments,
   readOverrides,
+  readHpMaxOverride,
+  HP_MAX_OVERRIDE_MAX,
 } from './model/vaultCharacter/adjustments'
 export {
   type CharacterDetails,
@@ -145,8 +169,11 @@ export {
   type DefenseType,
   emptyVitals,
   endConcentration,
+  exhaustionD20Penalty,
+  extractVitalsForWrite,
   extractVitalsFromNote,
   heal,
+  MAX_EXHAUSTION,
   hurtFamiliar,
   longRest,
   recordDeathSave,
@@ -155,7 +182,9 @@ export {
   restoreUses,
   revertShape,
   seedFromSheet,
+  setConcentration,
   setDefense,
+  setExhaustion,
   setInspiration,
   setTemp,
   setXp,

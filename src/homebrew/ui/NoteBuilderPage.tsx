@@ -13,7 +13,7 @@ import { formProblems, readBackProblems } from '../model/check'
 import { nameClash, suggestName, type NamedRow } from '../model/destination'
 import { buildNote, slugOf } from '../model/emit'
 import { emptyForm, prefilledForm, type BuilderForm } from '../model/forms'
-import { BUILDER_CATALOG, BUILDER_LABEL, isBuilderKind, type BuilderKind } from '../model/kinds'
+import { BUILDER_CATALOG, BUILDER_LABEL, DESCRIPTION_LABEL, isBuilderKind, type BuilderKind } from '../model/kinds'
 import { loadNote } from '../model/parse'
 import { useHomebrew } from './context'
 import { TextArea, TextField } from './fields'
@@ -49,6 +49,7 @@ const CATALOG_PAGE: Readonly<Record<BuilderKind, string | null>> = {
   background: '/backgrounds',
   subclass: '/classes',
   language: '/languages',
+  monster: '/monsters',
 }
 
 /** The kinds whose text comes before a list the form writes: what the description field says it is. */
@@ -272,11 +273,11 @@ function Builder({ kind, prefill, edit }: { kind: BuilderKind; prefill: string; 
       ) : null}
       <KindFields form={form} set={set} suggestions={suggestions} />
       <TextArea
-        label={INTRO_HINT[kind] ? 'Introduction' : 'Description'}
-        rows={INTRO_HINT[kind] ? 2 : 6}
+        label={DESCRIPTION_LABEL[kind]}
+        rows={kind === 'monster' ? 4 : INTRO_HINT[kind] ? 2 : 6}
         value={form.description}
         onChange={description => set({ description })}
-        hint={INTRO_HINT[kind] ?? 'Markdown, shown as the note’s text.'}
+        hint={kind === 'monster' ? 'Optional Markdown placed below the stat block.' : (INTRO_HINT[kind] ?? 'Markdown, shown as the note’s text.')}
       />
     </form>
   )

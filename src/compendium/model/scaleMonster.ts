@@ -487,12 +487,14 @@ export function scaleStatblock(
 
   // 5. Scale AC (after DPR so DEX priority stays with attacks/damage).
   let ac: number | string | undefined = fence.ac
-  const origAc = parsePlainInt(fence.ac)
+  const acNoted = typeof fence.ac === 'string' ? /^\s*(\d+)\s*(\([^()]+\))\s*$/.exec(fence.ac) : null
+  const origAc = acNoted ? Number(acNoted[1]) : parsePlainInt(fence.ac)
+  const acNote = acNoted ? acNoted[2] : null
   if (origAc !== null) {
     const idealAcIn = crToIdealAc(crIn)
     const idealAcOut = crToIdealAc(crOut)
     const targetAc = Math.max(1, scaledToRatio(origAc, idealAcIn, idealAcOut))
-    if (stats && origStats && !modifiedAbilities.has('dex')) {
+    if (stats && origStats && !modifiedAbilities.has('dex') && acNote === null) {
       const origDex = abilityMod(origStats[1])
       // Only shift DEX for AC on unarmored creatures (`10 + DEX`) so armored
       // monsters do not gain spurious Dexterity from plate or natural armor.
@@ -504,7 +506,7 @@ export function scaleStatblock(
         }
       }
     }
-    ac = targetAc
+    ac = acNote ? `${targetAc} ${acNote}` : targetAc
   }
 
   // 6. Propagate ability modifier deltas (str, dex, int, wis, cha) to saves, skills, passive, and initiative.

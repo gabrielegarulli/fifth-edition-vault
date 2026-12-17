@@ -1,6 +1,7 @@
 // The loadout overlay: what a character wears, laid over its sheet on every read.
 import { resolveDefenseGrants } from '@vault/derive/defenseGrants.js'
 import { deriveCharacterSheet } from '@vault/derive/deriveCharacterSheet.js'
+import { applicableEffects, type Effect } from '@vault/derive/effects.js'
 import { itemBenefitsApply } from '@vault/derive/itemBenefits.js'
 import { acBonusApplies, vaultArmorPenaltyEffects } from '@vault/derive/vaultDerive.js'
 import { deriveWeaponActions } from '@vault/derive/weaponActions.js'
@@ -8,6 +9,7 @@ import { deriveWeaponActions } from '@vault/derive/weaponActions.js'
 import { parseCast } from '../../compendium'
 import type { AttackSwing, Sheet, SheetAttack, SheetDefense, SheetItemCast } from './sheet/sheet'
 import { equippedRows, preloadCatalogs, type EquippedRow, type ItemDataSource } from './sheet/equipment'
+import type { WornFeatureResolver, WornFeatures, WornFeatureSource } from './sheet/wornFeatures'
 import { INVENTORY_FENCE, parseInventory, type CharacterInventory, type InventoryCatalogs } from './inventory'
 import { extractVitalsFromNote } from './vitals'
 import { readVaultCharacterFromNote, type VaultCharacterJson } from './vaultCharacter/fence'
@@ -62,7 +64,14 @@ export interface OverlayContext {
    * attunement. Off when no campaign says so, which is the old behaviour.
    */
   loadoutSystem?: boolean
+  /**
+   * What wearing something does that no item's note says (MYDND-345), already
+   * loaded. A Vault character's only: it is read off the character's own choices.
+   */
+  features?: WornFeatureResolver | null
 }
+
+const NO_FEATURES: WornFeatures = { effects: [] }
 
 /** `deriveCharacterSheet`'s answers this file reads. */
 interface DerivedEquipment {
@@ -136,6 +145,7 @@ type MasteredWeapon = NonNullable<VaultCharacterJson['masteredWeapons']>[number]
 interface UnarmedStrike {
   name: string
   attackBonus: number
+  damageBonus: number
   dmgToken: string | null
   dmgFlat: number | null
   damageType: string | null
@@ -153,7 +163,7 @@ export async function overlayNote(
   noteText: string,
   source: ItemDataSource | null | undefined,
   fallback?: InventoryCatalogs,
-  opts: { loadoutSystem?: boolean } = {},
+  opts: { loadoutSystem?: boolean; wornFeatures?: WornFeatureSource | null } = {},
 ): Promise<Sheet> {
   const invText = extractFence(noteText, INVENTORY_FENCE)
   const vaultJson = sheet.vault_bake ? readVaultCharacterFromNote(noteText) : null
@@ -164,6 +174,7 @@ export async function overlayNote(
     vaultJson,
     activeEffects: extractVitalsFromNote(noteText).activeEffects,
     loadoutSystem: opts.loadoutSystem,
+    features: vaultJson ? await opts.wornFeatures?.load(vaultJson) : null,
   })
 }
 
@@ -180,8 +191,14 @@ export function projectSheetWithInventory(
   sheet.worn_defenses = wornDefenses(worn, opts)
 
   if (ctx.vaultJson && sheet.vault_bake) {
-    const derived = deriveVault(ctx.vaultJson, sheet.vault_bake, worn, ctx.activeEffects ?? [], opts)
-    sheet.worn_effects = wornRollEffects(worn, opts, derived.armorPenalty)
+    const active = ctx.activeEffects ?? []
+    const features = ctx.features?.(worn, opts) ?? NO_FEATURES
+    const derived = deriveVault(ctx.vaultJson, sheet.vault_bake, worn, active, { ...opts, wornEffects: features.effects })
+    if (features.effects.length > 0) sheet.worn_defenses = wornDefenses(worn, opts, features.effects)
+    sheet.worn_effects = wornRollEffects(worn, opts, derived.armorPenalty, features.effects, [
+      ...applicableEffects(sheet.vault_bake.effects as readonly Effect[], active),
+      ...features.effects,
+    ])
     // A worn item's `sense` (Goggles of Night) is in `derived.senses`; the
     // projection's were worked out with nothing worn (MYDND-278).
     sheet.senses = derived.senses.map(s => ({ name: s.sense, range: s.range, source: s.source ?? null }))
@@ -214,6 +231,13 @@ export function projectSheetWithInventory(
       ...derived.weaponActions.flatMap(a => toAttacks(a, worn, ctx.vaultJson?.masteredWeapons, inventory.items)),
       ...subclassAttacks(ctx.vaultJson, scores.abilities, sheet.proficiency_bonus ?? 2),
       ...(derived.unarmedStrike ? [unarmedAttack(derived.unarmedStrike)] : []),
+      ...(features.rows?.({
+        abilities: scores.abilities,
+        proficiencyBonus: sheet.proficiency_bonus ?? 2,
+        unarmed: derived.unarmedStrike
+          ? { attack: derived.unarmedStrike.attackBonus, damageBonus: derived.unarmedStrike.damageBonus }
+          : null,
+      }) ?? []),
     ]
     return sheet
   }
@@ -249,7 +273,7 @@ function deriveVault(
   bake: NonNullable<Sheet['vault_bake']>,
   worn: EquippedRow[],
   activeEffects: readonly string[],
-  opts: { loadoutSystem?: boolean },
+  opts: { loadoutSystem?: boolean; wornEffects?: readonly Effect[] },
 ): DerivedEquipment {
   const derived = deriveCharacterSheet(
     {
@@ -279,10 +303,20 @@ function deriveVault(
  * the Defences tab's own resolver, given only the worn rows here, because this
  * is the one place that has them. Its `itemBenefitsApply` gate is the one
  * `ddbAc` and `deriveCharacterSheet` apply, so the tab and the AC agree about
- * whether an item counts.
+ * whether an item counts. `features` are what wearing it does besides.
  */
-function wornDefenses(worn: EquippedRow[], opts: { loadoutSystem?: boolean }): SheetDefense[] {
-  return (resolveDefenseGrants({ equippedItems: worn, loadoutSystem: opts.loadoutSystem }) as SheetDefense[]).map(g => ({
+function wornDefenses(
+  worn: EquippedRow[],
+  opts: { loadoutSystem?: boolean },
+  features: readonly Effect[] = [],
+): SheetDefense[] {
+  return (
+    resolveDefenseGrants({
+      sheet: { resolvedEffects: features },
+      equippedItems: worn,
+      loadoutSystem: opts.loadoutSystem,
+    }) as SheetDefense[]
+  ).map(g => ({
     type: g.type,
     value: g.value,
     source: g.source ?? null,
@@ -329,11 +363,17 @@ function ddbAc(sheet: Sheet, worn: EquippedRow[], opts: { loadoutSystem?: boolea
  * The sheet fed `rollModes` from feats, baked features and declared effects
  * only, so none of these marked a roll. Laid over on read, never in a fence.
  * Each is enveloped (`sourceKind`, `sourceFeatureId`) as a declared effect is.
+ *
+ * `features` join the items' own, and `others` is everything else in play: an
+ * `ignore_armor_stealth` in either waives the armour's Stealth disadvantage
+ * (MYDND-345).
  */
 function wornRollEffects(
   worn: EquippedRow[],
   opts: { loadoutSystem?: boolean },
   penalty: DerivedEquipment['armorPenalty'],
+  features: readonly Effect[] = [],
+  others: readonly Effect[] = [],
 ): Record<string, unknown>[] {
   const own = worn
     .filter(r => itemBenefitsApply(r, opts))
@@ -349,7 +389,9 @@ function wornRollEffects(
         sourceFeatureId: 'armor-penalty',
       }))
     : []
-  const stealth = worn
+  const given = features.map((e, i) => ({ ...e, sourceKind: 'item', sourceFeatureId: `worn:${e.source ?? ''}:${i}` }))
+  const quiet = [...own, ...others].some(e => (e as Effect).type === 'ignore_armor_stealth')
+  const stealth = (quiet ? [] : worn)
     .filter(r => ARMOR_TYPES.has(r.content_item?.item_type ?? '') && !!r.content_item?.data?.stealth)
     .map(r => ({
       type: 'ability_check_disadvantage',
@@ -359,7 +401,7 @@ function wornRollEffects(
       sourceKind: 'item',
       sourceFeatureId: `${r.id}:stealth`,
     }))
-  return [...own, ...armour, ...stealth]
+  return [...own, ...given, ...armour, ...stealth]
 }
 
 /**

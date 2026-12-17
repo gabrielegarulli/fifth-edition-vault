@@ -1,7 +1,7 @@
 // The vault search's state and keys (MYDND-334), shared by Home's spotlight
 // and the bar's box; and the entries it searches, read only while it is in use.
 
-import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useMemo, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
 
 import type { Compendium } from '../../compendium'
 import { useCompendium } from '../../compendium/host'
@@ -17,11 +17,37 @@ import {
   pageEntries,
   sessionEntries,
 } from '../model/entries'
-import { NOTHING_APPLIES, type LinkUse } from '../model/appliedBy'
-import { anchorOf, searchEntries, stepKind, type SearchEntry, type SearchKind } from '../model/search'
+import { appliedGroups, NOTHING_APPLIES } from '../model/appliedBy'
+import type { SearchExtensionIndex } from '../model/extension'
+import {
+  anchorOf,
+  searchEntries,
+  stepKind,
+  type LinkedGroups,
+  type Relation,
+  type SearchEntry,
+  type SearchKind,
+} from '../model/search'
+import { useSearchExtension } from './extension'
 import { useAppliedByIndex } from './useAppliedBy'
 
 const NO_ENTRIES: SearchEntry[] = []
+
+/** What the search finds, and the extension's index it took some of them from. */
+interface Found {
+  entries: SearchEntry[]
+  extension: SearchExtensionIndex | null
+}
+
+const NOTHING_FOUND: Found = { entries: NO_ENTRIES, extension: null }
+
+/** The groups an extension's anchor links, its keys turned back into entries. */
+function extensionGroups(extension: SearchExtensionIndex | null, anchor: SearchEntry, entries: readonly SearchEntry[]): LinkedGroups | null {
+  const links = extension?.linked(anchor)
+  if (!links) return null
+  const byKey = new Map(entries.map(e => [e.key, e]))
+  return links.map(({ use, keys }) => ({ use, entries: keys.flatMap(k => byKey.get(k) ?? []) }))
+}
 
 /**
  * How long the search waits after the last key before it runs. The box shows
@@ -54,19 +80,22 @@ export function compendiumRows(compendium: Compendium): CompendiumRows {
  * are gathered only once a query is typed, and again only when the vault
  * changes while one is.
  */
-export function useSearchEntries(enabled: boolean, builderKinds: readonly string[]): SearchEntry[] {
+export function useSearchEntries(enabled: boolean, builderKinds: readonly string[]): Found {
   const compendium = useCompendium()
   const { roster } = useCharacters()
   const { sessions } = useSessions()
+  const extension = useSearchExtension()
   const generation = useVaultGeneration({ match: () => enabled })
 
   const rules = useMemo(
-    () =>
-      enabled
-        ? compendiumEntries(compendiumRows(compendium))
-        : NO_ENTRIES,
+    () => {
+      if (!enabled) return NOTHING_FOUND
+      const rows = compendiumRows(compendium)
+      const index = extension?.build(rows) ?? null
+      return { entries: [...compendiumEntries(rows), ...(index?.entries ?? [])], extension: index }
+    },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- generation is what makes list() answer differently
-    [enabled, compendium, generation],
+    [enabled, compendium, extension, generation],
   )
 
   const [characters, setCharacters] = useState<{ key: number; value: SearchEntry[] } | null>(null)
@@ -87,11 +116,21 @@ export function useSearchEntries(enabled: boolean, builderKinds: readonly string
   return useMemo(
     () =>
       enabled
-        ? [...rules, ...people, ...sessionEntries(sessions), ...pageEntries(DESTINATIONS), ...builderEntries(builderKinds)]
-        : NO_ENTRIES,
+        ? {
+            entries: [...rules.entries, ...people, ...sessionEntries(sessions), ...pageEntries(DESTINATIONS), ...builderEntries(builderKinds)],
+            extension: rules.extension,
+          }
+        : NOTHING_FOUND,
     [enabled, rules, people, sessions, builderKinds],
   )
 }
+
+/**
+ * How a result was acted on (MYDND-311): the click, so `useGo` honours its
+ * modifiers (`paneTarget`: a new tab, split or window, as on a note's link),
+ * `'tab'` for a middle-click or Shift+Enter, or nothing for this pane.
+ */
+export type ActVia = ReactMouseEvent | 'tab' | null
 
 export interface VaultSearch {
   query: string
@@ -106,12 +145,12 @@ export interface VaultSearch {
   shown: SearchEntry[]
   /** The text to highlight in each name. */
   text: string
-  /** The condition or disease the query names; what links it follows the names. */
+  /** The condition, disease or component the query names; what links it follows the names. */
   anchor: SearchEntry | null
   /** What a row there because it links `anchor` does with it. */
-  relations: ReadonlyMap<string, LinkUse>
+  relations: ReadonlyMap<string, Relation>
   /** How many of the results (after the chip, before the limit) do each. */
-  relationCounts: Record<LinkUse, number>
+  relationCounts: Record<Relation, number>
   /** `anchor`'s links are still being read. */
   linkedPending: boolean
   /** The box holds text the search has not run on yet: the list shows skeleton rows. */
@@ -125,6 +164,8 @@ export interface VaultSearch {
   preview: boolean
   /** Opens the preview on a row, by mouse. */
   pick(index: number): void
+  /** Takes a row's action at once: a modified click or a middle-click (MYDND-311). */
+  actAt(index: number, via: ActVia): void
   closePreview(): void
   clear(): void
   onKeyDown(evt: KeyboardEvent<HTMLInputElement>): void
@@ -133,7 +174,8 @@ export interface VaultSearch {
 /**
  * The search's state: the query, the type chip, the highlighted row and the
  * preview. The keys are the canvas's: ↑ ↓ move, Enter opens the preview and a
- * second Enter (or Ctrl+Enter at once) takes its main action, Alt+← → steps
+ * second Enter (or Ctrl+Enter at once) takes its main action, Shift+Enter
+ * takes it in a new tab (MYDND-311), Alt+← → steps
  * the chips, Esc closes the preview, then `onEscape` (the bar closes), or
  * clears the box (Home).
  */
@@ -144,7 +186,7 @@ export function useVaultSearch({
 }: {
   /** The note builders' kinds, where the host has them (ADR 0014); else none. */
   builderKinds: readonly string[]
-  act: (entry: SearchEntry) => void
+  act: (entry: SearchEntry, via?: ActVia) => void
   /** Esc with no preview open. Without it, Esc clears the box. */
   onEscape?: () => void
 }): VaultSearch {
@@ -159,19 +201,26 @@ export function useVaultSearch({
   const typed = query.trim().length > 0
   const searched = typed ? settled : ''
   const searching = typed && settled !== query
-  const entries = useSearchEntries(searched.trim().length > 0, builderKinds)
+  const { entries, extension } = useSearchEntries(searched.trim().length > 0, builderKinds)
   const [kind, setKind] = useState<SearchKind | null>(null)
   const [sel, setSel] = useState(0)
   const [preview, setPreview] = useState(false)
 
   const anchor = useMemo(() => anchorOf(entries, searched), [entries, searched])
-  const index = useAppliedByIndex(anchor !== null)
-  const linked = anchor && index ? (index.get(anchor.name.trim().toLowerCase()) ?? NOTHING_APPLIES) : null
+  // A component's links are the extension's, known at once; a condition's are
+  // read from the notes, the first time one is named.
+  const ownLinks = useMemo(() => (anchor ? extensionGroups(extension, anchor, entries) : null), [extension, anchor, entries])
+  const conditionAnchor = anchor !== null && ownLinks === null
+  const index = useAppliedByIndex(conditionAnchor)
+  const linked = useMemo(
+    () => ownLinks ?? (anchor && index ? appliedGroups(index.get(anchor.name.trim().toLowerCase()) ?? NOTHING_APPLIES) : null),
+    [ownLinks, anchor, index],
+  )
   const result = useMemo(() => searchEntries(entries, searched, kind, linked), [entries, searched, kind, linked])
   // Every result, uncapped (asked for on MYDND-334): a kind's chip is how to narrow.
   const shown = result.results
   const relationCounts = useMemo(() => {
-    const counts: Record<LinkUse, number> = { applies: 0, counters: 0, mentions: 0 }
+    const counts: Record<Relation, number> = { applies: 0, counters: 0, mentions: 0, madeFrom: 0, cookedWith: 0, yields: 0 }
     for (const e of result.results) {
       const use = result.relations.get(e.key)
       if (use) counts[use] += 1
@@ -213,7 +262,8 @@ export function useVaultSearch({
       setSel((selectedIndex - 1 + n) % n)
     } else if (evt.key === 'Enter' && selected) {
       evt.preventDefault()
-      if (preview || evt.ctrlKey || evt.metaKey) act(selected)
+      if (evt.shiftKey) act(selected, 'tab')
+      else if (preview || evt.ctrlKey || evt.metaKey) act(selected)
       else setPreview(true)
     } else if (evt.key === 'Escape') {
       evt.preventDefault()
@@ -239,7 +289,7 @@ export function useVaultSearch({
     anchor: result.anchor,
     relations: result.relations,
     relationCounts,
-    linkedPending: anchor !== null && index === undefined,
+    linkedPending: conditionAnchor && index === undefined,
     searching,
     prefix: result.parsed.prefix,
     typed,
@@ -250,6 +300,10 @@ export function useVaultSearch({
     pick: (index: number) => {
       setSel(index)
       setPreview(true)
+    },
+    actAt: (index: number, via: ActVia) => {
+      const entry = shown[index]
+      if (entry) act(entry, via)
     },
     closePreview: () => setPreview(false),
     clear,

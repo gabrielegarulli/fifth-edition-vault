@@ -1,10 +1,9 @@
-import { mirroringVault } from './atlasMirror'
+import { mirroringVault, type MirrorCatalogs } from './atlasMirror'
 import { createCharacterStore } from './characters'
 import { createInventory } from './inventory'
-import { fromYaml } from '../../platform'
-import type { StateVault } from '../../platform'
+import { fromYaml, type StateVault } from '../../platform'
 import { createVitals } from './vitals'
-import { readSheetFromNote } from '../../characterModel'
+import { readSheetFromNote, type SheetRules } from '../../characterModel'
 
 /**
  * The three stores that write a character note: the sheet, the inventory and
@@ -24,14 +23,17 @@ export function createCharacterStores(
   // The character folder, from the plugin's live settings (MYDND-226): where a
   // character is searched for by its id. Defaults to `characters`.
   characterFolder?: () => string,
-  // The active campaign's loadout system, read live (MYDND-278): it decides
-  // which worn items the sheet counts.
-  loadoutSystem?: () => boolean,
+  // The active campaign's rules, read live (MYDND-278, MYDND-344).
+  campaignRules?: () => SheetRules,
+  // The item catalogs, so the Atlas mirror can name what the bag holds only by
+  // id (MYDND-388). A host without them still writes the mirror, with each
+  // catalog pick under its slug.
+  itemCatalogs?: MirrorCatalogs,
 ) {
-  const characterVault = mirroringVault(vault)
+  const characterVault = mirroringVault(vault, itemCatalogs)
   return {
     characters: createCharacterStore(characterVault, undefined, characterFolder),
-    inventory: createInventory(characterVault, loadoutSystem),
+    inventory: createInventory(characterVault, campaignRules),
     // The sheet reader is injected rather than imported inside `vitals.ts`,
     // which keeps that module's only YAML dependency the `yaml` package — the
     // state layer parses and serialises with one library in both directions.

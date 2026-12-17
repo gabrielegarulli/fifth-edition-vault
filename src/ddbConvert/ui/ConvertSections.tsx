@@ -16,6 +16,7 @@ import {
 } from '../../choices'
 import { buildVaultSheet, type Sheet } from '../../characterModel'
 import { Field, Section, SourceSelect } from '../../choices/host'
+import { RECONVERT_KEEPS } from '../../platform'
 import { newNoteKey, type NewNote, type NoteOutcome } from '../model/missing'
 
 /** A pick the GM made, marked as theirs rather than as a guess. */
@@ -24,7 +25,9 @@ export function picked<R>(match: Match<R>, row: R | null): Match<R> {
 }
 
 export function describeTarget(target: string | null, reconvert: boolean): string {
-  if (reconvert) return `Replaces the choices in ${target}. Its hit points, inventory and notes stay as they are.`
+  if (reconvert) {
+    return `Replaces the choices in ${target}, except ${RECONVERT_KEEPS}. Its hit points, inventory and notes stay as they are.`
+  }
   if (target) return `Converts ${target} where it sits. What the player wrote in the note is kept.`
   return 'Written as a new note in your characters folder when you convert.'
 }
@@ -264,7 +267,8 @@ export function CarriedAcross({ plan, reconvert }: { plan: ConversionPlan; recon
       </Field>
       {reconvert ? (
         <p className="bst-note bst-note--faint">
-          A re-conversion leaves hit points, inventory and coins as they are in the vault.
+          A re-conversion leaves hit points, inventory and coins as they are in the vault. It also keeps{' '}
+          {RECONVERT_KEEPS}, and the portrait unless D&D Beyond&apos;s is saved.
         </p>
       ) : (
         <>

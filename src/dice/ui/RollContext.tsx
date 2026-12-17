@@ -8,7 +8,7 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState, type
 import type { ResolvedEffect } from '../../compendium'
 import { useObsidian, useOptionalPlatform } from '../../platform/host'
 import type { RollContext as Character } from '../obsidian/atlas'
-import { parseFormula } from '../model/groups'
+import { isRollable, parseFormula } from '../model/groups'
 import {
   applyOffer,
   offersFor,
@@ -154,7 +154,13 @@ export function RollProvider({ children }: { children: ReactNode }) {
       const label = request.label || formula
       const { dice, modifier } = parseFormula(formula, request.damageType ?? null)
 
-      if (dice.length === 0) {
+      // A dice expression the caller wrote is refused unless `isRollable` reads
+      // it whole (MYDND-382): a term the parser does not read is dropped, so
+      // `4d6kh3` came out as 4d6 + 3, and `1d20-1d4` as a d20. A *modifier*
+      // `toFormula` put a d20 in front of still rolls the d20 the player
+      // clicked, as MYDND-16 decided (`1d20+nonsense` rolls 1d20).
+      const written = formula === String(request.expr).replace(/\s+/g, '')
+      if (dice.length === 0 || (written && !isRollable(formula))) {
         new Notice(`Nothing to roll in "${formula}".`)
         return null
       }

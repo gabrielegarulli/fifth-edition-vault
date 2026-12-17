@@ -1,11 +1,11 @@
-import { ItemView, type ViewStateResult, type WorkspaceLeaf } from 'obsidian'
+import { ItemView, Scope, type ViewStateResult, type WorkspaceLeaf } from 'obsidian'
 import { StrictMode, useEffect } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 
 import { App } from '../ui/App'
 import { HostProviders, paneHost } from './hostProviders'
-import { PaneProvider, type PaneHost } from '../../platform/host'
+import { PaneProvider, requestSearch, type PaneHost } from '../../platform/host'
 import { restoredPath, tabFor } from '../../platform'
 import type { Content } from '../model/content'
 import { createVaultContent, createVaultState } from './vault'
@@ -43,11 +43,9 @@ export const VIEW_TYPE = 'my-dnd-vault-view'
  * `.my-dnd-vault` on the root is load-bearing — it is the selector Tailwind's
  * `important` setting scopes every utility to. Without it no utility applies.
  */
-/** On the view root when the Vault look is on. `styles/vault-look.css` keys every rule of it off this. */
-export const VAULT_LOOK_CLASS = 'my-dnd-vault--vault-look'
-
 export class VaultItemView extends ItemView {
   private root: Root | null = null
+  /** The `.my-dnd-vault` element React renders into: where a search request is heard. */
   private host: HTMLElement | null = null
   private content: Content | null = null
   private state: State | null = null
@@ -74,6 +72,23 @@ export class VaultItemView extends ItemView {
   ) {
     super(leaf)
     this.pane = paneHost(plugin, () => this.leaf.getViewState().pinned === true)
+    // Ctrl/Cmd+K, while this tab is the active one, wherever focus is in it and
+    // from a field too (MYDND-311). The view's own scope, so it is this tab's
+    // key and nobody else's; `false` keeps Obsidian from handling it again.
+    this.scope = new Scope(this.app.scope)
+    this.scope.register(['Mod'], 'k', () => {
+      this.focusSearch()
+      return false
+    })
+  }
+
+  /**
+   * Focus this tab's search box: Home's, or the bar's on any other page
+   * (MYDND-311). For Ctrl/Cmd+K and the "Search the vault" command, which may
+   * have just opened the tab: the box answers when it mounts.
+   */
+  focusSearch(): void {
+    if (this.host) requestSearch(this.host)
   }
 
   /**
@@ -122,31 +137,12 @@ export class VaultItemView extends ItemView {
     // stylesheet paints the page colour on (frame.md, "The ember background").
     const host = this.contentEl.createDiv({ cls: ['my-dnd-vault', 'my-dnd-vault--frame'] })
     this.host = host
-    this.applyLook(this.plugin.settings.vaultLook)
     this.root = createRoot(host)
     // Built here rather than in the plugin: the readers and writers are
     // stateless and hold no cache, so one per view costs nothing and keeps
     // `App` out of main.ts.
-    this.content = createVaultContent(this.app, this.plugin.noteFolders, this.plugin.characterFolder, this.plugin.loadoutSystem)
-    this.state = createVaultState(this.app, this.plugin.noteFolders, this.plugin.characterFolder, this.plugin.loadoutSystem)
-    this.render()
-  }
-
-  /**
-   * The Vault look is one class on the root (MYDND-143); the stylesheet does the
-   * rest. On the root and not in React, so turning it on repaints a pane without
-   * re-rendering a page or losing a scroll position.
-   */
-  applyLook(on: boolean): void {
-    this.host?.classList.toggle(VAULT_LOOK_CLASS, on)
-  }
-
-  /**
-   * Re-render with the plugin's current settings. The tree keeps its shape, so a
-   * page stays mounted and keeps its scroll position. Unlike the look, the embers
-   * go through React: only unmounting the canvas gives back its WebGL context.
-   */
-  refresh(): void {
+    this.content = createVaultContent(this.app, this.plugin.noteFolders, this.plugin.characterFolder, this.plugin.campaignRules)
+    this.state = createVaultState(this.app, this.plugin.noteFolders, this.plugin.characterFolder, this.plugin.campaignRules)
     this.render()
   }
 
@@ -155,6 +151,7 @@ export class VaultItemView extends ItemView {
     // nodes that are already gone and throws on the way out.
     this.root?.unmount()
     this.root = null
+    this.host = null
     this.contentEl.empty()
   }
 
@@ -187,7 +184,7 @@ export class VaultItemView extends ItemView {
           <PaneProvider pane={this.pane}>
             <MemoryRouter key={this.routerKey} initialEntries={[this.path]}>
               <RouteReporter onChange={this.routed} />
-              <App account={this.plugin.online?.account} embers={this.plugin.settings.embers} />
+              <App account={this.plugin.online?.account} />
             </MemoryRouter>
           </PaneProvider>
         </HostProviders>

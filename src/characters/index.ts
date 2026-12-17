@@ -2,7 +2,7 @@
 // outside ui/ and obsidian/. Nothing here reaches React or obsidian, so any test
 // loads it in plain Node. Rules: scripts/eslint-domain-order.mjs.
 
-export { VAULT_SHEET_TEMPLATE_ID } from './store/atlasMirror'
+export { VAULT_SHEET_TEMPLATE_ID, type MirrorCatalogs } from './store/atlasMirror'
 export {
   type CharacterNoteSettings,
   type CharacterStore,

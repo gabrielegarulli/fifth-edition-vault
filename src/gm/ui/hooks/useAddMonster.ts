@@ -1,4 +1,5 @@
 import { useCallback } from 'react'
+import { Notice } from 'obsidian'
 import { fmtMod } from '@vault/derive/dnd5e.js'
 
 import { initiativeMod } from '../../../catalogs'
@@ -94,8 +95,16 @@ export function useAddMonster(update: (transform: (s: EncounterState) => Encount
 export function useMonsterEncounter(monster: MonsterRow | null): MonsterEncounter | null {
   const { activeCampaignId } = usePlatform()
   const { encounter, busy, update } = useEncounter()
-  const addMonster = useAddMonster(update)
+  const addMonster = useAddMonster(t => {
+    void update(t)
+  })
   if (!monster || !activeCampaignId) return null
   const count = encounter.combatants.filter(c => c.kind === 'monster' && c.monsterId === monster.id).length
-  return { add: (scaledCr?: number | null) => addMonster(monster, scaledCr ?? null), count, busy }
+  // Caught here, where `Notice` may be imported (MYDND-376): the bestiary's
+  // button only resets itself, so a failed read or roll used to vanish.
+  const add = (scaledCr?: number | null): Promise<void> =>
+    addMonster(monster, scaledCr ?? null).catch((error: unknown) => {
+      new Notice(`Could not add ${monster.name} to the encounter: ${(error as Error).message}`)
+    })
+  return { add, count, busy }
 }

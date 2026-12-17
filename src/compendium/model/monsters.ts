@@ -164,24 +164,6 @@ export function movesOf(v: unknown): MoveMode[] {
   return MOVE_MODES.filter(mode => given.has(mode))
 }
 
-/**
- * A challenge rating, which **is not a number in these notes.**
- *
- * The three fractional CRs are written in the game's own notation and unquoted —
- * `cr: 1/4` — so YAML hands over the *string* `"1/4"` and `Number()` makes `NaN`
- * of it. That silently emptied the CR of **78 of 336 bestiary notes**: a quarter
- * of the bestiary showed `CR —`, and every one of them was missing from a "CR 5
- * or lower" filter, which is the single query the column exists to answer. The
- * fixture had `cr: 10` and `cr: "10"` and so proved only the easy half.
- *
- * Accepted: `2`, `"2"`, `1/4`, `"1/2"`, and `—` or anything unreadable as `null`.
- * Four notes genuinely carry `cr: —`, which is a monster with no CR rather than a
- * parse failure, and null is the right answer for both.
- *
- * Ryoko's legendary creatures print two CRs in one string — `4 (CR 3 without
- * legendary actions)`. The leading number is the creature as written, so that
- * is the one read (MYDND-31, when the full source scope was first exported).
- */
 export function parseCr(v: unknown): number | null {
   if (typeof v === 'number') return Number.isFinite(v) ? v : null
   if (typeof v !== 'string') return null

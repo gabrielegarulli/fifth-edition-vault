@@ -96,7 +96,8 @@ export interface SheetAttack {
   range: string | null
   /** `'action'`, `'bonus action'`, `'reaction'`, or null when unmapped. */
   activation?: string | null
-  attack: number
+  /** Null for a row that rolls no attack: a save, or damage that simply happens (MYDND-345). */
+  attack: number | null
   /** `1d8+5`, or null when the payload gave no dice. */
   damage: string | null
   /**

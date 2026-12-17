@@ -4,7 +4,7 @@ import {
 } from '@vault/derive/campaignPricing.js'
 
 import { bool, str, strList } from '../model/catalog'
-import { PLUGIN_TITLE, QUIRK_COSTS_NOTE_LINE } from '../model/edition'
+import { ARMOUR_MASTERIES_NOTE_LINE, PLUGIN_TITLE, QUIRK_COSTS_NOTE_LINE } from '../model/edition'
 import { DEFAULT_CAMPAIGNS_FOLDER } from '../model/folders'
 import { noteName, parseNote, serialiseNote, uniqueName } from './note'
 import type { StateVault } from './vault'
@@ -21,6 +21,8 @@ export interface Campaign {
   /** Thirteen slots and Bearing, in place of attunement-to-three. */
   loadoutSystem: boolean
   quirkCosts: boolean
+  /** Optional Advanced Armour Masteries rule (MYDND-344). Off by default. */
+  armourMasteries: boolean
   /** What this campaign's magic economy runs at, as a whole percent of book. */
   magicItemValuePercent: number
   /**
@@ -40,6 +42,7 @@ export interface Campaigns {
   create(name: string): Promise<Campaign>
   setLoadoutSystem(campaign: Campaign, enabled: boolean): Promise<void>
   setQuirkCosts(campaign: Campaign, enabled: boolean): Promise<void>
+  setArmourMasteries(campaign: Campaign, enabled: boolean): Promise<void>
   setMagicItemValuePercent(campaign: Campaign, percent: number): Promise<void>
   setSourcesOff(campaign: Campaign, sources: readonly string[]): Promise<void>
 }
@@ -55,6 +58,7 @@ export interface Campaigns {
 const KEY = {
   loadoutSystem: 'loadout_system',
   quirkCosts: 'quirk_costs',
+  armourMasteries: 'armour_masteries',
   valuePercent: 'magic_item_value_percent',
   sourcesOff: 'sources_off',
 } as const
@@ -84,12 +88,31 @@ export function resolveCampaignId(campaigns: readonly Campaign[], chosen: string
 }
 
 /**
- * Whether the campaign in play uses the loadout system (MYDND-278): the slot,
- * not `equipped`, puts an item on the sheet. False with no campaign resolved.
+ * The active campaign's sheet-affecting rules, read live as one object so new
+ * campaign switches do not add another getter parameter across the host wiring
+ * (MYDND-278, MYDND-344).
  */
-export function activeLoadoutSystem(campaigns: readonly Campaign[], chosen: string | null): boolean {
+export interface ActiveCampaignRules {
+  loadoutSystem: boolean
+  armourMasteries: boolean
+}
+
+export const DEFAULT_CAMPAIGN_RULES: ActiveCampaignRules = {
+  loadoutSystem: false,
+  armourMasteries: false,
+}
+
+/**
+ * The rules the campaign in play runs under. Everything reads as `false` with
+ * no campaign resolved.
+ */
+export function activeCampaignRules(campaigns: readonly Campaign[], chosen: string | null): ActiveCampaignRules {
   const id = resolveCampaignId(campaigns, chosen)
-  return campaigns.find(c => c.id === id)?.loadoutSystem === true
+  const active = campaigns.find(c => c.id === id)
+  return {
+    loadoutSystem: active?.loadoutSystem === true,
+    armourMasteries: active?.armourMasteries === true,
+  }
 }
 
 /** Trimmed, unique and sorted, so the same set always writes the same list. */
@@ -104,6 +127,7 @@ export function createCampaigns(vault: StateVault, folder: () => string = () => 
       name: str(note.frontmatter.title) ?? note.slug,
       loadoutSystem: bool(note.frontmatter[KEY.loadoutSystem]),
       quirkCosts: bool(note.frontmatter[KEY.quirkCosts]),
+      armourMasteries: bool(note.frontmatter[KEY.armourMasteries]),
       // Through derive rather than `num()`: `campaignPricing.js` is canonical
       // for this one number and already handles every shape that reaches it,
       // including the `Number(null) === 0` trap that would price a whole
@@ -142,6 +166,7 @@ export function createCampaigns(vault: StateVault, folder: () => string = () => 
             tags: ['campaign'],
             [KEY.loadoutSystem]: false,
             [KEY.quirkCosts]: false,
+            [KEY.armourMasteries]: false,
             [KEY.valuePercent]: CAMPAIGN_VALUE_PERCENT_DEFAULT,
             [KEY.sourcesOff]: [],
           },
@@ -155,6 +180,7 @@ export function createCampaigns(vault: StateVault, folder: () => string = () => 
         name: title,
         loadoutSystem: false,
         quirkCosts: false,
+        armourMasteries: false,
         magicItemValuePercent: CAMPAIGN_VALUE_PERCENT_DEFAULT,
         sourcesOff: [],
       }
@@ -162,6 +188,7 @@ export function createCampaigns(vault: StateVault, folder: () => string = () => 
 
     setLoadoutSystem: (campaign, enabled) => setKey(campaign, KEY.loadoutSystem, enabled),
     setQuirkCosts: (campaign, enabled) => setKey(campaign, KEY.quirkCosts, enabled),
+    setArmourMasteries: (campaign, enabled) => setKey(campaign, KEY.armourMasteries, enabled),
 
     setMagicItemValuePercent: (campaign, percent) =>
       // Clamped here, where the web app clamps it in a CHECK constraint and in
@@ -194,7 +221,7 @@ plugin's Settings page — they are the same values.
 - **Loadout system** — thirteen equipment slots and a Bearing budget, in place
   of attunement to three items. Both systems' data is kept either way, so
   switching back is free.
-${QUIRK_COSTS_NOTE_LINE}- **Magic item value percent** — what this campaign's magic economy runs at, as
+${QUIRK_COSTS_NOTE_LINE}${ARMOUR_MASTERIES_NOTE_LINE}- **Magic item value percent** — what this campaign's magic economy runs at, as
   a whole percentage of the book's prices. It scales the rarity bands and never
   a price written on an item by hand. 100 is the book.
 - **Sources off** — the books this table does not play with, by source key

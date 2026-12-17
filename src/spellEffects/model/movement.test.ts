@@ -85,6 +85,15 @@ describe('effectiveSpeeds', () => {
     }
   })
 
+  it('takes the vitals level, −5 ft per level, and the higher of level and string wins (MYDND-310)', () => {
+    const two = effectiveSpeeds({ sheet: baseSheet({ speeds: { walk: 30, fly: 50 } }), exhaustion: 2 })
+    expect(two.speeds).toEqual({ walk: 20, fly: 40 })
+    expect(two.limitedBy).toEqual(['Exhaustion 2'])
+    const both = effectiveSpeeds({ sheet: baseSheet({ speeds: { walk: 30 } }), exhaustion: 1, conditions: ['exhaustion 3'] })
+    expect(both.speeds.walk).toBe(15)
+    expect(effectiveSpeeds({ sheet: baseSheet({ speeds: { walk: 30 } }), exhaustion: 0 }).speeds.walk).toBe(30)
+  })
+
   it('applies 2024 Exhaustion (−5 ft per level, floored at 0) and flags Prone', () => {
     const ex1 = effectiveSpeeds({ sheet: baseSheet({ speeds: { walk: 30, fly: 50 } }), conditions: ['exhaustion'] })
     expect(ex1.speeds).toEqual({ walk: 25, fly: 45 })

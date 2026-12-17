@@ -83,6 +83,8 @@
 .my-dnd-vault .vs-tone--disease { --vs-tone: var(--vs-tone-rose); }
 .my-dnd-vault .vs-tone--optionalFeature { --vs-tone: var(--vs-tone-violet); }
 .my-dnd-vault .vs-tone--language { --vs-tone: var(--vs-tone-blue); }
+.my-dnd-vault .vs-tone--component { --vs-tone: var(--vs-tone-rose); }
+.my-dnd-vault .vs-tone--recipe { --vs-tone: var(--vs-tone-orange); }
 .my-dnd-vault .vs-tone--character { --vs-tone: var(--vs-tone-teal); }
 .my-dnd-vault .vs-tone--session { --vs-tone: var(--vs-tone-grey); }
 .my-dnd-vault .vs-tone--page { --vs-tone: var(--vs-tone-blue); }
@@ -457,6 +459,15 @@
   line-height: 1.6;
 }
 .my-dnd-vault .vs-panel-note { margin: 16px 0 0; color: var(--vs-muted); line-height: 1.6; }
+/* A component's or a recipe's facts, which have no note to show (MYDND-353). */
+.my-dnd-vault .vs-panel-details {
+  margin: 16px 0 0;
+  padding: 10px 16px 10px 34px;
+  border-radius: 8px;
+  background: var(--vs-surface);
+  color: var(--vs-text);
+  line-height: 1.6;
+}
 /* The rows after the names when the query names a condition (MYDND-334):
    a heading per relation, "Applies Stunned 82". */
 .my-dnd-vault .vs-group-head {

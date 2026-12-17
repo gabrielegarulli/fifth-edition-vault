@@ -75,6 +75,7 @@ import { sumAmounts } from '../effects.js'
  *   feats?: readonly ({ id?: string | null, name?: string | null } | null | undefined)[] | null,
  *   originFeat?: { id?: string | null, name?: string | null } | null,
  *   hp?: { current?: number | null, max?: number | null } | null,
+ *   hp_max_override?: unknown,
  *   speed?: number | null,
  *   saveProficiencies?: readonly string[] | null,
  *   skillProficiencies?: readonly string[] | null,
@@ -421,12 +422,33 @@ export function calcVaultMaxHp(classes, conMod, bonusPerLevel = 0) {
   return total
 }
 
+/** The highest maximum `hp_max_override` may set (MYDND-389). */
+export const HP_MAX_OVERRIDE_MAX = 999
+
+/**
+ * A Vault character's hand-set maximum hit points (MYDND-389), or null when it
+ * has none or the value is not a whole number from 1 to `HP_MAX_OVERRIDE_MAX`.
+ * The fence's check refuses a malformed one; this reader ignores it.
+ *
+ * @param {unknown} raw the json's `hp_max_override`
+ * @returns {number | null}
+ */
+export function hpMaxOverrideOf(raw) {
+  return typeof raw === 'number' && Number.isInteger(raw) && raw >= 1 && raw <= HP_MAX_OVERRIDE_MAX ? raw : null
+}
+
 /**
  * @param {VaultChar} char
  * @param {readonly Effect[]} [effects]
  * @returns {{ current: number, max: number }}
  */
 export function vaultHp(char, effects = []) {
+  // A maximum the player set by hand (MYDND-389): rolled hit points, or a GM's
+  // ruling. Like D&D Beyond's `overrideHitPoints` it is the whole maximum, so
+  // nothing is added to it: not Constitution, not Tough, not an `hp_bonus`.
+  const override = hpMaxOverrideOf(data(char).hp_max_override)
+  if (override !== null) return { current: data(char).hp?.current ?? 0, max: override }
+
   const classes = data(char).classes ?? []
   const conMod = vaultAbilityScores(char, effects).find(a => a.key === 'con')?.mod ?? 0
 

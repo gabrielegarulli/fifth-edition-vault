@@ -18,6 +18,9 @@ import type { NoteRef, StateVault } from '../store/vault'
  * paired with a `setBody` would be two writes and a window in which the note is
  * half-updated, which is exactly what the plan's "one file write" rules out.
  *
+ * **Creating a note is not atomic**, so writes to one path are queued and run
+ * one after another (MYDND-376, `queues` below).
+ *
  * **`FileManager.processFrontMatter` is deliberately not used**, even though it
  * is the obvious API for editing frontmatter. It only edits frontmatter, so a
  * mutation that also touches a fence — every harvest, and every character in
@@ -51,14 +54,38 @@ export class ObsidianStateVault implements StateVault {
     return this.app.vault.cachedRead(file)
   }
 
-  async write(path: string, transform: (markdown: string) => string): Promise<void> {
-    const target = normalizePath(path)
-    const existing = this.app.vault.getFileByPath(target)
+  /**
+   * The last write queued on each path, settled either way (MYDND-376).
+   *
+   * `Vault.process` is atomic, but *creating* a note is not: it is an index
+   * check, an awaited `ensureFolder` and `exists`, then `create`. Two writes to
+   * one new path — the first two lines of a day's log, a roll's settle and a
+   * damage line — both saw no file, and the second was refused as "on disk, but
+   * not indexed yet". Queued, the second starts once the first has created the
+   * note, finds it in the index and `process`es it.
+   *
+   * Stored settled, so a failed write releases the next rather than failing it
+   * too; dropped once nothing follows it, so the map holds only paths with a
+   * write in flight.
+   */
+  private readonly queues = new Map<string, Promise<void>>()
 
-    if (existing) {
-      await this.app.vault.process(existing, transform)
-      return
-    }
+  write(path: string, transform: (markdown: string) => string): Promise<void> {
+    const target = normalizePath(path)
+    const run = (this.queues.get(target) ?? Promise.resolve()).then(() => this.writeNow(target, transform))
+    const settled = run.then(
+      () => undefined,
+      () => undefined,
+    )
+    this.queues.set(target, settled)
+    void settled.then(() => {
+      if (this.queues.get(target) === settled) this.queues.delete(target)
+    })
+    return run
+  }
+
+  private async writeNow(target: string, transform: (markdown: string) => string): Promise<void> {
+    if (await this.processIfIndexed(target, transform)) return
 
     // A vault that has never had a campaign has no `campaigns/` folder, which is
     // the normal first-run state rather than an error. `create` does not make
@@ -68,15 +95,34 @@ export class ObsidianStateVault implements StateVault {
     // which matches capitals exactly where macOS and Windows do not. A file the
     // index has not got under this spelling would be refused with Obsidian's
     // bare "File already exists." and no path (MYDND-299): say which, and why.
+    //
+    // The queue covers this plugin's own writes. A note that something else
+    // created while `ensureFolder` was awaited (a sync, another window) is in
+    // the index by now more often than not, and is then `process`ed instead.
     const { adapter } = this.app.vault
     if (await adapter.exists(target)) {
+      if (await this.processIfIndexed(target, transform)) return
       throw new Error(
         (await adapter.exists(target, true))
           ? `${target} is on disk, but Obsidian has not indexed it yet. Wait a moment and try again.`
           : `a file named ${target} with different capitals is already on disk. Rename or move it, then try again.`,
       )
     }
-    await this.app.vault.create(target, transform(''))
+    try {
+      await this.app.vault.create(target, transform(''))
+    } catch (error) {
+      // Created by someone else between `exists` and `create`.
+      if (await this.processIfIndexed(target, transform)) return
+      throw error
+    }
+  }
+
+  /** `process` the note at `target` if Obsidian's index has it; `false` if not. */
+  private async processIfIndexed(target: string, transform: (markdown: string) => string): Promise<boolean> {
+    const file = this.app.vault.getFileByPath(target)
+    if (!file) return false
+    await this.app.vault.process(file, transform)
+    return true
   }
 
   /**

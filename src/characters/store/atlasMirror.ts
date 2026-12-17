@@ -5,7 +5,9 @@ import {
   readSheetFromNote,
   extractInventoryFromNote,
   type CharacterInventory,
+  type InventoryItem,
   extractVitalsFromNote,
+  rowName,
   type Vitals,
 } from '../../characterModel'
 import type { Sheet } from '../../characterModel'
@@ -91,6 +93,38 @@ const SKILLS = [
 
 const ABILITIES = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'] as const
 const ABILITY_KEYS = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'] as const
+
+/** What the mirror reads of a catalog row: its name and its weight in pounds. */
+export interface MirrorCatalogRow {
+  name?: string | null
+  weight?: number | null
+}
+
+/**
+ * The item catalogs, for the rows of a bag that store only an id (MYDND-388).
+ * An item picked from the catalog keeps `content_item_id` or `magic_item_id`
+ * and `name: null`, so without these the card has no name to show for it.
+ * `byId` must be synchronous: the mirror runs inside a write's transform.
+ * The compendium's `items` and `magicItems` fit as they are.
+ */
+export interface MirrorCatalogs {
+  items?: { byId(id: string): MirrorCatalogRow | null | undefined }
+  magicItems?: { byId(id: string): MirrorCatalogRow | null | undefined }
+}
+
+/**
+ * A bag row's catalog name and weight. A magic item with no weight of its own
+ * weighs what its base item does (a +1 longsword, a longsword).
+ */
+function catalogRow(item: InventoryItem, catalogs: MirrorCatalogs | undefined): { name: string | null; weight: number | null } {
+  const magic = item.magic_item_id ? catalogs?.magicItems?.byId(item.magic_item_id) : null
+  const mundane = item.content_item_id ? catalogs?.items?.byId(item.content_item_id) : null
+  const base = item.base_content_item_id ? catalogs?.items?.byId(item.base_content_item_id) : null
+  const weight = [magic?.weight, mundane?.weight, base?.weight].find(
+    (w): w is number => typeof w === 'number' && Number.isFinite(w) && w > 0,
+  )
+  return { name: magic?.name || mundane?.name || null, weight: weight ?? null }
+}
 
 /** The template's proficiency marks: none, half, proficient, expertise. */
 export const PROFICIENCY_MARKS = ['◇', '⬖', '◆', '❖'] as const
@@ -186,7 +220,12 @@ export function classLine(classes: string | null | undefined): string | undefine
  * A key with nothing to say is left out rather than written empty, so the card
  * shows the template's own fallback (the computed proficiency bonus, `◇`).
  */
-export function atlasMirrorFields(sheet: Sheet, vitals: Vitals, inventory: CharacterInventory): Record<string, unknown> {
+export function atlasMirrorFields(
+  sheet: Sheet,
+  vitals: Vitals,
+  inventory: CharacterInventory,
+  catalogs?: MirrorCatalogs,
+): Record<string, unknown> {
   const out: Record<string, unknown> = {}
   const set = (key: string, value: unknown): void => {
     if (value === undefined || value === null || value === '') return
@@ -303,19 +342,24 @@ export function atlasMirrorFields(sheet: Sheet, vitals: Vitals, inventory: Chara
     set('spells', lines)
   }
 
-  // Equipment: the inventory, then what D&D Beyond says it carries.
+  // Equipment: the inventory, then what D&D Beyond says it carries. A row is
+  // named as the bag panel names it (`rowName`): a catalog pick stores only its
+  // id, and was dropped here until MYDND-388. The count and the weight (each,
+  // in pounds) go in the template's `qty` and `weight` extras; a template
+  // without them ignores the keys.
   const equipment: Record<string, unknown>[] = []
-  const describe = (qty: number, equipped?: boolean, attuned?: boolean): string | undefined =>
-    joined([qty > 1 ? `×${qty}` : null, equipped ? 'equipped' : null, attuned ? 'attuned' : null])
+  const entry = (name: string, qty: number, weight: number | null, equipped?: boolean, attuned?: boolean) => {
+    const desc = joined([equipped ? 'equipped' : null, attuned ? 'attuned' : null])
+    return { name, ...(desc ? { desc } : {}), qty, ...(weight !== null ? { weight } : {}) }
+  }
   for (const item of inventory.items ?? []) {
-    const name = String(item.custom_name || item.name || '').trim()
+    const row = catalogRow(item, catalogs)
+    const name = String(rowName(item, row.name) ?? '').trim()
     if (!name) continue
-    const desc = describe(nonNegative(item.quantity), item.equipped, item.attuned)
-    equipment.push(desc ? { name, desc } : { name })
+    equipment.push(entry(name, nonNegative(item.quantity), row.weight, item.equipped, item.attuned))
   }
   for (const item of sheet.ddb_items ?? []) {
-    const desc = describe(nonNegative(item.quantity), item.equipped, item.attuned)
-    equipment.push(desc ? { name: item.name, desc } : { name: item.name })
+    equipment.push(entry(item.name, nonNegative(item.quantity), null, item.equipped, item.attuned))
   }
   set('equipment', equipment)
 
@@ -358,7 +402,7 @@ function withoutMirror(frontmatter: Record<string, unknown>): Record<string, unk
  *
  * A note with no charsheet fence is left alone: there is nothing to mirror.
  */
-export function withAtlasMirror(markdown: string, templateId?: string | null): string {
+export function withAtlasMirror(markdown: string, templateId?: string | null, catalogs?: MirrorCatalogs): string {
   // Cheap first: most writes in a vault are to notes that are not characters.
   if (templateId === undefined && !markdown.includes(MIRROR_MARK_KEY)) return markdown
   const { frontmatter, body } = parseNote(markdown)
@@ -381,7 +425,7 @@ export function withAtlasMirror(markdown: string, templateId?: string | null): s
   const fields =
     template.trim() === VAULT_SHEET_TEMPLATE_ID
       ? vaultSheetFields(sheet)
-      : atlasMirrorFields(sheet, extractVitalsFromNote(markdown), extractInventoryFromNote(markdown))
+      : atlasMirrorFields(sheet, extractVitalsFromNote(markdown), extractInventoryFromNote(markdown), catalogs)
 
   const next = { ...withoutMirror(frontmatter), [ATLAS_TEMPLATE_KEY]: template.trim(), [MIRROR_MARK_KEY]: true, ...fields }
   if (JSON.stringify(next) === JSON.stringify(frontmatter)) return markdown
@@ -395,12 +439,16 @@ export function withAtlasMirror(markdown: string, templateId?: string | null): s
  * One wrapper rather than a call in each writer, because the mirror reads three
  * fences that five modules write, and a writer that forgot the call would leave
  * the card a step behind with nothing to say so.
+ *
+ * `catalogs` names the bag's catalog picks (MYDND-388). Every write of a marked
+ * note ends here, the store's own saves included, so this is the one place a
+ * host has to hand them over.
  */
-export function mirroringVault(vault: StateVault): StateVault {
+export function mirroringVault(vault: StateVault, catalogs?: MirrorCatalogs): StateVault {
   return {
     notesIn: folder => vault.notesIn(folder),
     notesUnder: folder => vault.notesUnder(folder),
     read: path => vault.read(path),
-    write: (path, transform) => vault.write(path, markdown => withAtlasMirror(transform(markdown))),
+    write: (path, transform) => vault.write(path, markdown => withAtlasMirror(transform(markdown), undefined, catalogs)),
   }
 }

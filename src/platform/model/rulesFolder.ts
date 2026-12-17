@@ -35,8 +35,9 @@ export { SRD_RULES_FOLDER } from './folders'
  * path is already the whole path. `homebrewFolder` answers the setting
  * (MYDND-234), which every catalog reads as its third pass.
  *
- * Nothing is cached: the catalogs re-read on every vault change, so moving the
- * folders in Obsidian takes effect on the next read.
+ * Nothing is cached here. The catalogs cache against the source's change
+ * journal, which a folder setting moves to `'all'` (MYDND-184, MYDND-374), so
+ * moving the folders takes effect on the next read.
  */
 export function rulesSource(source: VaultSource, root: string | (() => NoteFoldersSettings)): VaultSource {
   if (typeof root === 'string') {
@@ -92,6 +93,19 @@ export function rulesSource(source: VaultSource, root: string | (() => NoteFolde
         }
       : {}),
     folderFor: folder => (isRuleFolderKey(folder) ? resolveRuleFolder(folder, root()) : folder),
+    // Every folder `resolved` may read, not only the one it read last: the
+    // first note written to an empty `<rulesRoot>/<folder>` moves the answer
+    // off the top-level fallback, and a cache watching only that one would
+    // never hear of it (MYDND-374).
+    foldersBehind: folder => {
+      if (!isRuleFolderKey(folder)) return source.foldersBehind ? source.foldersBehind(folder) : [folder]
+      const folders = root()
+      const override = ruleFolderOverride(folder, folders)
+      if (override) return [override]
+      const prefix = normaliseFolder(folders.rulesRoot)
+      return prefix ? [`${prefix}/${folder}`, folder] : [folder]
+    },
+    ...(source.changes ? { changes: () => source.changes!() } : {}),
     // A path from the top of the vault, never resolved under the rules root:
     // homebrew is the user's, not the exporter's (MYDND-234).
     homebrewFolder: () => homebrewFolder(root()),

@@ -1,10 +1,16 @@
+// The plugin's providers (MYDND-200): the domain stores and slots the
+// Obsidian host gives the UI, and the settings modal's native rows (MYDND-357),
+// which the settings tab draws so a `data.json` value keeps one editor.
 import { type App, Keymap, Menu, Notice, Platform } from 'obsidian'
 import type { ComponentProps, ReactNode } from 'react'
 
 import { DomainProviders } from '../ui/context'
+import type { NativeSection, NativeSettings } from '../ui/settings/native'
+import { drawSettingGroups } from './SettingTab'
 import type { Content } from '../model/content'
 import { convertDdbCharacter, type ConvertInput, pickVaultImage } from '../../characters/host'
 import { RollProvider } from '../../dice/host'
+import { BUILDER_KINDS } from '../../homebrew'
 import { HomebrewProvider, NoteBuilderPage, obsidianHomebrewHost, obsidianImportedNotes } from '../../homebrew/host'
 import { fetchDdbPayload, NEW_NOTE_CATALOG, type NewNote } from '../../ddbConvert'
 import type { ConversionCatalog } from '../../choices'
@@ -47,6 +53,11 @@ export function HostProviders({
       <DomainProviders
         content={content}
         state={state}
+        // The look, from `data.json`: one store for every tab (MYDND-357).
+        look={plugin.lookHost}
+        // The rail's collapse and folds: this device's, not the vault's (MYDND-337).
+        device={plugin.deviceStore}
+        nativeSettings={nativeSettingsFor(plugin)}
         initialCampaignId={plugin.settings.activeCampaignId}
         onCampaignChange={plugin.setActiveCampaign}
         subscribeCampaign={plugin.subscribeCampaign}
@@ -63,10 +74,11 @@ export function HostProviders({
         rebuildVaultCharacter={path => plugin.rebuildVaultCharacter(path)}
         pickPortrait={() => pickVaultImage(app, () => [plugin.settings.ddb.folder, plugin.settings.ddb.tokenFolder])}
         ddbConvert={ddbConvertFor(plugin)}
-        // The sheet's two slots for the private domains (MYDND-200). Guarded in
-        // place, so the SRD edition's fold drops both imports with the branch.
+        // The sheet's slots for the private domains (MYDND-200, MYDND-344).
+        // Guarded in place, so the SRD edition's fold drops each import with the branch.
         ddb={undefined}
         QuirkList={undefined}
+        armourMasteries={undefined}
         // The private domains (MYDND-200). Guarded in place, so the SRD
         // edition's fold leaves `undefined` and drops `privateProvidersFor`,
         // its cache and their imports.
@@ -82,6 +94,7 @@ export function HostProviders({
             : undefined
         }
         noteBuilder={noteBuilderFor(plugin)}
+        builderKinds={BUILDER_KINDS}
         // A monster's token art, then Atlas's own import (MYDND-290), in both editions.
         tokenArt={tokenArtFor(plugin)}
         // The effect clips (MYDND-325), the full edition's only: guarded in
@@ -107,6 +120,36 @@ export function HostProviders({
   )
 }
 
+/** One per plugin, so the context value is stable. */
+const nativeSettingsCache = new WeakMap<MyDndVaultPlugin, NativeSettings>()
+
+/**
+ * The settings tab's rows for the settings modal (MYDND-357), a section at a
+ * time: drawn by the tab's own walker from the tab's own list, so the two
+ * cannot differ. A section the edition has no rows for is left out.
+ */
+function nativeSettingsFor(plugin: MyDndVaultPlugin): NativeSettings {
+  const cached = nativeSettingsCache.get(plugin)
+  if (cached) return cached
+  const sections: NativeSection[] = [
+    'characters',
+    'atlas',
+    ...(plugin.online ? (['sync'] as const) : []),
+    'folders',
+    'tokens',
+    ...(plugin.srdNotes ? (['srdNotes'] as const) : []),
+    ...(plugin.updates ? (['updates'] as const) : []),
+  ]
+  const native: NativeSettings = {
+    sections,
+    draw: (el, section, redraw) => {
+      if (plugin.settingTab) drawSettingGroups(el, plugin.settingTab.sectionGroups(redraw)[section])
+    },
+  }
+  nativeSettingsCache.set(plugin, native)
+  return native
+}
+
 /** One per plugin, so the provider's props, and with them its value, are stable. */
 const ddbConvertCache = new WeakMap<MyDndVaultPlugin, NonNullable<ComponentProps<typeof DomainProviders>['ddbConvert']>>()
 
@@ -117,9 +160,9 @@ const ddbConvertCache = new WeakMap<MyDndVaultPlugin, NonNullable<ComponentProps
  * does; the SRD edition, where it is `null`, fetches straight from the
  * character service (MYDND-295) and writes the conversion without a portrait.
  * Both editions have the note builders, so both create the notes a conversion
- * found none for (MYDND-273).
+ * found none for (MYDND-273). Exported for its test.
  */
-function ddbConvertFor(plugin: MyDndVaultPlugin) {
+export function ddbConvertFor(plugin: MyDndVaultPlugin) {
   const cached = ddbConvertCache.get(plugin)
   if (cached) return cached
   const { online } = plugin
@@ -129,24 +172,27 @@ function ddbConvertFor(plugin: MyDndVaultPlugin) {
       notes.map(n => ({ kind: n.kind, prefill: n.prefill })),
       kind => catalog[NEW_NOTE_CATALOG[kind]],
     )
+  // The private domains' choices a Re-convert keeps (MYDND-347): guarded in
+  // place, so the SRD edition's fold drops the import with the branch.
+  const preserveKeys = undefined
   const props = online
     ? {
         fetchDdbPayload: (id: string) => online.fetchDdbPayload(id),
-        convertDdbCharacter: (input: ConvertWithoutPortrait) => online.convertDdbCharacter(input),
+        convertDdbCharacter: (input: ConvertWithoutPortrait) => online.convertDdbCharacter({ ...input, preserveKeys }),
         createNotes,
         savesPortrait: true,
       }
     : {
         fetchDdbPayload: (id: string) => fetchDdbPayload(plugin.requestUrl, id),
         convertDdbCharacter: (input: ConvertWithoutPortrait) =>
-          convertDdbCharacter(plugin.app, plugin.settings.ddb, input, plugin.noteFolders),
+          convertDdbCharacter(plugin.app, plugin.settings.ddb, { ...input, preserveKeys }, plugin.noteFolders),
         createNotes,
       }
   ddbConvertCache.set(plugin, props)
   return props
 }
 
-type ConvertWithoutPortrait = Omit<ConvertInput, 'savePortrait'>
+type ConvertWithoutPortrait = Omit<ConvertInput, 'savePortrait' | 'preserveKeys'>
 
 /** One per plugin, so the catalogs' provider value is stable across renders. */
 const tokenArtCache = new WeakMap<MyDndVaultPlugin, TokenArtHost>()

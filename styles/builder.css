@@ -434,6 +434,27 @@
   font-size: 18px;
   font-weight: 700;
 }
+/* MYDND-389: the Max HP override, a full row under the two numbers. */
+.my-dnd-vault .bst-cb-summary-note {
+  font-size: 16px;
+  font-weight: 400;
+  color: var(--bst-muted);
+}
+.my-dnd-vault .bst-cb-summary-over {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex-basis: 100%;
+}
+.my-dnd-vault .bst-cb-summary-over label {
+  font-weight: 600;
+  color: var(--bst-muted);
+}
+.my-dnd-vault .bst-cb-summary-hint {
+  flex-basis: 100%;
+  color: var(--bst-muted);
+}
 
 /* The footer: Back, Save, then Next on the right. It wraps rather than
    squeezing a label in two at 320px. */

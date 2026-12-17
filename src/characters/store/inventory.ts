@@ -10,10 +10,12 @@ import {
   unequipBlockedReason,
 } from '@vault/derive/loadout.js'
 import { attunementBlockedReason } from '@vault/derive/attunement.js'
+import { formatCp } from '@vault/derive/currency.js'
 
 import {
   CHARSHEET_FENCE,
   readSheetFromNote,
+  extractInventoryForWrite,
   extractInventoryFromNote,
   generateItemId,
   hydrateRow,
@@ -21,9 +23,14 @@ import {
   type AddItemInput,
   type CharacterInventory,
   type EquipInput,
+  type FitInput,
   type InventoryCatalogs,
+  type InventoryCommand,
   type InventoryCurrency,
   type InventoryItem,
+  addCoins,
+  receiveCp,
+  spendCp,
   type ToggleInput,
   type TransferInput,
   type UnequipInput,
@@ -32,9 +39,8 @@ import {
   readVaultCharacterFromNote,
   extractVitalsFromNote,
 } from '../../characterModel'
-import type { Sheet } from '../../characterModel'
-import { fromYaml, parseNote, serialiseNote, setFence } from '../../platform'
-import type { StateVault } from '../../platform'
+import type { Sheet, SheetRules, WornFeatureResolver } from '../../characterModel'
+import { DEFAULT_CAMPAIGN_RULES, fromYaml, parseNote, serialiseNote, setFence, type StateVault } from '../../platform'
 
 /**
  * The ` ```vault-inventory ` store: every `Vault.process` write over a
@@ -47,8 +53,25 @@ import type { StateVault } from '../../platform'
  * (MYDND-200). This half is the state layer's, and ADR 0003's rules apply to it.
  */
 
+/**
+ * What `apply` answers: a refusal, or the bag as written and the rows its `add`
+ * changes landed on, in order (a stack it joined, or the row it made).
+ */
+export type ApplyOutcome =
+  | { error: string }
+  | { error: null; inventory: CharacterInventory; added: InventoryItem[] }
+
 export interface InventoryStore {
   getInventory(characterPath: string): Promise<CharacterInventory>
+  /**
+   * A use case's whole effect on one bag, checked and written in **one**
+   * `Vault.process` against the note as it is then (MYDND-371).
+   *
+   * Higher domains (crafting, the shop, a transfer) describe what they want;
+   * this decides it. A requirement that fails, or a change that would take a
+   * row or the purse below zero, refuses the command and writes nothing.
+   */
+  apply(characterPath: string, command: InventoryCommand): Promise<ApplyOutcome>
   addToInventory(characterPath: string, input: AddItemInput): Promise<InventoryItem>
   addEquipmentToInventory(
     characterPath: string,
@@ -79,6 +102,19 @@ export interface InventoryStore {
    * `equipItem` enforces Bearing: the rule must hold whoever calls it.
    */
   setAttuned(input: ToggleInput): Promise<{ error?: string | null }>
+  /**
+   * Change what is fitted to a suit of armour (MYDND-345). The rule is the
+   * caller's, `input.change`, and it runs inside the write. One of a stack is
+   * fitted alone: the rest of the stack becomes a row of its own.
+   */
+  fitModifications(input: FitInput): Promise<{ error?: string | null }>
+}
+
+/** What the projection needs besides the note, read before the write's transform runs. */
+interface Projection {
+  catalogs: InventoryCatalogs | undefined
+  loadoutSystem: boolean
+  features: WornFeatureResolver | null
 }
 
 /**
@@ -103,8 +139,7 @@ export interface InventoryStore {
 function withSheetProjection(
   markdown: string,
   inv: CharacterInventory,
-  catalogs: InventoryCatalogs | undefined,
-  loadoutSystem: boolean,
+  { catalogs, loadoutSystem, features }: Projection,
 ): string {
   const sheet = readSheetFromNote(markdown, fromYaml)
   if (!sheet) return markdown
@@ -113,6 +148,7 @@ function withSheetProjection(
     vaultJson: projected.vault_bake ? readVaultCharacterFromNote(markdown) : null,
     activeEffects: extractVitalsFromNote(markdown).activeEffects,
     loadoutSystem,
+    features,
   })
   if (typeof projected.ac !== 'number') return markdown
   const { frontmatter, body } = parseNote(markdown)
@@ -125,10 +161,132 @@ function withSheetProjection(
   })
 }
 
+/**
+ * Add a row to `inv`, stacking it onto one it matches, and answer the row it
+ * landed on. `addToInventory` and `apply`'s `add` share it, so a crafted or
+ * bought row stacks exactly as one added by hand.
+ */
+function addRow(inv: CharacterInventory, input: AddItemInput, now: string): InventoryItem {
+  const qty = Math.max(1, input.quantity || 1)
+
+  // **Quirks defeat stacking.** `craft_item` takes `p_has_quirks` and skips
+  // the merge for the same reason: two daggers with different flaws are two
+  // rows, and `quirkedSellCp` would otherwise price a stack of two by one
+  // of their quirk sets.
+  const hasQuirks = Array.isArray(input.quirks) && input.quirks.length > 0
+
+  // Stacking checks: component, essence, or unslotted mundane equipment
+  let existing: InventoryItem | undefined
+  if (hasQuirks) {
+    existing = undefined
+  } else if (input.component_id) {
+    existing = inv.items.find(i => i.component_id === input.component_id)
+  } else if (input.essence_id) {
+    existing = inv.items.find(i => i.essence_id === input.essence_id)
+  } else if (input.content_item_id && !input.magic_item_id) {
+    existing = inv.items.find(
+      i =>
+        i.content_item_id === input.content_item_id &&
+        !i.loadout_slot &&
+        !i.equipped &&
+        // A fitted suit is that one suit (MYDND-345).
+        !i.modifications?.length &&
+        // A named row stacks only onto a row of the same name (MYDND-275):
+        // "Book (Prayers)" is not added to a plain Book, nor the reverse.
+        (i.custom_name ?? null) === (input.custom_name ?? null),
+    )
+  }
+
+  if (existing) {
+    existing.quantity += qty
+    existing.updated_at = now
+    return existing
+  }
+  const newItem: InventoryItem = {
+    id: generateItemId(),
+    quantity: qty,
+    name: input.name ?? null,
+    custom_name: input.custom_name ?? null,
+    content_item_id: input.content_item_id ?? null,
+    magic_item_id: input.magic_item_id ?? null,
+    component_id: input.component_id ?? null,
+    essence_id: input.essence_id ?? null,
+    base_content_item_id: input.base_content_item_id ?? null,
+    equipped: false,
+    attuned: false,
+    loadout_slot: null,
+    updated_at: now,
+  }
+  if (hasQuirks) newItem.quirks = input.quirks!.map(q => ({ ...q }))
+  inv.items.push(newItem)
+  return newItem
+}
+
+const rowLabel = (row: InventoryItem | undefined): string =>
+  row?.custom_name || row?.name || row?.component_id || row?.essence_id || 'that item'
+
+/**
+ * Decide `command` against `inv`, the bag as it is being written, changing it
+ * in place. Answers a refusal sentence, or the rows its `add`s landed on.
+ *
+ * Every requirement is checked before any change, and every change is checked
+ * as it is made, so a refusal leaves nothing half done: the caller writes
+ * nothing when this refuses.
+ */
+export function decideInventoryCommand(
+  inv: CharacterInventory,
+  command: InventoryCommand,
+  now: string = new Date().toISOString(),
+): { error: string } | { error: null; added: InventoryItem[] } {
+  for (const need of command.require ?? []) {
+    if ('coin' in need) {
+      const { short } = spendCp(inv.currency, need.coin)
+      if (short > 0) return { error: need.refuse?.(short) ?? `Not enough coin — ${formatCp(short)} short.` }
+      continue
+    }
+    const row = inv.items.find(i => i.id === need.item)
+    const have = row?.quantity ?? 0
+    if (!row || have < need.quantity) {
+      return { error: need.refuse?.(have, row) ?? `Not enough ${rowLabel(row)} — ${need.quantity} needed, ${have} in the bag.` }
+    }
+    if (need.unworn && (row.equipped || row.loadout_slot)) {
+      return { error: need.refuse?.(have, row) ?? `Unequip ${rowLabel(row)} first.` }
+    }
+  }
+
+  const added: InventoryItem[] = []
+  for (const change of command.changes) {
+    if ('add' in change) {
+      added.push(addRow(inv, change.add, now))
+    } else if ('remove' in change) {
+      const want = Math.max(0, Math.floor(change.remove.quantity))
+      const row = inv.items.find(i => i.id === change.remove.item)
+      if (!row || row.quantity < want) {
+        return { error: `Not enough ${rowLabel(row)} — ${want} needed, ${row?.quantity ?? 0} in the bag.` }
+      }
+      row.quantity -= want
+      row.updated_at = now
+      if (row.quantity <= 0) inv.items = inv.items.filter(i => i !== row)
+    } else if ('pay' in change) {
+      const { deltas, short } = spendCp(inv.currency, change.pay)
+      if (short > 0) return { error: `Not enough coin — ${formatCp(short)} short.` }
+      inv.currency = addCoins(inv.currency, deltas)
+    } else if ('receive' in change) {
+      inv.currency = addCoins(inv.currency, receiveCp(change.receive))
+    } else {
+      const row = inv.items.find(i => i.id === change.set.item)
+      if (!row) return { error: 'That item is no longer in the inventory.' }
+      Object.assign(row, change.set.fields)
+      row.updated_at = now
+    }
+  }
+  return { error: null, added: added.map(r => ({ ...r })) }
+}
+
 export function createInventory(
   vault: StateVault,
-  // The active campaign's loadout system, read live (MYDND-278).
-  loadoutSystem: () => boolean = () => false,
+  // The active campaign's rules, read live (MYDND-278, MYDND-344).
+  campaignRules: () => SheetRules = () => DEFAULT_CAMPAIGN_RULES,
 ): InventoryStore {
   /**
    * The catalogs `withSheetProjection` reads, with every item in the note loaded first:
@@ -140,6 +298,19 @@ export function createInventory(
     return preloadCatalogs(md ? extractInventoryFromNote(md).items : [], content.source, content)
   }
 
+  /**
+   * Everything the projection reads that is not in the note being written: the
+   * catalogs, and what wearing something does (MYDND-345). The transform is
+   * synchronous, so both are read first.
+   */
+  const projectionFor = async (characterPath: string, content?: InventoryCatalogs): Promise<Projection> => {
+    const { loadoutSystem, wornFeatures } = campaignRules()
+    const catalogs = await acCatalogs(characterPath, content)
+    const md = wornFeatures ? await vault.read(characterPath) : null
+    const json = md ? readVaultCharacterFromNote(md) : null
+    return { catalogs, loadoutSystem, features: json && wornFeatures ? await wornFeatures.load(json) : null }
+  }
+
   const getInventory = async (characterPath: string): Promise<CharacterInventory> => {
     const md = await vault.read(characterPath)
     if (!md) return { currency: { pp: 0, gp: 0, sp: 0, cp: 0 }, items: [] }
@@ -149,64 +320,29 @@ export function createInventory(
   const addToInventory = async (characterPath: string, input: AddItemInput): Promise<InventoryItem> => {
     let resultItem: InventoryItem | null = null
     await vault.write(characterPath, md => {
-      const inv = extractInventoryFromNote(md)
-      const qty = Math.max(1, input.quantity || 1)
-
-      // **Quirks defeat stacking.** `craft_item` takes `p_has_quirks` and skips
-      // the merge for the same reason: two daggers with different flaws are two
-      // rows, and `quirkedSellCp` would otherwise price a stack of two by one
-      // of their quirk sets.
-      const hasQuirks = Array.isArray(input.quirks) && input.quirks.length > 0
-
-      // Stacking checks: component, essence, or unslotted mundane equipment
-      let existing: InventoryItem | undefined
-      if (hasQuirks) {
-        existing = undefined
-      } else if (input.component_id) {
-        existing = inv.items.find(i => i.component_id === input.component_id)
-      } else if (input.essence_id) {
-        existing = inv.items.find(i => i.essence_id === input.essence_id)
-      } else if (input.content_item_id && !input.magic_item_id) {
-        existing = inv.items.find(
-          i =>
-            i.content_item_id === input.content_item_id &&
-            !i.loadout_slot &&
-            !i.equipped &&
-            // A named row stacks only onto a row of the same name (MYDND-275):
-            // "Book (Prayers)" is not added to a plain Book, nor the reverse.
-            (i.custom_name ?? null) === (input.custom_name ?? null),
-        )
-      }
-
-      if (existing) {
-        existing.quantity += qty
-        existing.updated_at = new Date().toISOString()
-        resultItem = { ...existing }
-      } else {
-        const newItem: InventoryItem = {
-          id: generateItemId(),
-          quantity: qty,
-          name: input.name ?? null,
-          custom_name: input.custom_name ?? null,
-          content_item_id: input.content_item_id ?? null,
-          magic_item_id: input.magic_item_id ?? null,
-          component_id: input.component_id ?? null,
-          essence_id: input.essence_id ?? null,
-          base_content_item_id: input.base_content_item_id ?? null,
-          equipped: false,
-          attuned: false,
-          loadout_slot: null,
-          updated_at: new Date().toISOString(),
-        }
-        if (hasQuirks) newItem.quirks = input.quirks!.map(q => ({ ...q }))
-        inv.items.push(newItem)
-        resultItem = { ...newItem }
-      }
-
+      const inv = extractInventoryForWrite(md, characterPath)
+      resultItem = { ...addRow(inv, input, new Date().toISOString()) }
       return writeInventoryToNote(md, inv)
     })
 
     return resultItem!
+  }
+
+  const apply = async (characterPath: string, command: InventoryCommand): Promise<ApplyOutcome> => {
+    let outcome: ApplyOutcome = { error: 'Nothing was written.' }
+    const now = new Date().toISOString()
+    await vault.write(characterPath, md => {
+      // The transform may run twice, so each run decides afresh.
+      const inv = extractInventoryForWrite(md, characterPath)
+      const decided = decideInventoryCommand(inv, command, now)
+      if (decided.error !== null) {
+        outcome = { error: decided.error }
+        return md
+      }
+      outcome = { error: null, inventory: { currency: { ...inv.currency }, items: inv.items.map(i => ({ ...i })) }, added: decided.added }
+      return writeInventoryToNote(md, inv)
+    })
+    return outcome
   }
 
   const addEquipmentToInventory = (
@@ -227,7 +363,7 @@ export function createInventory(
     // 1. Read sender note and validate
     const senderMd = await vault.read(fromCharacterPath)
     if (senderMd === null) throw new Error(`Sender character note not found: ${fromCharacterPath}`)
-    const senderInv = extractInventoryFromNote(senderMd)
+    const senderInv = extractInventoryForWrite(senderMd, fromCharacterPath)
     const senderItem = senderInv.items.find(i => i.id === itemId)
     if (!senderItem) throw new Error(`Item ${itemId} not found in sender inventory`)
     if (senderItem.quantity < quantity) {
@@ -242,60 +378,72 @@ export function createInventory(
       }
     }
 
-    // 2. Read receiver note
-    const receiverMd = await vault.read(toCharacterPath)
-    if (receiverMd === null) {
+    // 2. The receiver must exist
+    if ((await vault.read(toCharacterPath)) === null) {
       throw new Error(`Receiver character note not found: ${toCharacterPath}`)
     }
-    const receiverInv = extractInventoryFromNote(receiverMd)
 
-    // Stack into receiver if applicable
-    let receiverStack: InventoryItem | undefined
-    if (senderItem.component_id) {
-      receiverStack = receiverInv.items.find(i => i.component_id === senderItem.component_id)
-    } else if (senderItem.essence_id) {
-      receiverStack = receiverInv.items.find(i => i.essence_id === senderItem.essence_id)
-    } else if (senderItem.content_item_id && !senderItem.magic_item_id && !senderItem.custom_name) {
-      receiverStack = receiverInv.items.find(
-        i =>
-          i.content_item_id === senderItem.content_item_id &&
-          !i.loadout_slot &&
-          !i.equipped &&
-          !i.custom_name,
-      )
-    }
-
-    if (receiverStack) {
-      receiverStack.quantity += quantity
-      receiverStack.updated_at = new Date().toISOString()
-    } else {
-      receiverInv.items.push({
-        ...senderItem,
-        id: generateItemId(),
-        quantity,
-        equipped: false,
-        attuned: false,
-        loadout_slot: null,
-        updated_at: new Date().toISOString(),
-      })
-    }
-
-    // 3. ATOMIC WRITE TO RECEIVER FIRST
-    await vault.write(toCharacterPath, md => writeInventoryToNote(md, receiverInv))
-
-    // 4. ATOMIC WRITE TO SENDER SECOND
-    await vault.write(fromCharacterPath, md => {
-      const inv = extractInventoryFromNote(md)
-      const it = inv.items.find(i => i.id === itemId)
-      if (!it) return md
-      if (it.quantity === quantity) {
-        inv.items = inv.items.filter(i => i.id !== itemId)
-      } else {
-        it.quantity -= quantity
-        it.updated_at = new Date().toISOString()
+    // 3. ATOMIC WRITE TO RECEIVER FIRST. Stacking is decided on the receiver's
+    // bag as it is when written (MYDND-367): deciding on the read above wrote
+    // that earlier bag back over anything that reached them in between.
+    const now = new Date().toISOString()
+    const newId = generateItemId()
+    let receiverRowId = newId
+    await vault.write(toCharacterPath, md => {
+      const receiverInv = extractInventoryForWrite(md, toCharacterPath)
+      let receiverStack: InventoryItem | undefined
+      if (senderItem.component_id) {
+        receiverStack = receiverInv.items.find(i => i.component_id === senderItem.component_id)
+      } else if (senderItem.essence_id) {
+        receiverStack = receiverInv.items.find(i => i.essence_id === senderItem.essence_id)
+      } else if (senderItem.content_item_id && !senderItem.magic_item_id && !senderItem.custom_name) {
+        receiverStack = receiverInv.items.find(
+          i =>
+            i.content_item_id === senderItem.content_item_id &&
+            !i.loadout_slot &&
+            !i.equipped &&
+            !i.modifications?.length &&
+            !i.custom_name,
+        )
       }
-      return writeInventoryToNote(md, inv)
+
+      receiverRowId = receiverStack ? receiverStack.id : newId
+      if (receiverStack) {
+        receiverStack.quantity += quantity
+        receiverStack.updated_at = now
+      } else {
+        receiverInv.items.push({
+          ...senderItem,
+          id: newId,
+          quantity,
+          equipped: false,
+          attuned: false,
+          loadout_slot: null,
+          // Only whoever fitted them benefits, so they do not go with the suit (MYDND-345).
+          modifications: undefined,
+          updated_at: now,
+        })
+      }
+      return writeInventoryToNote(md, receiverInv)
     })
+
+    // 4. ATOMIC WRITE TO SENDER SECOND, decided on the sender's bag as it is
+    // then (MYDND-371). The stack may have shrunk since the read above: taking
+    // `quantity` from it anyway wrote 0 or less, which read back as one, and the
+    // receiver already had theirs. So the sender must still hold it, or the
+    // receiver gives it back and the transfer refuses.
+    const sent = await apply(fromCharacterPath, {
+      require: [{ item: itemId, quantity }],
+      changes: [{ remove: { item: itemId, quantity } }],
+    })
+    if (sent.error === null) return
+
+    const returned = await apply(toCharacterPath, { changes: [{ remove: { item: receiverRowId, quantity } }] })
+    throw new Error(
+      returned.error === null
+        ? `The transfer did not go through: ${sent.error}`
+        : `The transfer did not go through (${sent.error}), and ${quantity} could not be taken back from the receiver: ${returned.error}`,
+    )
   }
 
   const equipItem = async (input: EquipInput): Promise<{ error?: string | null }> => {
@@ -305,72 +453,77 @@ export function createInventory(
       return { error: 'This campaign does not use the loadout system' }
     }
 
-    const md = await vault.read(characterPath)
-    if (md === null) return { error: `Character note not found: ${characterPath}` }
-
-    const inv = extractInventoryFromNote(md)
-    const targetItem = inv.items.find(i => i.id === itemId)
-    if (!targetItem) return { error: 'Item not found in inventory' }
+    if ((await vault.read(characterPath)) === null) return { error: `Character note not found: ${characterPath}` }
 
     // Hydrated from the notes, not the frontmatter lookup: `isTwoHanded` reads a
     // weapon's properties, which only the fence has. With `data: {}` a
     // greatsword never blocked the off hand (MYDND-57).
-    const catalogs = await acCatalogs(characterPath, content)
-    const rows = inv.items.map(it => hydrateRow(it, catalogs))
-    const row = hydrateRow(targetItem, catalogs)
+    const projection = await projectionFor(characterPath, content)
+    const { catalogs } = projection
+    const now = new Date().toISOString()
+    let error: string | null = null
 
-    const sheet = readSheetFromNote(md, fromYaml)
-    const effectiveMax = bearingMax != null ? bearingMax : calculateBearingMax(sheet, rows)
-
-    const reason = equipBlockedReason({ rows, row, slot, max: effectiveMax })
-    if (reason) {
-      return { error: reason }
-    }
-
-    const nextRows = projectedRows({ rows: inv.items, row: targetItem, slot }) as Array<{
-      id: string
-      loadout_slot?: string | null
-      equipped?: boolean
-    }>
-    inv.items = nextRows.map(nr => {
-      const orig = inv.items.find(i => i.id === nr.id)!
-      return {
-        ...orig,
-        loadout_slot: nr.loadout_slot ?? null,
-        equipped: Boolean(nr.equipped),
-        updated_at: new Date().toISOString(),
+    // Everything that decides the equip runs on the note being replaced
+    // (MYDND-367): this used to decide on a read taken before `projectionFor`
+    // and write that bag back, reverting whatever landed in between.
+    await vault.write(characterPath, md => {
+      // The transform may run twice, so each run answers for itself.
+      error = null
+      const inv = extractInventoryForWrite(md, characterPath)
+      const targetItem = inv.items.find(i => i.id === itemId)
+      if (!targetItem) {
+        error = 'Item not found in inventory'
+        return md
       }
+      const rows = inv.items.map(it => hydrateRow(it, catalogs))
+      const row = hydrateRow(targetItem, catalogs)
+      const effectiveMax = bearingMax != null ? bearingMax : calculateBearingMax(readSheetFromNote(md, fromYaml), rows)
+      error = equipBlockedReason({ rows, row, slot, max: effectiveMax }) ?? null
+      if (error) return md
+
+      const nextRows = projectedRows({ rows: inv.items, row: targetItem, slot }) as Array<{
+        id: string
+        loadout_slot?: string | null
+        equipped?: boolean
+      }>
+      inv.items = nextRows.map(nr => {
+        const orig = inv.items.find(i => i.id === nr.id)!
+        return { ...orig, loadout_slot: nr.loadout_slot ?? null, equipped: Boolean(nr.equipped), updated_at: now }
+      })
+      return withSheetProjection(writeInventoryToNote(md, inv), inv, projection)
     })
 
-    await vault.write(characterPath, currentMd => withSheetProjection(writeInventoryToNote(currentMd, inv), inv, catalogs, loadoutSystem()))
-
-    return { error: null }
+    return { error }
   }
 
   const unequipItem = async (input: UnequipInput): Promise<{ error?: string | null }> => {
     const { characterPath, itemId, content } = input
 
-    const md = await vault.read(characterPath)
-    if (md === null) return { error: `Character note not found: ${characterPath}` }
+    if ((await vault.read(characterPath)) === null) return { error: `Character note not found: ${characterPath}` }
 
-    const inv = extractInventoryFromNote(md)
-    const targetItem = inv.items.find(i => i.id === itemId)
-    if (!targetItem) return { error: 'Item not found in inventory' }
+    const projection = await projectionFor(characterPath, content)
+    const now = new Date().toISOString()
+    let error: string | null = null
 
-    const hydrated = hydrateRow(targetItem, content)
-    const reason = unequipBlockedReason(hydrated)
-    if (reason) {
-      return { error: reason }
-    }
+    // Decided on the note being replaced, as `equipItem` is (MYDND-367).
+    await vault.write(characterPath, md => {
+      error = null
+      const inv = extractInventoryForWrite(md, characterPath)
+      const targetItem = inv.items.find(i => i.id === itemId)
+      if (!targetItem) {
+        error = 'Item not found in inventory'
+        return md
+      }
+      error = unequipBlockedReason(hydrateRow(targetItem, content)) ?? null
+      if (error) return md
 
-    targetItem.loadout_slot = null
-    targetItem.equipped = false
-    targetItem.updated_at = new Date().toISOString()
+      targetItem.loadout_slot = null
+      targetItem.equipped = false
+      targetItem.updated_at = now
+      return withSheetProjection(writeInventoryToNote(md, inv), inv, projection)
+    })
 
-    const catalogs = await acCatalogs(characterPath, content)
-    await vault.write(characterPath, currentMd => withSheetProjection(writeInventoryToNote(currentMd, inv), inv, catalogs, loadoutSystem()))
-
-    return { error: null }
+    return { error }
   }
 
   const updateCurrency = async (
@@ -379,7 +532,7 @@ export function createInventory(
   ): Promise<InventoryCurrency> => {
     let resultCurrency: InventoryCurrency = { pp: 0, gp: 0, sp: 0, cp: 0 }
     await vault.write(characterPath, md => {
-      const inv = extractInventoryFromNote(md)
+      const inv = extractInventoryForWrite(md, characterPath)
       inv.currency = {
         pp: Math.max(0, (inv.currency.pp || 0) + (deltas.pp || 0)),
         gp: Math.max(0, (inv.currency.gp || 0) + (deltas.gp || 0)),
@@ -394,7 +547,7 @@ export function createInventory(
 
   const removeItem = async (characterPath: string, itemId: string): Promise<void> => {
     await vault.write(characterPath, md => {
-      const inv = extractInventoryFromNote(md)
+      const inv = extractInventoryForWrite(md, characterPath)
       inv.items = inv.items.filter(i => i.id !== itemId)
       return writeInventoryToNote(md, inv)
     })
@@ -407,7 +560,7 @@ export function createInventory(
   ): Promise<InventoryItem> => {
     let updated: InventoryItem | null = null
     await vault.write(characterPath, md => {
-      const inv = extractInventoryFromNote(md)
+      const inv = extractInventoryForWrite(md, characterPath)
       const it = inv.items.find(i => i.id === itemId)
       if (it) {
         Object.assign(it, updates)
@@ -424,9 +577,11 @@ export function createInventory(
   // toggle racing the first cannot attune a fourth item.
   const setEquipped = async ({ characterPath, itemId, on, content }: ToggleInput) => {
     let error: string | null = null
-    const catalogs = await acCatalogs(characterPath, content)
+    const projection = await projectionFor(characterPath, content)
     await vault.write(characterPath, md => {
-      const inv = extractInventoryFromNote(md)
+      // The transform may run twice, so each run answers for itself.
+      error = null
+      const inv = extractInventoryForWrite(md, characterPath)
       const it = inv.items.find(i => i.id === itemId)
       if (!it) {
         error = 'Item not found in inventory'
@@ -445,7 +600,7 @@ export function createInventory(
       // Taking it off empties its slot too; putting it on never picks one.
       if (!on) it.loadout_slot = null
       it.updated_at = new Date().toISOString()
-      return withSheetProjection(writeInventoryToNote(md, inv), inv, catalogs, loadoutSystem())
+      return withSheetProjection(writeInventoryToNote(md, inv), inv, projection)
     })
     return { error }
   }
@@ -454,9 +609,10 @@ export function createInventory(
     let error: string | null = null
     // Attunement licenses an item's effects, a Ring of Protection's +1 AC among
     // them (MYDND-57), so the frontmatter AC follows it as it follows equipping.
-    const catalogs = await acCatalogs(characterPath, content)
+    const projection = await projectionFor(characterPath, content)
     await vault.write(characterPath, md => {
-      const inv = extractInventoryFromNote(md)
+      error = null
+      const inv = extractInventoryForWrite(md, characterPath)
       const it = inv.items.find(i => i.id === itemId)
       if (!it) {
         error = 'Item not found in inventory'
@@ -470,21 +626,62 @@ export function createInventory(
       }
       it.attuned = on
       it.updated_at = new Date().toISOString()
-      return withSheetProjection(writeInventoryToNote(md, inv), inv, catalogs, loadoutSystem())
+      return withSheetProjection(writeInventoryToNote(md, inv), inv, projection)
     })
     return { error }
   }
 
   const syncSheet = async (characterPath: string, content?: InventoryCatalogs): Promise<void> => {
-    const catalogs = await acCatalogs(characterPath, content)
-    await vault.write(characterPath, md => withSheetProjection(md, extractInventoryFromNote(md), catalogs, loadoutSystem()))
+    const projection = await projectionFor(characterPath, content)
+    await vault.write(characterPath, md => withSheetProjection(md, extractInventoryForWrite(md, characterPath), projection))
+  }
+
+  const fitModifications = async ({ characterPath, itemId, change, content }: FitInput) => {
+    let error: string | null = null
+    const projection = await projectionFor(characterPath, content)
+    await vault.write(characterPath, md => {
+      // The transform may run twice, so each run answers for itself.
+      error = null
+      const inv = extractInventoryForWrite(md, characterPath)
+      const at = inv.items.findIndex(i => i.id === itemId)
+      if (at < 0) {
+        error = 'Item not found in inventory'
+        return md
+      }
+      const it = inv.items[at]
+      const next = change(it.modifications ?? [])
+      if (!Array.isArray(next)) {
+        error = next.error
+        return md
+      }
+      const now = new Date().toISOString()
+      if (next.length > 0 && it.quantity > 1) {
+        inv.items.splice(at + 1, 0, {
+          ...it,
+          id: generateItemId(),
+          quantity: it.quantity - 1,
+          equipped: false,
+          attuned: false,
+          loadout_slot: null,
+          modifications: undefined,
+          updated_at: now,
+        })
+        it.quantity = 1
+      }
+      it.modifications = next.length > 0 ? next : undefined
+      it.updated_at = now
+      return withSheetProjection(writeInventoryToNote(md, inv), inv, projection)
+    })
+    return { error }
   }
 
   return {
+    fitModifications,
     setEquipped,
     syncSheet,
     setAttuned,
     getInventory,
+    apply,
     addToInventory,
     addEquipmentToInventory,
     transferInventory,

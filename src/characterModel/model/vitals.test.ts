@@ -22,9 +22,11 @@ import {
   clearDefense,
   concentrationDc,
   endConcentration,
+  setConcentration,
   setDefense,
   hurtFamiliar,
   revertShape,
+  setExhaustion,
   setInspiration,
   shapeInto,
   toggleCondition,
@@ -404,6 +406,16 @@ describe('toggles', () => {
     expect(endConcentration(c).concentration).toBeNull()
   })
 
+  it('sets or clears concentration directly via setConcentration', () => {
+    const start = fresh()
+    const conc = setConcentration(start, '  Bless  ')
+    expect(conc.concentration).toBe('Bless')
+    expect(setConcentration(conc, 'Bless')).toBe(conc)
+    expect(setConcentration(conc, '   ').concentration).toBeNull()
+    expect(setConcentration(conc, null).concentration).toBeNull()
+    expect(setConcentration(start, null)).toBe(start)
+  })
+
   it('round-trips concentration through the fence', () => {
     const out = serialiseVitals(fresh({ concentration: 'Haste' }), 'now')
     expect(out.concentration).toBe('Haste')
@@ -526,5 +538,74 @@ describe('the handover from the imported sheet', () => {
     const s = sheet({ hp: { current: 94, max: 101, temp: 3 } })
     expect(applyVitalsToSheet(s, untouched()).hp).toEqual({ current: 94, max: 101, temp: 3 })
     expect(applyVitalsToSheet(s, fresh({ damage: 7 })).hp).toEqual({ current: 94, max: 101, temp: 0 })
+  })
+})
+
+
+describe('Exhaustion as a level (MYDND-310)', () => {
+  it('round-trips `exhaustion:`, and writes nothing at 0', () => {
+    const out = serialiseVitals(fresh({ exhaustion: 3 }), 'now')
+    expect(out.exhaustion).toBe(3)
+    expect(parseVitals(stringify(out)).exhaustion).toBe(3)
+    expect('exhaustion' in serialiseVitals(fresh(), 'now')).toBe(false)
+  })
+
+  it('clamps a hand-edited level to 0–6', () => {
+    expect(parseVitals('exhaustion: 9').exhaustion).toBe(6)
+    expect(parseVitals('exhaustion: -2').exhaustion).toBe(0)
+    expect(parseVitals('exhaustion: "two"').exhaustion).toBe(0)
+    expect(parseVitals('exhaustion: 2.7').exhaustion).toBe(2)
+  })
+
+  it('folds an old "exhaustion" condition into the level, and out of conditions', () => {
+    const one = parseVitals('conditions: ["poisoned", "exhaustion"]')
+    expect(one.exhaustion).toBe(1)
+    expect(one.conditions).toEqual(['poisoned'])
+    const three = parseVitals('conditions: ["Exhaustion 3", "prone"]')
+    expect(three.exhaustion).toBe(3)
+    expect(three.conditions).toEqual(['prone'])
+    // The higher of the number and the string wins: neither is lost.
+    expect(parseVitals('exhaustion: 2\nconditions: ["exhaustion 4"]').exhaustion).toBe(4)
+    expect(parseVitals('exhaustion: 5\nconditions: ["exhaustion"]').exhaustion).toBe(5)
+  })
+
+  it('writes the folded form back on the next mutation', () => {
+    const note = ['# Gibbs', '', '```' + VITALS_FENCE, 'hp:', '  damage: 0', '  temp: 0', 'conditions:', '  - "exhaustion 2"', '```', ''].join('\n')
+    const read = extractVitalsFromNote(note)
+    const written = extractVitalsFromNote(writeVitalsToNote(note, setTemp(read, 3), 'now'))
+    expect(written.exhaustion).toBe(2)
+    expect(written.conditions).toEqual([])
+    expect(writeVitalsToNote(note, setTemp(read, 3), 'now')).not.toMatch(/exhaustion 2/)
+  })
+
+  it('setExhaustion clamps, and returns the same object when nothing changes', () => {
+    expect(setExhaustion(fresh(), 4).exhaustion).toBe(4)
+    expect(setExhaustion(fresh(), 7).exhaustion).toBe(6)
+    expect(setExhaustion(fresh({ exhaustion: 1 }), -1).exhaustion).toBe(0)
+    const v = fresh({ exhaustion: 2 })
+    expect(setExhaustion(v, 2)).toBe(v)
+  })
+
+  it('a long rest removes one level, not all of them; a short rest none', () => {
+    expect(longRest(fresh({ exhaustion: 3 })).exhaustion).toBe(2)
+    expect(longRest(fresh({ exhaustion: 1 })).exhaustion).toBe(0)
+    expect(longRest(fresh()).exhaustion).toBe(0)
+    expect(shortRest(fresh({ exhaustion: 3 })).exhaustion).toBe(3)
+  })
+
+  it('toggling the Exhaustion condition reaches the level', () => {
+    // A spell imposing it raises to at least one, never lowers a worse level.
+    expect(toggleCondition(fresh(), 'exhaustion', true)).toMatchObject({ exhaustion: 1, conditions: [] })
+    expect(toggleCondition(fresh({ exhaustion: 3 }), 'Exhaustion', true).exhaustion).toBe(3)
+    expect(toggleCondition(fresh({ exhaustion: 1 }), 'exhaustion 2', true).exhaustion).toBe(2)
+    // Off, or a toggle while exhausted, clears it.
+    expect(toggleCondition(fresh({ exhaustion: 3 }), 'exhaustion', false).exhaustion).toBe(0)
+    expect(toggleCondition(fresh({ exhaustion: 3 }), 'exhaustion').exhaustion).toBe(0)
+    expect(toggleCondition(fresh(), 'exhaustion').exhaustion).toBe(1)
+  })
+
+  it('projects the level, and level 6 is dead', () => {
+    expect(projectVitals(sheet(), fresh({ exhaustion: 5 }))).toMatchObject({ exhaustion: 5, dead: false })
+    expect(projectVitals(sheet(), fresh({ exhaustion: 6 }))).toMatchObject({ exhaustion: 6, dead: true, down: false })
   })
 })

@@ -15,6 +15,8 @@ import { ActiveFilters, Check, facetFilters, FilterGroup, flagFilter } from './R
 import { SourcePicker } from './SourcePicker'
 import { useSourceFacet } from './hooks/useSourceFacet'
 import { HiddenNotes } from './HiddenNotes'
+import { NewNoteButton } from './NewNoteButton'
+import { PageSheetButton, usePageView } from './PageSheet'
 import { ShelfTokenArt } from './TokenArt'
 
 /**
@@ -53,8 +55,8 @@ export default function MonstersPage() {
   // The encounter is gm's, reached through the catalogs' slot (MYDND-200).
   const { useMonsterEncounter } = useCatalogs()
 
-  const moves = useFacetSet()
-  const types = useFacetSet()
+  const moves = useFacetSet('moves')
+  const types = useFacetSet('types')
   const [legendaryOnly, setLegendaryOnly] = useState(false)
   const [castersOnly, setCastersOnly] = useState(false)
   // The campaign's books start unticked (MYDND-223), so the options come first.
@@ -103,6 +105,8 @@ export default function MonstersPage() {
   })
 
   const [paneRef, width] = useElementWidth<HTMLDivElement>()
+  // The page's own sheet (MYDND-357): its layout and its sort within each shelf.
+  const view = usePageView()
   // Unmeasured (0) reads as wide, so the first paint does not flash the narrow form.
   const wide = width === 0 || width >= WIDE_WIDTH
   const beside = width === 0 || width >= DETAIL_BESIDE_WIDTH
@@ -126,7 +130,7 @@ export default function MonstersPage() {
   }
 
   const allShelves = shelveMonsters(catalog.filtered)
-  const shelves = allShelves.filter(s => s.rows.length > 0)
+  const shelves = allShelves.filter(s => s.rows.length > 0).map(s => ({ ...s, rows: view.sort(s.rows) }))
   const selected = rows.find(m => m.id === catalog.selectedId) ?? null
   const columns = cardColumns(shelvesWidth)
   const toggleShelf = (id: string) =>
@@ -184,13 +188,15 @@ export default function MonstersPage() {
     ) : null
 
   return (
-    <div ref={paneRef} className="bst">
+    <div ref={paneRef} className={view.layout === 'compact' ? 'bst bst--compact' : 'bst'}>
       {wide ? (
         <>
           <header className="bst-header">
             <div className="bst-titles">
               <h1 className="bst-title">Bestiary</h1>
               <span className="bst-count">{countLabel(catalog.filtered.length, rows.length)}</span>
+              <NewNoteButton kind="monster" label="monster" />
+              <PageSheetButton label="Bestiary" />
             </div>
             <ActiveFilters filters={activeFilters} onClear={catalog.hasActiveFilters ? catalog.clearFilters : null} />
           </header>
@@ -297,6 +303,8 @@ export default function MonstersPage() {
             <div className="bst-titles">
               <h1 className="bst-title">Bestiary</h1>
               <span className="bst-count">{catalog.filtered.length.toLocaleString('en-US')}</span>
+              <NewNoteButton kind="monster" label="monster" />
+              <PageSheetButton label="Bestiary" />
               <span className="bst-spacer" />
               {clear}
             </div>

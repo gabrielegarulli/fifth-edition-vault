@@ -5,7 +5,7 @@
 // with swapped for ones that record what they were asked to draw.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { DEFAULT_NOTE_FOLDERS } from '../../platform'
+import { DEFAULT_LOOK, DEFAULT_NOTE_FOLDERS } from '../../platform'
 import type { OnlineSettings, SettingsGroup } from '../../platform/host'
 import type MyDndVaultPlugin from '../../main'
 
@@ -92,8 +92,7 @@ function pluginWith(edition: { online?: OnlineSettings; srdNotes?: SettingsGroup
         relayUrl: '',
       },
       folders: DEFAULT_NOTE_FOLDERS,
-      vaultLook: false,
-      embers: false,
+      look: DEFAULT_LOOK,
       typeTokens: { fiend: 'bestiary/images/types/fiend.jpg' },
     },
     online: edition.online && {

@@ -291,4 +291,19 @@ describe('scaleStatblock', () => {
     expect(res.fence.actions?.[0]?.desc).toContain('DC 10')
     expect(Number(res.fence.hp)).toBeGreaterThanOrEqual(1)
   })
+
+  it('scales parenthetical AC notes while preserving the note and leaving armored DEX untouched (MYDND-341)', () => {
+    const armored: StatblockFence = {
+      name: 'Stoneback',
+      // 13 === 10 + DEX (+3), so an unarmored check without the note guard would shift DEX.
+      ac: '13 (natural armor)',
+      hp: 40,
+      stats: [12, 16, 14, 6, 12, 8],
+      cr: '2',
+    }
+    const res = scaleStatblock(armored, 2, 10)
+    expect(res.scaled).toBe(true)
+    expect(res.fence.ac).toBe('17 (natural armor)')
+    expect(res.fence.stats?.[1]).toBe(16)
+  })
 })

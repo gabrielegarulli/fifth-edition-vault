@@ -4,6 +4,7 @@
 import type { FeatKind } from '../../compendium'
 import type { BuilderKind } from './kinds'
 import type { EffectForm } from './effects'
+import { emptyMonsterForm, type MonsterForm } from './monster'
 
 /**
  * What each builder's form holds (MYDND-233). Every field is what an input
@@ -151,7 +152,7 @@ export interface SubclassForm extends Common {
   features: FeatureForm[]
 }
 
-export type BuilderForm = SpellForm | ConditionForm | LanguageForm | ItemForm | MagicItemForm | FeatForm | SpeciesForm | BackgroundForm | SubclassForm
+export type BuilderForm = SpellForm | ConditionForm | LanguageForm | ItemForm | MagicItemForm | FeatForm | SpeciesForm | BackgroundForm | SubclassForm | MonsterForm
 
 export type FormOf<K extends BuilderKind> = Extract<BuilderForm, { kind: K }>
 
@@ -326,6 +327,7 @@ export function emptyForm<K extends BuilderKind>(kind: K, source: string): FormO
     },
     background: { ...common, kind: 'background', originFeat: '', abilities: [], skills: [], tools: [] },
     subclass: { ...common, kind: 'subclass', className: '', classSource: '', subclassTitle: '', features: [] },
+    monster: emptyMonsterForm(source),
   }
   return forms[kind]
 }

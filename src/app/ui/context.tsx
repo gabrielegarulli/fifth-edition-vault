@@ -4,12 +4,13 @@ import type { Content } from '../model/content'
 import type { State } from '../model/state'
 import type { SrdNotesHost } from '../../catalogs/host'
 import { CharactersProvider, type CharactersHost } from '../../characters/host'
-import { NOTE_KINDS } from '../../compendium'
 import { CompendiumProvider } from '../../compendium/host'
 import { DdbConvertProvider, FileImport, LinkImport } from '../../ddbConvert/host'
 import { GmProvider, useMonsterEncounter } from '../../gm/host'
 import { CatalogsProvider } from '../../catalogs/host'
-import { PlatformProvider } from '../../platform/host'
+import { DeviceProvider, type DeviceStore, LookProvider, type LookHost, PlatformProvider } from '../../platform/host'
+import { RailProvider } from './railState'
+import { NativeSettingsContext, type NativeSettings } from './settings/native'
 import type { FiveEToolsCategory, ImportProgress, ImportReport } from '../../importers'
 import type { TokenArtHost } from '../../catalogs'
 import { ClipLibraryProvider, SpellAnimationsProvider, type ClipLibrary } from '../../spellEffects/host'
@@ -41,18 +42,42 @@ export function DomainProviders({
   ddb,
   QuirkList,
   pickPortrait,
+  armourMasteries,
   ddbConvert,
   privateProviders,
   srdNotes,
   noteBuilder,
+  builderKinds,
   importFiveETools,
   tokenArt,
   clipLibrary,
   spellAnimations = true,
+  look,
+  device,
+  nativeSettings,
   children,
 }: {
   content: Content
   state: State
+  /**
+   * Where the look and the pages' settings are kept (MYDND-357): `data.json`
+   * in the plugin, the browser's storage on the web build. Without one, a
+   * look in memory, the test harness's.
+   */
+  look?: LookHost
+  /**
+   * What this device remembers about the frame (MYDND-337): the rail collapsed,
+   * its sections folded. `app.saveLocalStorage` in the plugin, `localStorage`
+   * on the web build; in memory without one.
+   */
+  device?: DeviceStore
+  /**
+   * Draws the plugin's own settings rows into the settings modal (MYDND-357):
+   * the folders, the D&D Beyond import, Atlas VTT and Sync, which are
+   * `data.json`'s and drawn by Obsidian's `Setting`. The plugin passes it; the
+   * web build, which has none of them, does not.
+   */
+  nativeSettings?: NativeSettings
   initialCampaignId: string | null
   onCampaignChange: (id: string | null) => void
   subscribeCampaign?: (listener: (id: string | null) => void) => () => void
@@ -71,6 +96,8 @@ export function DomainProviders({
   QuirkList?: NonNullable<CharactersHost['QuirkList']>
   /** The builder's portrait picker (MYDND-216); the plugin's only, never the web build's. */
   pickPortrait?: NonNullable<CharactersHost['pickPortrait']>
+  /** Optional armour mastery picking UI (MYDND-344); full edition and web build only. */
+  armourMasteries?: NonNullable<CharactersHost['armourMasteries']>
   /**
    * The D&D Beyond conversion (MYDND-105, public since MYDND-257): the write,
    * and the fetch where D&D Beyond can be reached. Passed by the host providers
@@ -110,6 +137,12 @@ export function DomainProviders({
    */
   noteBuilder?: () => ReactNode
   /**
+   * The builder kinds the search advertises (MYDND-334, MYDND-341). Passed by
+   * `HostProviders` from `BUILDER_KINDS` so this file imports nothing of
+   * `src/homebrew/` (ADR 0014) and search never links to a missing builder.
+   */
+  builderKinds?: readonly string[]
+  /**
    * A monster's token art and the handover to Atlas VTT (MYDND-290): the
    * plugin's, in both editions. The web build passes none, and the Bestiary
    * then draws none of it.
@@ -133,6 +166,11 @@ export function DomainProviders({
   const gm = useMemo(() => ({ encounters: state.encounters, shop: state.shop }), [state])
 
   return (
+    <LookProvider host={look}>
+    <DeviceProvider store={device}>
+    {/* Above `App` and the web build's portalled bar, which both read it. */}
+    <RailProvider>
+    <NativeSettingsContext.Provider value={nativeSettings ?? null}>
     <PlatformProvider
       campaigns={state.campaigns}
       activity={state.activity}
@@ -159,6 +197,7 @@ export function DomainProviders({
           FileImport={ddbConvert?.convertDdbCharacter ? FileImport : undefined}
           QuirkList={QuirkList}
           pickPortrait={pickPortrait}
+          armourMasteries={armourMasteries}
         >
           <GmProvider gm={gm}>
             {/* The catalogs' one slot, filled with gm's hook (MYDND-200). gm is
@@ -167,6 +206,7 @@ export function DomainProviders({
               <SrdNotesContext.Provider value={srdNotes ?? null}>
                 <FiveEToolsContext.Provider value={importFiveETools ?? null}>
                   <NoteBuilderContext.Provider value={noteBuilder ?? null}>
+                    <BuilderKindsContext.Provider value={noteBuilder ? (builderKinds ?? NO_BUILDERS) : NO_BUILDERS}>
                     <DdbConvertProvider
                       fetchDdbPayload={ddbConvert?.fetchDdbPayload}
                       convertDdbCharacter={ddbConvert?.convertDdbCharacter}
@@ -175,6 +215,7 @@ export function DomainProviders({
                     >
                       {privateProviders ? privateProviders(children) : children}
                     </DdbConvertProvider>
+                    </BuilderKindsContext.Provider>
                   </NoteBuilderContext.Provider>
                 </FiveEToolsContext.Provider>
               </SrdNotesContext.Provider>
@@ -185,6 +226,10 @@ export function DomainProviders({
         </ClipLibraryProvider>
       </CompendiumProvider>
     </PlatformProvider>
+    </NativeSettingsContext.Provider>
+    </RailProvider>
+    </DeviceProvider>
+    </LookProvider>
   )
 }
 
@@ -201,13 +246,14 @@ export function useNoteBuilder(): (() => ReactNode) | null {
 }
 
 const NO_BUILDERS: readonly string[] = []
+const BuilderKindsContext = createContext<readonly string[]>(NO_BUILDERS)
 
 /**
- * The kinds of note the search offers a builder for (MYDND-334): every kind,
- * where the host has the builders; none in the web build and the harness.
+ * The kinds of note the search offers a builder for (MYDND-334, MYDND-341):
+ * only kinds that have a builder in the host; none in the web build and the harness.
  */
 export function useBuilderKinds(): readonly string[] {
-  return useNoteBuilder() ? NOTE_KINDS : NO_BUILDERS
+  return useContext(BuilderKindsContext)
 }
 
 /**

@@ -1,6 +1,7 @@
 import { emptyEffect, type EffectForm } from '../effects'
 import { emptyForm, type BuilderForm, type FeatForm } from '../forms'
 import type { BuilderKind } from '../kinds'
+import { emptyMonsterForm, type MonsterForm } from '../monster'
 
 /**
  * Every builder's form, every field filled in (MYDND-233): what the builder
@@ -145,5 +146,47 @@ export const FULL: Record<BuilderKind, () => BuilderForm> = {
       },
       { name: 'Unbowed', level: '10', text: 'You have Resistance to Fire damage.', effects: [effect('resistance', { damageType: 'fire' })] },
     ],
+  }),
+  monster: (): MonsterForm => ({
+    ...emptyMonsterForm('Homebrew'),
+    name: 'Ember Moth',
+    size: 'Tiny',
+    creatureType: 'beast',
+    alignment: 'Unaligned',
+    cr: '1/4',
+    xp: '50',
+    ac: '13',
+    acNote: 'natural armor',
+    hp: '7',
+    hitDice: '3d4',
+    walkSpeed: '10',
+    flySpeed: '40',
+    hover: true,
+    swimSpeed: '',
+    climbSpeed: '20',
+    burrowSpeed: '',
+    initiative: '+3 (13)',
+    stats: ['3', '16', '10', '2', '12', '6'],
+    saves: [{ key: 'dexterity', bonus: '5' }],
+    skillsaves: [
+      { key: 'perception', bonus: '3' },
+      { key: 'stealth', bonus: '5' },
+    ],
+    vulnerabilities: 'Cold',
+    resistances: 'Bludgeoning',
+    immunities: 'Fire',
+    conditionImmunities: 'Charmed',
+    senses: 'Darkvision 60 ft.',
+    passive: '13',
+    languages: '—',
+    spellcasting: true,
+    image: 'Homebrew/Bestiary/images/ember-moth.webp',
+    traits: [{ name: 'Glow', desc: 'The moth sheds Dim Light in a 10-foot radius.' }],
+    actions: [{ name: 'Scorching Dust', desc: '*Melee Attack Roll:* +5, reach 5 ft. *Hit:* 5 (1d4 + 3) Fire damage.' }],
+    bonusActions: [{ name: 'Flutter', desc: 'The moth takes the Disengage action.' }],
+    reactions: [{ name: 'Spark Burst', desc: 'When hit by a melee attack, the attacker takes 2 Fire damage.' }],
+    legendaryDescription: 'The moth can take 1 legendary action at the end of another creature’s turn.',
+    legendaryActions: [{ name: 'Dart', desc: 'The moth flies up to half its Fly Speed without provoking Opportunity Attacks.' }],
+    description: 'Ember moths gather wherever a fire has burned out.',
   }),
 }

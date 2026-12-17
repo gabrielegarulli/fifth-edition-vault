@@ -8,9 +8,8 @@ import type { CatalogKey } from '../../compendium'
 import { useCompendium } from '../../compendium/host'
 import { stripPreamble } from '../../platform'
 import { Icon, Markdown, openNote, useObsidian } from '../../platform/host'
-import type { LinkUse } from '../model/appliedBy'
-import { KIND_LABELS, splitMatch, type SearchEntry } from '../model/search'
-import type { VaultSearch } from './useVaultSearch'
+import { KIND_LABELS, splitMatch, type Relation, type SearchEntry } from '../model/search'
+import type { ActVia, VaultSearch } from './useVaultSearch'
 
 /** The preview's main button, by what the entry is. */
 export function actionLabel(entry: SearchEntry): string {
@@ -23,23 +22,33 @@ export function actionLabel(entry: SearchEntry): string {
       return 'Open builder'
     case 'session':
       return 'Open note'
+    case 'component':
+      return 'Go to Harvesting'
+    case 'recipe':
+      return 'Go to Crafting'
     default:
       return `Open in ${CATALOG_PAGES[entry.kind] ?? 'its catalog'}`
   }
 }
 
-/** The heading over the rows that link the condition a query names. */
-const RELATION_HEADINGS: Record<LinkUse, string> = {
+/** The heading over the rows that link the condition or component a query names. */
+const RELATION_HEADINGS: Record<Relation, string> = {
   applies: 'Applies',
   counters: 'Protects against or ends',
   mentions: 'Mentions',
+  madeFrom: 'Made from',
+  cookedWith: 'Cooked with',
+  yields: 'Yields',
 }
 
 /** The same, read after a row's name by a screen reader, which skips the heading. */
-const RELATION_LABELS: Record<LinkUse, string> = {
+const RELATION_LABELS: Record<Relation, string> = {
   applies: 'applies',
   counters: 'protects against or ends',
   mentions: 'mentions',
+  madeFrom: 'made from',
+  cookedWith: 'cooked with',
+  yields: 'yields',
 }
 
 const CATALOG_PAGES: Partial<Record<SearchEntry['kind'], string>> = {
@@ -235,7 +244,14 @@ function ResultRows({ search, listId, bar, count }: { search: VaultSearch; listI
             aria-posinset={i + 1}
             // Keep focus in the box: a click picks, it does not move the caret.
             onMouseDown={e => e.preventDefault()}
-            onClick={() => search.pick(i)}
+            // A modified click acts at once, where `paneTarget` sends it; a
+            // middle-click opens a new tab (MYDND-311). A plain one previews.
+            onClick={e => (e.ctrlKey || e.metaKey ? search.actAt(i, e) : search.pick(i))}
+            onAuxClick={e => {
+              if (e.button !== 1) return
+              e.preventDefault()
+              search.actAt(i, 'tab')
+            }}
             className={`vs-option vs-tone--${entry.kind}`}
           >
             {bar ? <span aria-hidden="true" className="vs-square" /> : null}
@@ -278,6 +294,7 @@ export function SearchFooter({ search, escHint, bar = false }: { search: VaultSe
       <div className="vs-foot vs-in-foot">
         <span>↑ ↓ move</span>
         <span>Enter open</span>
+        <span>Shift+Enter new tab</span>
         <span>Alt ← → type</span>
         <span>{`Esc ${escHint}`}</span>
         <span className="vs-foot-count">{count}</span>
@@ -291,6 +308,9 @@ export function SearchFooter({ search, escHint, bar = false }: { search: VaultSe
       </span>
       <span>
         <kbd className="vs-key">Enter</kbd> open
+      </span>
+      <span>
+        <kbd className="vs-key">Shift+Enter</kbd> new tab
       </span>
       <span>
         <kbd className="vs-key">Alt ← →</kbd> type
@@ -308,7 +328,7 @@ export function SearchFooter({ search, escHint, bar = false }: { search: VaultSe
  * draws it (a rules note's prose, its exporter preamble stripped as the
  * catalogs strip it), where it lives, and its main action.
  */
-export function SearchPreview({ entry, onClose, onAct }: { entry: SearchEntry; onClose: () => void; onAct: () => void }) {
+export function SearchPreview({ entry, onClose, onAct }: { entry: SearchEntry; onClose: () => void; onAct: (via: ActVia) => void }) {
   const app = useObsidian()
   const prose = useProse(entry)
   const [copied, setCopied] = useState(false)
@@ -336,6 +356,12 @@ export function SearchPreview({ entry, onClose, onAct }: { entry: SearchEntry; o
         ) : (
           <p className="vs-panel-note">The note has no text to show.</p>
         )
+      ) : entry.details?.length ? (
+        <ul className="vs-panel-details">
+          {entry.details.map(line => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
       ) : (
         <p className="vs-panel-note">{PANEL_NOTES[entry.kind] ?? ''}</p>
       )}
@@ -353,7 +379,19 @@ export function SearchPreview({ entry, onClose, onAct }: { entry: SearchEntry; o
             {copied ? 'Copied' : `Copy ${link}`}
           </button>
         ) : null}
-        <button type="button" onClick={onAct} className="vs-btn vs-primary">
+        <button
+          type="button"
+          onClick={e => onAct(e)}
+          onMouseDown={e => {
+            if (e.button === 1) e.preventDefault()
+          }}
+          onAuxClick={e => {
+            if (e.button !== 1) return
+            e.preventDefault()
+            onAct('tab')
+          }}
+          className="vs-btn vs-primary"
+        >
           {actionLabel(entry)}
         </button>
       </div>

@@ -33,6 +33,7 @@ import { ClassTile } from './ClassCards'
 import { MAX_COMPARED, SubclassCompare } from './SubclassCompare'
 import { SubclassDetail } from './SubclassDetail'
 import { HiddenNotes } from './HiddenNotes'
+import { PageSheetButton, usePageView } from './PageSheet'
 import { NoteProblems } from '../../choices/host'
 import {
   ClassStats,
@@ -110,6 +111,8 @@ export default function ClassesPage() {
   })
 
   const [paneRef, width] = useElementWidth<HTMLDivElement>()
+  // The page's own sheet (MYDND-357): the subclasses' order within each group.
+  const pageView = usePageView()
   const wide = width === 0 || width >= WIDE_WIDTH
   const shelfBeside = width === 0 || width >= SHELF_BESIDE_WIDTH
 
@@ -126,7 +129,7 @@ export default function ClassesPage() {
   const subs = cls
     ? booksInPlay(subclassesOf(subclassRows, cls, rows), sourcesOff, [subId, ...(comparing?.ids ?? [])])
     : []
-  const subGroups = cls ? groupSubclasses(cls, subs) : []
+  const subGroups = cls ? groupSubclasses(cls, subs).map(g => ({ ...g, rows: pageView.sort(g.rows) })) : []
   const openSub = subId ? (subs.find(s => s.id === subId) ?? null) : null
 
   const { detail, loading } = useDetail(compendium.classes, cls?.id ?? null)
@@ -301,6 +304,7 @@ export default function ClassesPage() {
           <span className="bst-count">
             {rows.length} classes · {subclassRows.length.toLocaleString('en-US')} subclasses
           </span>
+          <PageSheetButton label="Classes" />
         </div>
         {tabs}
         <span className="bst-spacer" />

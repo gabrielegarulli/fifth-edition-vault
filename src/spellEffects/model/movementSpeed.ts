@@ -23,7 +23,11 @@ const ZERO_SPEED_CONDITIONS = new Set([
   'unconscious',
 ])
 
-/** Parse an Exhaustion level from a condition string: `"exhaustion"` → 1, `"exhaustion 3"` → 3. */
+/**
+ * Parse an Exhaustion level from a condition string: `"exhaustion"` → 1,
+ * `"exhaustion 3"` → 3. A fallback since MYDND-310, whose `vault-vitals` reader
+ * folds these into `exhaustion` — kept for a caller holding raw conditions.
+ */
 function exhaustionLevel(raw: string): number {
   const m = /^exhaustion(?:\s*[-:(]?\s*(\d+)\s*\)?)?$/i.exec(raw.trim())
   if (!m) return 0
@@ -48,6 +52,8 @@ function abilityModsOf(sheet: SpeedSheet): Record<string, number> {
  * 3. Activated `speed` effects currently toggled on in `activeEffects`
  *    (passive `speed` effects are already baked into `sheet.speeds`),
  * 4. Active conditions (zero-speed conditions, Exhaustion −5 ft/level, Prone).
+ *    `exhaustion` is the vitals' level (MYDND-310); a level named in
+ *    `conditions` still counts, and the higher of the two wins.
  */
 export function effectiveSpeeds({
   sheet,
@@ -55,12 +61,15 @@ export function effectiveSpeeds({
   effects = [],
   activeEffects = [],
   conditions = [],
+  exhaustion = 0,
 }: {
   sheet: SpeedSheet
   form?: WildShapeForm | null
   effects?: readonly ResolvedEffect[]
   activeEffects?: readonly string[]
   conditions?: readonly string[]
+  /** The `vault-vitals` Exhaustion level, 0–6 (MYDND-310). */
+  exhaustion?: number
 }): EffectiveMovement {
   const speeds: Record<string, number> = {}
   if (sheet.speeds) {
@@ -103,7 +112,8 @@ export function effectiveSpeeds({
   // Conditions: speed-zeroing, Exhaustion (−5 ft/level in 2024 rules), and Prone (+1× crawl cost).
   const limitedBy: string[] = []
   let zeroed = false
-  let maxExhaustion = 0
+  let maxExhaustion = Number.isFinite(exhaustion) && exhaustion > 0 ? Math.min(6, Math.floor(exhaustion)) : 0
+  if (maxExhaustion > 0) limitedBy.push(`Exhaustion ${maxExhaustion}`)
   let prone = false
 
   for (const raw of conditions) {

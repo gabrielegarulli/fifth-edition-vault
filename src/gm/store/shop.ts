@@ -1,4 +1,7 @@
-import { currencyToCp, formatCp } from '@vault/derive/currency.js'
+// The GM shop store: pricing, change-making, and buying/selling magic items,
+// mundane gear, and custom priced line items (MYDND-11, MYDND-313).
+
+import { formatCp } from '@vault/derive/currency.js'
 import {
   canBeBought,
   inventoryValueCp,
@@ -6,7 +9,7 @@ import {
   unbuyableReason,
 } from '@vault/derive/magicItemValue.js'
 
-import type { InventoryCurrency, InventoryItem } from '../../characterModel'
+import type { InventoryChange, InventoryCurrency, InventoryItem } from '../../characterModel'
 import type { InventoryStore } from '../../characters'
 import { hydrateRow, type InventoryCatalogs } from '../../characterModel'
 
@@ -33,118 +36,17 @@ import { hydrateRow, type InventoryCatalogs } from '../../characterModel'
  * **The campaign percentage reaches only the magic branch** (VAULT-42). A
  * campaign saying magic is cheap here has said nothing about rope and rations.
  *
- * ## Change-making is the hard part, and it is here rather than in derive
+ * ## Change-making moved down (MYDND-371)
  *
- * `vault_state.currency` stores `{pp, gp, sp, cp}` **independently — nothing
- * rolls up**, which is the schema's own decision and the reason `charCurrency`
- * reads four numbers rather than one. So spending is not subtraction: a 5 cp
- * purchase out of a purse holding one platinum piece has to break the coin.
- *
- * The rule below is what happens at a table: **pay from the smallest coins
- * first, break a larger one only when the smaller ones will not cover it, and
- * take the change.** That keeps the common case — paying 5 cp from 7 cp —
- * a plain decrement, and no purchase silently converts a purse it did not need
- * to touch.
+ * `spendCp`, `receiveCp` and `breakIntoCoins` are `characterModel/model/coins.ts`
+ * now, so the inventory makes change inside its own write. They are re-exported
+ * here for the callers that knew them as the shop's.
  */
 
-const DENOMINATIONS = [
-  { key: 'cp' as const, cp: 1 },
-  { key: 'sp' as const, cp: 10 },
-  { key: 'gp' as const, cp: 100 },
-  { key: 'pp' as const, cp: 1000 },
-]
+export { breakIntoCoins, emptyCurrency, receiveCp, spendCp, type SpendResult } from '../../characterModel'
 
-export const emptyCurrency = (): InventoryCurrency => ({ pp: 0, gp: 0, sp: 0, cp: 0 })
-
-/**
- * The canonical breakdown of an amount of copper, for money *coming in*.
- *
- * **It never produces platinum.** A shop paying 2,000 copper hands over 20 gold,
- * not 2 platinum — platinum is treasure a party finds, not change a merchant
- * makes. Minting it here would quietly turn a party's spendable gold into coins
- * they then have to break to buy rations.
- */
-export function breakIntoCoins(cp: number): InventoryCurrency {
-  const total = Math.max(0, Math.floor(cp))
-  return {
-    pp: 0,
-    gp: Math.floor(total / 100),
-    sp: Math.floor((total % 100) / 10),
-    cp: total % 10,
-  }
-}
-
-export interface SpendResult {
-  /** Per-denomination deltas to apply. Negative for coins handed over. */
-  deltas: Partial<InventoryCurrency>
-  /** Shortfall in copper. `0` when the purse covers it. */
-  short: number
-}
-
-/**
- * What to subtract from a purse to pay `priceCp`.
- *
- * Smallest coins first, breaking a larger one only when the smaller ones will
- * not cover the rest — and crediting the overshoot back as change. Returns a
- * `short` rather than throwing, because "you cannot afford this" is a thing the
- * UI says and not an error.
- */
-export function spendCp(currency: InventoryCurrency, priceCp: number): SpendResult {
-  const price = Math.max(0, Math.floor(priceCp))
-  const have = currencyToCp(currency)
-  if (price === 0) return { deltas: {}, short: 0 }
-  if (have < price) return { deltas: {}, short: price - have }
-
-  const held: Record<string, number> = { ...currency }
-  const spent: Record<string, number> = { pp: 0, gp: 0, sp: 0, cp: 0 }
-  let remaining = price
-
-  // Pass one: pay with coins that do not need breaking — every coin whose value
-  // still fits inside what is owed.
-  for (const d of DENOMINATIONS) {
-    if (remaining <= 0) break
-    const affordable = Math.min(held[d.key] ?? 0, Math.floor(remaining / d.cp))
-    if (affordable <= 0) continue
-    spent[d.key] += affordable
-    held[d.key] -= affordable
-    remaining -= affordable * d.cp
-  }
-
-  // Pass two: whatever is left is smaller than any coin still held, so one coin
-  // has to be broken. The smallest one that covers it, so the change is least.
-  if (remaining > 0) {
-    const coin = DENOMINATIONS.find(d => d.cp >= remaining && (held[d.key] ?? 0) > 0)
-    // `have >= price` guarantees one exists: if no single coin covered the
-    // remainder, pass one would have spent more of the smaller ones.
-    if (coin) {
-      spent[coin.key] += 1
-      const change = coin.cp - remaining
-      remaining = 0
-      const coins = breakIntoCoins(change)
-      spent.gp -= coins.gp
-      spent.sp -= coins.sp
-      spent.cp -= coins.cp
-    }
-  }
-
-  const deltas: Partial<InventoryCurrency> = {}
-  for (const key of ['pp', 'gp', 'sp', 'cp'] as const) {
-    if (spent[key] !== 0) deltas[key] = -spent[key]
-  }
-  return { deltas, short: remaining > 0 ? remaining : 0 }
-}
-
-/** What to add to a purse when money comes in. */
-export function receiveCp(cp: number): Partial<InventoryCurrency> {
-  const coins = breakIntoCoins(cp)
-  const deltas: Partial<InventoryCurrency> = {}
-  if (coins.gp) deltas.gp = coins.gp
-  if (coins.sp) deltas.sp = coins.sp
-  if (coins.cp) deltas.cp = coins.cp
-  return deltas
-}
-
-export interface ShopItem {
+export interface MagicShopItem {
+  kind?: 'magic'
   /** The magic-item catalog row's id — its note slug. */
   id: string
   name: string
@@ -153,10 +55,35 @@ export interface ShopItem {
   row: Record<string, unknown>
 }
 
+export interface MundaneShopItem {
+  kind: 'mundane'
+  /** The mundane-item catalog row's id — its note slug (`content_item_id`). */
+  id: string
+  name: string
+  /** Catalog cost in copper (`cost_cp`), or null when the note carries no price. */
+  costCp: number | null
+}
+
+export interface CustomShopItem {
+  kind: 'custom'
+  name: string
+  /** Explicit unit price in copper. */
+  priceCp: number
+  /**
+   * True for ad-hoc goods that land in `vault-inventory`; false for services
+   * (inn stay, passage, spellcasting) that only deduct coin and log the trade.
+   */
+  addToInventory: boolean
+}
+
+export type ShopItem = MagicShopItem | MundaneShopItem | CustomShopItem
+
 export interface BuyInput {
   characterPath: string
   item: ShopItem
-  /** The campaign's `magic_item_value_percent`. */
+  /** Units to buy. Defaults to 1. */
+  quantity?: number
+  /** The campaign's `magic_item_value_percent`. Applies to magic items only. */
   percent?: number
   content?: InventoryCatalogs
 }
@@ -189,12 +116,33 @@ export interface Shop {
   sell(input: SellInput): Promise<ShopOutcome>
 }
 
-export function createShop(inventory: InventoryStore): Shop {
-  const buyPrice = (item: ShopItem, percent?: number): number | null =>
-    (magicItemBuyCp(item.row, percent)) ?? null
+const GONE = 'That item is no longer in the inventory.'
+const EQUIPPED = 'Unequip it first — selling an equipped item would change the sheet.'
 
-  const refusal = (item: ShopItem): string | null =>
-    canBeBought(item.row) ? null : ((unbuyableReason(item.row)) ?? 'This item cannot be bought.')
+export function createShop(inventory: InventoryStore): Shop {
+  const buyPrice = (item: ShopItem, percent?: number): number | null => {
+    if (item.kind === 'mundane') {
+      // Mundane goods sell at book `cost_cp` — never doubled and never scaled
+      // by `magic_item_value_percent` (VAULT-42).
+      return item.costCp != null && Number.isFinite(item.costCp) && item.costCp >= 0 ? Math.floor(item.costCp) : null
+    }
+    if (item.kind === 'custom') {
+      return Number.isFinite(item.priceCp) && item.priceCp >= 0 ? Math.floor(item.priceCp) : null
+    }
+    return (magicItemBuyCp(item.row, percent)) ?? null
+  }
+
+  const refusal = (item: ShopItem): string | null => {
+    if (item.kind === 'mundane') {
+      return buyPrice(item) === null ? 'This item has no recorded price and cannot be bought.' : null
+    }
+    if (item.kind === 'custom') {
+      if (!item.name.trim()) return 'Give this line a name before buying it.'
+      if (buyPrice(item) === null) return 'Enter a valid price in coin.'
+      return null
+    }
+    return canBeBought(item.row) ? null : ((unbuyableReason(item.row)) ?? 'This item cannot be bought.')
+  }
 
   const sellPrice = (item: InventoryItem, percent?: number, content?: InventoryCatalogs): number | null => {
     // Hydrated first, because `inventoryValueCp` reads the *embeds*
@@ -208,42 +156,52 @@ export function createShop(inventory: InventoryStore): Shop {
     const no = refusal(input.item)
     if (no) return { ok: false, error: no }
 
-    const priceCp = buyPrice(input.item, input.percent)
-    if (priceCp === null) return { ok: false, error: 'This item has no price here.' }
+    const unitCp = buyPrice(input.item, input.percent)
+    if (unitCp === null) return { ok: false, error: 'This item has no price here.' }
 
-    const { currency } = await inventory.getInventory(input.characterPath)
-    const { deltas, short } = spendCp(currency, priceCp)
-    if (short > 0) {
-      // Named in coins rather than copper: a shortfall of 1,250 means nothing
-      // at a table and "12 gp 5 sp" means something.
-      return { ok: false, error: `Not enough coin — ${formatCp(short)} short of ${formatCp(priceCp)}.` }
-    }
+    const quantity = Math.max(1, Math.floor(input.quantity ?? 1))
+    const priceCp = unitCp * quantity
+    const item = input.item
 
-    // The item first, then the money. Two writes, because they are two notes —
-    // and in this order deliberately: a failure between them leaves the party
-    // with an item they did not pay for, which a GM can take back. The other
-    // order loses the coin *and* the item, which they cannot.
-    await inventory.addToInventory(input.characterPath, {
-      magic_item_id: input.item.id,
-      name: input.item.name,
-      quantity: 1,
+    // What lands in the pack. Two magic items stay two rows: each can carry its
+    // own attunement, charges, or slot independently.
+    const adds: InventoryChange[] =
+      item.kind === 'mundane'
+        ? [{ add: { content_item_id: item.id, name: item.name, quantity } }]
+        : item.kind === 'custom'
+          ? item.addToInventory
+            ? [{ add: { name: item.name.trim(), quantity } }]
+            : []
+          : Array.from({ length: quantity }, () => ({ add: { magic_item_id: item.id, name: item.name, quantity: 1 } }))
+
+    // The item and the money in **one** write (MYDND-371), against the purse as
+    // it is then: the trade lands whole or not at all. It was two writes (N + 1
+    // for magic), ordered so a failure left the party up, with MYDND-364's
+    // reconciliation telling the till what had landed.
+    const done = await inventory.apply(input.characterPath, {
+      require: [
+        {
+          coin: priceCp,
+          // Named in coins rather than copper: a shortfall of 1,250 means
+          // nothing at a table and "12 gp 5 sp" means something.
+          refuse: (short: number) => `Not enough coin — ${formatCp(short)} short of ${formatCp(priceCp)}.`,
+        },
+      ],
+      changes: [...adds, { pay: priceCp }],
     })
-    const next = await inventory.updateCurrency(input.characterPath, deltas)
-
-    return { ok: true, priceCp, currency: next }
+    if (done.error !== null) return { ok: false, error: done.error }
+    return { ok: true, priceCp, currency: done.inventory.currency }
   }
 
   const sell = async (input: SellInput): Promise<ShopOutcome> => {
     const { items } = await inventory.getInventory(input.characterPath)
     const item = items.find(i => i.id === input.itemId)
-    if (!item) return { ok: false, error: 'That item is no longer in the inventory.' }
+    if (!item) return { ok: false, error: GONE }
 
     // Selling something that is equipped would take it off the character
     // sideways — under the loadout system the slot *is* what puts it on the
     // sheet, so an item vanishing from a slot is an AC change nobody asked for.
-    if (item.equipped || item.loadout_slot) {
-      return { ok: false, error: 'Unequip it first — selling an equipped item would change the sheet.' }
-    }
+    if (item.equipped || item.loadout_slot) return { ok: false, error: EQUIPPED }
 
     const unit = sellPrice(item, input.percent, input.content)
     if (unit === null) {
@@ -253,17 +211,22 @@ export function createShop(inventory: InventoryStore): Shop {
     const quantity = Math.max(1, Math.min(item.quantity, Math.floor(input.quantity ?? 1)))
     const priceCp = unit * quantity
 
-    // The money first, then the item — the mirror of `buy`, and the same
-    // argument: a failure between the two leaves the party paid for something
-    // they still hold, which is recoverable.
-    const next = await inventory.updateCurrency(input.characterPath, receiveCp(priceCp))
-    if (quantity >= item.quantity) {
-      await inventory.removeItem(input.characterPath, item.id)
-    } else {
-      await inventory.updateItem(input.characterPath, item.id, { quantity: item.quantity - quantity })
-    }
-
-    return { ok: true, priceCp, currency: next }
+    // The money and the item in one write, checked against the row as it is
+    // then (MYDND-371): a stack that shrank, or was put on, since the read
+    // above refuses rather than writing the quantity read here.
+    const done = await inventory.apply(input.characterPath, {
+      require: [
+        {
+          item: item.id,
+          quantity,
+          unworn: true,
+          refuse: (have, row) => (!row ? GONE : have < quantity ? `Only ${have} left to sell.` : EQUIPPED),
+        },
+      ],
+      changes: [{ remove: { item: item.id, quantity } }, { receive: priceCp }],
+    })
+    if (done.error !== null) return { ok: false, error: done.error }
+    return { ok: true, priceCp, currency: done.inventory.currency }
   }
 
   return { buyPrice, refusal, sellPrice, buy, sell }

@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { App as ObsidianApp } from 'obsidian'
 
+import { Notice } from '../../test-support/obsidian.stub.test'
 import { ObsidianProvider } from '../../platform/obsidian/ObsidianContext'
 import { RollProvider, useRollActions, useRollHost } from './RollContext'
 import type { RollOutcome } from './RollContext'
@@ -125,6 +126,19 @@ async function outcomeOf(): Promise<RollOutcome> {
   await waitFor(() => expect(screen.getByTestId('outcome').textContent).not.toBe(''))
   return JSON.parse(screen.getByTestId('outcome').textContent ?? 'null') as RollOutcome
 }
+
+describe('roll() refuses a formula it cannot read whole (MYDND-382)', () => {
+  // The parser drops a term it does not read: `4d6kh3` was 4d6 + 3, a number
+  // that looks like an answer. Refused, it rolls nothing and says so.
+  it.each(['4d6kh3', '1d20-1d4'])('rolls nothing for %s and says why', async expr => {
+    mount(<Probe expr={expr} />, { faces: [6, 6, 6, 6, 6] })
+    screen.getByText('go').click()
+
+    await waitFor(() => expect(screen.getByTestId('outcome').textContent).toBe('null'))
+    expect(rolled).toEqual([])
+    expect(Notice.shown).toEqual([`Nothing to roll in "${expr}".`])
+  })
+})
 
 describe('roll() resolves to its outcome', () => {
   it('returns the total with the modifier added by the engine', async () => {

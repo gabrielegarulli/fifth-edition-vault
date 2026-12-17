@@ -4,7 +4,7 @@ import type { RollContext } from '../obsidian/atlas'
 import { isRollable } from '../model/groups'
 import type { RollSwing } from '../model/interventions'
 import { useRoll } from './useRoll'
-import { describeRollMode, type RollTarget } from '../model/rollModes'
+import { applyPenalty, describeRollMode, type RollTarget } from '../model/rollModes'
 import { Icon } from '../../platform/host'
 import { useRollMode } from './RollModeContext'
 
@@ -95,6 +95,19 @@ export function Rollable({
   const off = useContext(RollsOff)
   if (off) return <span className="font-mono tabular-nums">{value}</span>
   const marker = info ? describeRollMode(info, what ?? label ?? 'this roll') : null
+  // Exhaustion's −2 per level (MYDND-310): the chip shows and rolls the shifted
+  // number. A value that is not a bare modifier is left as it is, and an
+  // explicit formula carries the penalty on its end.
+  const penalty = info?.penalty ?? 0
+  const shown = penalty !== 0 ? (applyPenalty(value, penalty) ?? value) : value
+  const rolled =
+    penalty === 0
+      ? (formula ?? value)
+      : formula === undefined
+        ? shown
+        : typeof formula === 'number'
+          ? formula + penalty
+          : `${formula}${penalty}`
 
   const button = (
     <button
@@ -104,7 +117,7 @@ export function Rollable({
       // to "Obsidian owns how a control looks": a roll has to look like a roll
       // in every theme, and it is still the theme's own accent.
       className={className}
-      aria-label={label ? `Roll ${label}, ${value}` : `Roll ${value}`}
+      aria-label={label ? `Roll ${label}, ${shown}` : `Roll ${shown}`}
       title={marker ?? undefined}
       // `void`: `roll` resolves to the outcome since MYDND-16, and a clickable
       // number is the one caller with no use for it. Returning the promise from
@@ -116,25 +129,28 @@ export function Rollable({
         const modifiers = explicit
           ? { shiftKey: event.shiftKey, altKey: event.altKey }
           : { shiftKey: info?.mode === 'advantage', altKey: info?.mode === 'disadvantage' }
-        void roll(formula ?? value, label, character, modifiers, rollType, damageType, swing)
+        void roll(rolled, label, character, modifiers, rollType, damageType, swing)
       }}
     >
-      {value}
+      {shown}
     </button>
   )
 
   if (!marker) return button
   const up = info?.mode === 'advantage'
   const down = info?.mode === 'disadvantage'
+  // A penalty with no mode in play draws its own mark: an arrow pair would read
+  // as "cancelled", which it is not.
+  const onlyPenalty = !up && !down && penalty !== 0 && !(info && info.advantage.length > 0 && info.disadvantage.length > 0)
   return (
     <span className="inline-flex items-center gap-0.5">
       <span
         role="img"
         aria-label={marker}
         title={marker}
-        className={`inline-flex ${up ? 'text-obs-green' : down ? 'text-obs-red' : 'text-faint'}`}
+        className={`inline-flex ${up ? 'text-obs-green' : down || onlyPenalty ? 'text-obs-red' : 'text-faint'}`}
       >
-        <Icon name={up ? 'arrow-up' : down ? 'arrow-down' : 'arrow-up-down'} />
+        <Icon name={up ? 'arrow-up' : down ? 'arrow-down' : onlyPenalty ? 'trending-down' : 'arrow-up-down'} />
       </span>
       {button}
     </span>

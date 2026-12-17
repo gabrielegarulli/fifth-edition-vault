@@ -8,7 +8,9 @@ import type { RequestUrlFn } from './platform'
 import {
   renderCharsheetFence,
   installVaultSheetTemplate,
+  pickVaultImage,
   rebuildVaultCharacter,
+  registerSheetRulesResync,
   saveVaultCharacter,
 } from './characters/host'
 import { renderSheetFence, SHEET_FENCE } from './app/obsidian/sheetFence'
@@ -18,125 +20,60 @@ import { HomebrewTemplates, SrdNotes, SpellItemView } from './catalogs/host'
 import { SPELL_VIEW_TYPE, createVaultCompendium } from './compendium/host'
 import { MyDndVaultSettingTab } from './app/obsidian/SettingTab'
 import {
-  activeLoadoutSystem,
+  activeCampaignRules,
   campaignsFolder,
   createCampaigns,
-  DEFAULT_NOTE_FOLDERS,
+  DEFAULT_LOOK,
+  homebrewFolder,
   mergeNoteFolders,
+  resolveRuleFolder,
   type NoteFoldersSettings,
   DESTINATIONS,
   noteBuilderPath,
   PLUGIN_TITLE,
   type PaneTarget,
+  memoOnChanges,
+  touchesFolder,
 } from './platform'
-import {
-  BUILDER_KINDS,
-  BUILDER_LABEL,
-  type BuilderDefaults,
-  type BuilderKind,
-  type BuilderSettings,
-  mergeBuilderSettings,
-} from './homebrew'
-import { bumpVaultGeneration, ObsidianStateVault } from './platform/host'
-import { DEFAULT_DDB_SETTINGS, type DdbSettings, isLocalId } from './characterModel'
-import type { VaultCharacterJson } from './characterModel'
+import { BUILDER_KINDS, BUILDER_LABEL, type BuilderDefaults, type BuilderKind } from './homebrew'
+import { bumpVaultGeneration, detachVaultJournal, type DeviceStore, type LookHost, type LookState, ObsidianStateVault, vaultJournal, withPage } from './platform/host'
+import { type DdbSettings, isLocalId } from './characterModel'
+import type { SheetRules, VaultCharacterJson } from './characterModel'
 import type { TypeTokenImages, TypeTokenKey } from './catalogs'
 import { DEFAULT_CLIP_FOLDER } from './spellEffects'
 import { VaultItemView, VIEW_TYPE } from './app/obsidian/view'
+import { DEFAULT_SETTINGS, type MyDndVaultSettings, SettingsStore } from './app/model/settings'
 import { Updates } from './app/obsidian/updates'
 import '../styles/index.css'
 
 export type { DdbSettings } from './characterModel'
-
-/**
- * What belongs in `data.json`, and nothing more.
- *
- * The rule the project turns on is that **content and campaign data live in the
- * vault** — a release delivers only `main.js`, `styles.css` and `manifest.json`,
- * so anything here reaches no other machine and is invisible to search, links
- * and Bases (ADR 0001, Decision 2).
- *
- * `activeCampaignId` is the one thing that genuinely is *not* vault data: it is
- * which campaign this install is looking at, like which pane is open. Writing it
- * to a note would have two machines fighting over it. The campaign's own rules —
- * the loadout system, quirk costs, the magic economy — are in its note; see
- * `platform/store/campaigns.ts` for where that line is drawn.
- *
- * It holds a **slug**, because a note's name is its identity throughout this
- * plugin. A renamed or deleted campaign therefore stops resolving, and
- * `PlatformProvider` answers as if nothing were chosen: the only campaign, or
- * `null` among several, never the wrong one (`resolveCampaignId`, MYDND-204).
- */
-export interface MyDndVaultSettings {
-  activeCampaignId: string | null
-  /**
-   * The D&D Beyond import's settings, absorbed with the plugin that owned them
-   * (MYDND-7).
-   *
-   * These stretch the rule above, and knowingly. `relayUrl` is unarguably an
-   * install-level fact — it names something about *this machine's* egress. The
-   * folders are more like a vault preference, and would be defensible in a
-   * campaign note; they are here because that is where the plugin this
-   * replaced kept them, and moving them would silently reset the folders of an
-   * existing install for no gain. Revisit if a second machine ever shares one
-   * vault.
-   */
-  ddb: DdbSettings
-  /**
-   * The Vault's own look (MYDND-143): the web app's chrome, the page as an inset
-   * sheet, its blue accent. Off by default, so a pane follows the plugin's own
-   * palette unless the user asks; ADR 0001 deferred this and did not reject it.
-   * Here rather than in a campaign note because it is about this install's
-   * screen, not about the campaign.
-   */
-  vaultLook: boolean
-  /**
-   * The fire behind every page (`app/ui/BlazeBackground.tsx`). Off by default: it is
-   * a WebGL context per visible tab, which nobody should pay for unasked. Here
-   * for the same reason as `vaultLook`.
-   */
-  embers: boolean
-  /**
-   * Where each kind of note lives in this vault (MYDND-184): the rules folder,
-   * one folder per catalog where it differs, campaigns and sessions. Here for
-   * the reason `ddb.folder` is: the plugin has to know the folders before it can
-   * read a single note, so they cannot be in one. See `platform/model/folders.ts`.
-   */
-  folders: NoteFoldersSettings
-  /**
-   * Where each note builder last saved, and as which book (MYDND-233): the
-   * subfolder of the homebrew folder and the source it offers next time. A fact
-   * about this install's authoring, not about a campaign (`state-layer.md`).
-   */
-  homebrewBuilders: BuilderSettings
-  /**
-   * The image each creature type's default token is made from (MYDND-290):
-   * vault paths, keyed by type and `other`. A key left out draws the plugin's
-   * own token. Here because it is this install's choice of art, read before
-   * any note is written, and no campaign's rule.
-   */
-  typeTokens: TypeTokenImages
-  /**
-   * Where the effect clips are, JB2A's library as a rule (MYDND-325): the
-   * folder the Effect picker browses. Read by the full edition only. Here
-   * because it is this install's art, as `typeTokens` is, and no campaign's.
-   */
-  clipsFolder: string
-}
-
-const DEFAULT_SETTINGS: MyDndVaultSettings = {
-  activeCampaignId: null,
-  ddb: DEFAULT_DDB_SETTINGS,
-  vaultLook: false,
-  embers: false,
-  folders: DEFAULT_NOTE_FOLDERS,
-  homebrewBuilders: {},
-  typeTokens: {},
-  clipsFolder: DEFAULT_CLIP_FOLDER,
-}
+export type { MyDndVaultSettings } from './app/model/settings'
 
 export default class MyDndVaultPlugin extends Plugin {
+  /**
+   * The settings as they are now. Never assigned here: `store` holds this
+   * property as its copy, and a change goes through a setter, which saves.
+   */
   settings: MyDndVaultSettings = { ...DEFAULT_SETTINGS }
+
+  /**
+   * `data.json`, read and written in one place (MYDND-377): `onload` reads it,
+   * every setter writes through it, and `onExternalSettingsChange` re-reads it.
+   * The settings themselves, and why each is in `data.json`, are
+   * `app/model/settings.ts`.
+   */
+  private readonly store = new SettingsStore(
+    {
+      load: () => this.loadData() as Promise<unknown>,
+      save: settings => this.saveData(settings),
+    },
+    {
+      get: () => this.settings,
+      set: settings => {
+        this.settings = settings
+      },
+    },
+  )
 
   /**
    * Obsidian's HTTP client, exposed so the DDB modules can take it injected.
@@ -174,26 +111,23 @@ export default class MyDndVaultPlugin extends Plugin {
    */
   readonly updates: Updates | null = (new Updates(this))
 
+  /** The settings tab, whose rows the settings modal draws too (MYDND-357). Set in `onload`. */
+
+  settingTab: MyDndVaultSettingTab | null = null
+
+
+
   /** "Add homebrew templates" (MYDND-236), in both editions. */
   readonly homebrewTemplates = new HomebrewTemplates(this)
 
   async onload(): Promise<void> {
     // Loaded before the view is registered: Obsidian restores a leaf from the
     // last session as soon as it is, and the view reads these on mount.
-    const stored = (await this.loadData()) as Partial<MyDndVaultSettings> | null
-    this.settings = {
-      ...DEFAULT_SETTINGS,
-      ...stored,
-      // Nested, so a `data.json` written before a key existed gains its default
-      // rather than `undefined`. A shallow merge would have replaced the whole
-      // object and left every new setting unset.
-      ddb: { ...DEFAULT_DDB_SETTINGS, ...stored?.ddb },
-      folders: mergeNoteFolders(stored?.folders),
-      homebrewBuilders: mergeBuilderSettings(stored?.homebrewBuilders),
-      typeTokens: { ...stored?.typeTokens },
-    }
+    await this.store.load()
 
-    this.addSettingTab(new MyDndVaultSettingTab(this.app, this))
+    this.settingTab = new MyDndVaultSettingTab(this.app, this)
+
+    this.addSettingTab(this.settingTab)
 
     this.registerView(VIEW_TYPE, leaf => new VaultItemView(leaf, this))
     // The window Ctrl+click on a sheet spell opens (MYDND-60).
@@ -208,12 +142,30 @@ export default class MyDndVaultPlugin extends Plugin {
     this.srdNotes?.register()
     this.updates?.register()
     this.homebrewTemplates.register()
+    // A rule that moves AC re-syncs every character's `ac` property (MYDND-348).
+    this.sheetRules = registerSheetRulesResync(this, {
+      campaignRules: this.campaignRules,
+      characterFolder: this.characterFolder,
+      campaignsFolder: () => campaignsFolder(this.settings.folders),
+      noteFolders: this.noteFolders,
+    })
 
     this.addCommand({
       id: 'open-view',
       name: `Open ${PLUGIN_TITLE}`,
       callback: () => {
         void this.activateView()
+      },
+    })
+
+    // The search, from anywhere in Obsidian (MYDND-311). No default hotkey: the
+    // pane's own Ctrl/Cmd+K covers it there, and a bound one is the user's.
+    this.addCommand({
+      id: 'search-vault',
+      name: 'Search the vault',
+      icon: 'search',
+      callback: () => {
+        void this.searchVault()
       },
     })
 
@@ -236,7 +188,7 @@ export default class MyDndVaultPlugin extends Plugin {
     // pane — reading view, a split, an embed.
     const fenceCompendium = createVaultCompendium(this.app, this.noteFolders)
     this.registerMarkdownCodeBlockProcessor('charsheet', (source, el, ctx) => {
-      renderCharsheetFence(this.app, fenceCompendium, source, el, ctx, this.loadoutSystem)
+      renderCharsheetFence(this.app, fenceCompendium, source, el, ctx, this.campaignRules)
     })
     // The sheet of the note it is rendered *for*: our template's whole body,
     // so Atlas VTT's card draws this plugin's sheet (MYDND-191).
@@ -329,7 +281,8 @@ export default class MyDndVaultPlugin extends Plugin {
    */
   async applyAtlasSettings(): Promise<number> {
     const { exposeToAtlas, atlasTemplateId } = this.settings.ddb
-    const { characters } = createCharacterStores(new ObsidianStateVault(this.app), this.characterFolder)
+    const compendium = createVaultCompendium(this.app, this.noteFolders)
+    const { characters } = createCharacterStores(new ObsidianStateVault(this.app), this.characterFolder, undefined, compendium)
     return characters.applyAtlasSettings({ exposeToAtlas, atlasTemplateId })
   }
 
@@ -343,9 +296,37 @@ export default class MyDndVaultPlugin extends Plugin {
     return outcome
   }
 
+  /**
+   * `data.json` changed on disk from outside, as a rule another device's save
+   * arriving by Obsidian Sync or git (MYDND-377). Re-read it, so the next save
+   * here carries that change instead of writing this device's stale copy over
+   * it, then tell only what changed: the open panes' look, their campaign, and
+   * their lists if a folder they read moved. Obsidian's own settings tab, if it
+   * is open, shows the new values when it is next drawn.
+   */
+  async onExternalSettingsChange(): Promise<void> {
+    let changes
+    try {
+      changes = await this.store.reload()
+    } catch (error) {
+      // A reader degrades: a file caught mid-sync keeps what this device has.
+      console.error(`${PLUGIN_TITLE}: could not re-read data.json`, error)
+      return
+    }
+    if (changes.look) for (const listener of this.lookListeners) listener()
+    if (changes.campaign) {
+      for (const listener of this.campaignListeners) listener(this.settings.activeCampaignId)
+      this.sheetRules.check()
+    }
+    if (changes.folders) bumpVaultGeneration()
+  }
+
   onunload(): void {
     // Obsidian detaches leaves of a deregistered view type itself. Doing it
     // here as well races with its own teardown.
+    // The vault journal outlives every page, so it is detached here, or a
+    // disabled plugin's listeners would stay on the vault (MYDND-374).
+    detachVaultJournal(this.app)
   }
 
   /**
@@ -366,7 +347,13 @@ export default class MyDndVaultPlugin extends Plugin {
    */
   readonly setActiveCampaign = (id: string | null): void => {
     for (const listener of this.campaignListeners) listener(id)
-    void this.setSettings({ activeCampaignId: id })
+    // `setSettings` assigns before it saves, so the rules read now are the new campaign's.
+    // Every tab has switched already; a failed save only means the choice is
+    // forgotten at the next launch, so say that rather than nothing (MYDND-376).
+    this.setSettings({ activeCampaignId: id }).catch((error: unknown) => {
+      new Notice(`The campaign is switched, but could not be saved for next time: ${(error as Error).message}`)
+    })
+    this.sheetRules.check()
   }
 
   readonly subscribeCampaign = (listener: (id: string | null) => void): (() => void) => {
@@ -378,9 +365,10 @@ export default class MyDndVaultPlugin extends Plugin {
 
   private readonly campaignListeners = new Set<(id: string | null) => void>()
 
+  private sheetRules: { check(): void } = { check: () => {} }
+
   async setSettings(patch: Partial<MyDndVaultSettings>): Promise<void> {
-    this.settings = { ...this.settings, ...patch }
-    await this.saveData(this.settings)
+    await this.store.set(patch)
   }
 
   /** Sets or clears (an empty path) the image one creature type's token is made from (MYDND-290). */
@@ -396,20 +384,84 @@ export default class MyDndVaultPlugin extends Plugin {
     await this.setSettings({ clipsFolder: folder.trim() || DEFAULT_CLIP_FOLDER })
   }
 
-  /** Turns the Vault look on or off, and repaints every open pane at once. */
+  /**
+   * The Vault look on or off, from the settings tab's toggle (MYDND-143). Since
+   * MYDND-357 it is one of three themes; off goes back to the plugin's own.
+   */
   async setVaultLook(on: boolean): Promise<void> {
-    await this.setSettings({ vaultLook: on })
-    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
-      if (leaf.view instanceof VaultItemView) leaf.view.applyLook(on)
-    }
+    this.lookHost.setLook({ theme: on ? 'vault' : 'obsidian' })
+    await this.saveLook
   }
 
-  /** Lights or puts out the fire behind every open pane, without reopening one. */
+  /** Lights or puts out the fire behind every open pane, from the settings tab. */
   async setEmbers(on: boolean): Promise<void> {
-    await this.setSettings({ embers: on })
-    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
-      if (leaf.view instanceof VaultItemView) leaf.view.refresh()
-    }
+    this.lookHost.setLook({ embers: on })
+    await this.saveLook
+  }
+
+  /** The last save of the look, so the settings tab's setters can wait for theirs. */
+  private saveLook: Promise<void> = Promise.resolve()
+
+  private readonly lookListeners = new Set<() => void>()
+
+  private changeLook(next: Pick<MyDndVaultSettings, 'look' | 'pages' | 'menu'>): void {
+    const saved = this.store.set(next)
+    this.lookSnapshot = { look: this.settings.look, pages: this.settings.pages, menu: this.settings.menu }
+    for (const listener of this.lookListeners) listener()
+    this.saveLook = saved
+  }
+
+  private lookSnapshot: LookState = { look: DEFAULT_LOOK, pages: {} }
+
+  /**
+   * The look's store for every open pane (MYDND-357): one copy, in `data.json`,
+   * so a change in the settings modal of one tab, or in this settings tab,
+   * repaints every tab at once. The snapshot is a new object only when the
+   * look changes, which is what `useSyncExternalStore` compares.
+   */
+  readonly lookHost: LookHost = {
+    get: () => {
+      const { look, pages, menu } = this.settings
+      if (this.lookSnapshot.look !== look || this.lookSnapshot.pages !== pages || this.lookSnapshot.menu !== menu) {
+        this.lookSnapshot = { look, pages, menu }
+      }
+      return this.lookSnapshot
+    },
+    subscribe: listener => {
+      this.lookListeners.add(listener)
+      return () => {
+        this.lookListeners.delete(listener)
+      }
+    },
+    setLook: patch => this.changeLook({ look: { ...this.settings.look, ...patch }, pages: this.settings.pages, menu: this.settings.menu }),
+    setPage: (route, patch) =>
+      this.changeLook({ look: this.settings.look, pages: withPage(this.settings.pages, route, patch), menu: this.settings.menu }),
+    setMenu: menu => this.changeLook({ look: this.settings.look, pages: this.settings.pages, menu }),
+    // A state without `menu` (an imported look, Reset) keeps the menu.
+    replace: state => this.changeLook({ ...state, menu: 'menu' in state ? state.menu : this.settings.menu }),
+    pickImage: title =>
+      pickVaultImage(
+        this.app,
+        () =>
+          [
+            homebrewFolder(this.settings.folders),
+            resolveRuleFolder('bestiary', this.settings.folders),
+            this.settings.ddb.tokenFolder,
+            'atlas-vtt',
+          ].filter(f => f !== ''),
+        title,
+      ),
+  }
+
+  /**
+   * What this device remembers about the frame (MYDND-337): the rail collapsed
+   * and its sections folded. `app.saveLocalStorage` is per vault and per device,
+   * as the update check's own preferences are; `data.json` would carry one
+   * screen's choice to every device the vault syncs to.
+   */
+  readonly deviceStore: DeviceStore = {
+    get: key => this.app.loadLocalStorage(key) as unknown,
+    set: (key, value) => this.app.saveLocalStorage(key, value),
   }
 
   /**
@@ -421,16 +473,30 @@ export default class MyDndVaultPlugin extends Plugin {
   /** The character folder, read live: where the roster and the writers look for a character (MYDND-226). */
   readonly characterFolder = (): string => this.settings.ddb.folder
   /**
-   * Whether the active campaign plays with the loadout system, read live
-   * (MYDND-278). The loadout overlay asks on every read: under it the slot,
-   * not `equipped`, puts an item on the sheet and licenses its benefits. The
-   * choice of campaign is in `data.json`, its rules in its note.
+   * The active campaign's rules (MYDND-278, MYDND-344). The loadout overlay and
+   * armour masteries ask on every character read. The choice of campaign is in
+   * `data.json`, its rules in its note.
+   *
+   * Kept until a change touches the campaigns folder or the optional features
+   * (MYDND-382): it listed the campaigns, and read the optional features, on
+   * every read. The active campaign and the folder are the key, since neither
+   * is a file; a moved folder setting also bumps the journal to `'all'`.
    */
-  readonly loadoutSystem = (): boolean =>
-    activeLoadoutSystem(
-      createCampaigns(new ObsidianStateVault(this.app), () => campaignsFolder(this.settings.folders)).list(),
-      this.settings.activeCampaignId,
-    )
+  readonly campaignRules: () => SheetRules = memoOnChanges({
+    changes: () => vaultJournal(this.app),
+    key: () => `${this.settings.activeCampaignId ?? ''}|${campaignsFolder(this.settings.folders)}`,
+    touches: path =>
+      touchesFolder(campaignsFolder(this.settings.folders), path) ||
+      (false),
+    build: (): SheetRules => {
+      const rules = activeCampaignRules(
+        createCampaigns(new ObsidianStateVault(this.app), () => campaignsFolder(this.settings.folders)).list(),
+        this.settings.activeCampaignId,
+      )
+      // The SRD edition's fold drops armour masteries with the branch (MYDND-345).
+      return rules
+    },
+  })
 
   /**
    * Changes where notes are read from, and re-reads every open pane at once. No
@@ -483,6 +549,23 @@ export default class MyDndVaultPlugin extends Plugin {
     const leaf = workspace.getLeaf('tab')
     await leaf.setViewState({ type: VIEW_TYPE, active: true })
     await workspace.revealLeaf(leaf)
+  }
+
+  /**
+   * "Search the vault" (MYDND-311): the plugin's tab in front if one is, else
+   * the first, else a new one on Home; then its search box takes focus.
+   */
+  private async searchVault(): Promise<void> {
+    const { workspace } = this.app
+    const active = workspace.getActiveViewOfType(VaultItemView)
+    let leaf = active?.leaf ?? workspace.getLeavesOfType(VIEW_TYPE)[0] ?? null
+    if (!leaf) {
+      leaf = workspace.getLeaf('tab')
+      await leaf.setViewState({ type: VIEW_TYPE, active: true })
+    }
+    await workspace.revealLeaf(leaf)
+    workspace.setActiveLeaf(leaf, { focus: true })
+    if (leaf.view instanceof VaultItemView) leaf.view.focusSearch()
   }
 
   /**

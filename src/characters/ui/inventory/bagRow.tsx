@@ -11,6 +11,7 @@ import {
   heal,
   type RosterEntry,
   isEssence,
+  isLocalId,
   rowLabel,
   type BagTab,
   type HydratedRow,
@@ -46,7 +47,7 @@ export function BagRow({
   onTransfer: (item: InventoryItem, label: string) => void
 }) {
   const app = useObsidian()
-  const { inventory: inventoryStore, vitals: vitalsStore, QuirkList } = useCharacters()
+  const { inventory: inventoryStore, vitals: vitalsStore, QuirkList, armourMasteries } = useCharacters()
   const roll = useRoll()
   const [busy, setBusy] = useState(false)
   const [showQuirks, setShowQuirks] = useState(false)
@@ -261,6 +262,9 @@ export function BagRow({
         />
       ) : null}
       {QuirkList && showQuirks && item.quirks?.length ? <QuirkList quirks={item.quirks} /> : null}
+      {armourMasteries && tab !== 'components' && isLocalId(entry.ddbId) ? (
+        <armourMasteries.InventoryRow item={item} row={row} label={label} notePath={entry.path} catalogs={catalogs} />
+      ) : null}
     </div>
   )
 }

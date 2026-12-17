@@ -4,7 +4,8 @@
 import { num, str } from '../model/catalog'
 import { extractFence } from '../model/fence'
 import { DEFAULT_SESSIONS_FOLDER } from '../model/folders'
-import { fromYaml, noteName, parseNote, serialiseNote, setFence, uniqueName } from './note'
+import { mappingForWrite, mappingListForWrite, readFenceForWrite } from './fenceForWrite'
+import { fromYaml, noteName, parseNote, serialiseNote, setFenceText, toYaml, uniqueName } from './note'
 import type { StateVault } from './vault'
 
 /**
@@ -182,6 +183,31 @@ export function parseEntries(text: string | null | undefined): ActivityEntry[] {
   return out
 }
 
+/**
+ * A day's log for `append`, as the rows stand in the note (MYDND-369).
+ *
+ * **Not `parseEntries`.** That is the reader's, and it degrades: YAML it cannot
+ * parse is `[]`, a row with no `text` is skipped, an unknown kind reads as
+ * `note`. `append` used to write its result back, so one bad hand edit lost the
+ * day at the next roll, and every roll rewrote the rows it skipped or renamed.
+ * Here the rows are kept as written, unknown kinds and all, and appended to.
+ *
+ * Refuses, as a writer must (ADR 0003 rule 2), what it cannot keep: YAML that
+ * does not parse, a fence that is neither a list nor `{entries: […]}`, and an
+ * entry that is not a mapping. Keys beside `entries` are kept too.
+ */
+function logForWrite(
+  markdown: string,
+  where: string,
+): { entries: Record<string, unknown>[]; rest: Record<string, unknown> } {
+  const raw = readFenceForWrite(markdown, LOG_FENCE, where)
+  if (raw === null) return { entries: [], rest: {} }
+  if (Array.isArray(raw)) return { entries: mappingListForWrite(raw, LOG_FENCE, 'the entries', where) ?? [], rest: {} }
+  const root = mappingForWrite(raw, LOG_FENCE, 'the block', where) ?? {}
+  const { entries, ...rest } = root
+  return { entries: mappingListForWrite(entries, LOG_FENCE, '`entries`', where) ?? [], rest }
+}
+
 /** The fence body for a day. Entries only — the date is the note's name. */
 export function serialiseEntries(entries: readonly ActivityEntry[]): Record<string, unknown> {
   return {
@@ -194,12 +220,41 @@ export function serialiseEntries(entries: readonly ActivityEntry[]): Record<stri
   }
 }
 
+/**
+ * One entry's lines as they sit inside the day's fence: `toYaml` of the whole
+ * block lays a list item out the same way whatever comes before it, so the
+ * lines of `{entries: [row]}` after its `entries:` key are this row's lines in
+ * any day (MYDND-379; `activityAppend.test.ts` holds it byte for byte).
+ */
+function entryLines(row: Record<string, unknown>): string {
+  const yaml = toYaml({ entries: [row] })
+  return yaml.slice(yaml.indexOf('\n') + 1).trimEnd()
+}
+
+/** How many days' fences `append` remembers. Today's is the one that matters. */
+const WRITTEN_KEPT = 8
+
+interface WrittenFence {
+  /** The fence's text, between its backtick lines, as written. */
+  text: string
+  /** Its rows, raw: `entry_count`. */
+  count: number
+}
+
 export function createActivity(
   vault: StateVault,
   now: () => Date = () => new Date(),
   sessionsFolder: () => string = () => SESSIONS_FOLDER,
 ): Activity {
   const folderFor = (campaignId: string): string => `${LOG_FOLDER}/${campaignId}`
+
+  /**
+   * The fence text this store last wrote to each day, and its row count
+   * (MYDND-379). An append whose note still holds exactly that text adds its
+   * lines without parsing or re-stringifying the day, which cost ~72 ms a roll
+   * at 160 entries; anything else goes through `logForWrite`.
+   */
+  const written = new Map<string, WrittenFence>()
 
   const days = (campaignId: string): string[] =>
     vault
@@ -237,9 +292,25 @@ export function createActivity(
     const full: ActivityEntry = { ...entry, at }
     const path = `${folderFor(campaignId)}/${dayKey(stamp)}.md`
 
+    const row = serialiseEntries([full]).entries as Record<string, unknown>[]
+    let wrote = null as WrittenFence | null
     await vault.write(path, markdown => {
       const doc = parseNote(markdown)
-      const existing = parseEntries(extractFence(markdown, LOG_FENCE))
+      const known = written.get(path)
+      let fence: WrittenFence
+      if (known && extractFence(markdown, LOG_FENCE) === known.text) {
+        // The fence is the very text this store wrote, so it was read strictly
+        // then and is unchanged since: add the new lines, parse nothing.
+        fence = { text: `${known.text}\n${entryLines(row[0])}`, count: known.count + 1 }
+      } else {
+        // Anything else (the day's first write this session, a hand edit, a
+        // Sync pull, another device) is read strictly, as MYDND-369 has it.
+        const log = logForWrite(markdown, path)
+        const entries = [...log.entries, ...row]
+        // `entries` last, so the fast path's lines land at the end of the list.
+        fence = { text: toYaml({ ...log.rest, entries }).trimEnd(), count: entries.length }
+      }
+      wrote = fence
       const frontmatter = {
         ...doc.frontmatter,
         // Written so a Base can table the log without parsing a fence, and so
@@ -247,11 +318,17 @@ export function createActivity(
         title: dayKey(stamp),
         campaign: campaignId,
         date: dayKey(stamp),
-        entry_count: existing.length + 1,
+        entry_count: fence.count,
       }
-      const body = setFence(doc.body, LOG_FENCE, serialiseEntries([...existing, full]))
-      return serialiseNote({ frontmatter, body })
+      return serialiseNote({ frontmatter, body: setFenceText(doc.body, LOG_FENCE, fence.text) })
     })
+    // Remembered once the write has landed, from the transform's last run:
+    // `Vault.process` may run it more than once.
+    if (wrote) {
+      written.delete(path)
+      written.set(path, wrote)
+      if (written.size > WRITTEN_KEPT) written.delete(written.keys().next().value as string)
+    }
 
     return full
   }

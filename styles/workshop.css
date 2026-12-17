@@ -822,3 +822,101 @@
   color: var(--bst-accent-text);
 }
 .my-dnd-vault .bst-sh-narrow { box-sizing: border-box; flex: 1; min-height: 0; padding: 12px 16px; }
+
+/* Shelf category filter + custom line item form (MYDND-313). */
+.my-dnd-vault .bst-sh-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.my-dnd-vault .bst-sh-controls .bst-input { flex: 1 1 160px; width: auto; min-width: 0; }
+.my-dnd-vault .bst-sh-tabs {
+  display: inline-flex;
+  flex: none;
+  gap: 4px;
+}
+.my-dnd-vault .bst-sh-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--bst-control-line);
+  background: var(--bst-surface);
+  color: var(--bst-text-2);
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.my-dnd-vault .bst-sh-tab:hover { background: var(--bst-raised); color: var(--bst-text); }
+.my-dnd-vault .bst-sh-tab[aria-pressed='true'] {
+  border-color: var(--bst-accent);
+  background: var(--bst-accent-tint);
+  color: var(--bst-accent-text);
+  font-weight: 600;
+}
+.my-dnd-vault .bst-sh-custom {
+  flex: none;
+  border: 1px solid var(--bst-line);
+  border-radius: 10px;
+  background: var(--bst-surface);
+  padding: 8px 12px;
+}
+.my-dnd-vault .bst-sh-narrow .bst-sh-custom { margin-bottom: 10px; }
+.my-dnd-vault .bst-sh-custom-sum {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+  min-height: 24px;
+  cursor: pointer;
+}
+.my-dnd-vault .bst-sh-custom-title { font-weight: 600; color: var(--bst-text); }
+.my-dnd-vault .bst-sh-custom-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--bst-line-soft);
+}
+.my-dnd-vault .bst-sh-custom-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+.my-dnd-vault .bst-sh-custom-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.my-dnd-vault .bst-sh-custom-field--name { flex: 2 1 160px; }
+.my-dnd-vault .bst-sh-custom-field--price { flex: 1 1 130px; }
+.my-dnd-vault .bst-sh-custom-field--qty { flex: 0 0 64px; }
+.my-dnd-vault .bst-sh-custom-label { font-size: 12px; color: var(--bst-muted); }
+.my-dnd-vault .bst-sh-custom-input { height: 36px; padding: 0 8px; }
+.my-dnd-vault .bst-sh-custom-price { display: flex; align-items: center; gap: 4px; }
+.my-dnd-vault .bst-sh-custom-num { flex: 1 1 64px; width: 0; min-width: 56px; font-family: var(--bst-mono); text-align: right; }
+.my-dnd-vault .bst-sh-custom-unit { flex: none; width: auto; height: 36px; padding: 0 8px; }
+.my-dnd-vault .bst-sh-custom-qty { width: 100%; font-family: var(--bst-mono); text-align: right; }
+.my-dnd-vault .bst-sh-custom-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.my-dnd-vault .bst-sh-custom-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  color: var(--bst-text-2);
+  font-size: 13px;
+  cursor: pointer;
+}
+.my-dnd-vault .bst-sh-custom-submit { height: 36px; padding: 0 12px; }
+.my-dnd-vault .bst-sh-custom-hint { margin: 0; }

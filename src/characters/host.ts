@@ -6,6 +6,7 @@ export { installVaultSheetTemplate } from './obsidian/atlasTemplate'
 export { renderCharsheetFence } from './obsidian/charsheetFence'
 export { pickVaultImage } from './obsidian/pickVaultImage'
 export { SHEET_FENCE } from './obsidian/sheetFenceName'
+export { registerSheetRulesResync } from './obsidian/sheetRulesResync'
 export {
   convertDdbCharacter,
   type ConvertInput,
@@ -14,9 +15,17 @@ export {
 } from './obsidian/vaultCharacterActions'
 export { CharacterCard } from './ui/CharacterCard'
 export { CharacterSheet } from './ui/CharacterSheet'
+export { ExhaustionStepper } from './ui/ExhaustionStepper'
 export { default as CharacterSheetPage, CharacterSheetView } from './ui/CharacterSheetPage'
 export { default as CharactersPage } from './ui/CharactersPage'
-export { type CharactersHost, CharactersProvider, type DdbRosterSlot, useCharacters, useOptionalCharacters } from './ui/context'
+export {
+  type ArmourMasteriesSlot,
+  type CharactersHost,
+  CharactersProvider,
+  type DdbRosterSlot,
+  useCharacters,
+  useOptionalCharacters,
+} from './ui/context'
 export {
   abilityAnswered,
   abilityBonus,

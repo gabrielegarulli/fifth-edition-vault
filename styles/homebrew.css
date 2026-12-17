@@ -256,3 +256,28 @@
 }
 /* A catalog page's way into its builder (MYDND-233): beside the count. */
 .my-dnd-vault .bst-new-note { align-self: center; height: 32px; font-size: 13px; }
+/* Monster builder (MYDND-341): DMG CR benchmark strip, 6-score ability grid, compact bonus inputs. */
+.my-dnd-vault .bst-nb-bench {
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--bst-line);
+  background: var(--bst-raised);
+  color: var(--bst-text-2);
+}
+.my-dnd-vault .bst-nb-abilities {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(84px, 100%), 1fr));
+  gap: 10px;
+}
+.my-dnd-vault .bst-nb-ability {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: center;
+}
+.my-dnd-vault .bst-nb-ability-input { text-align: center; }
+.my-dnd-vault .bst-nb-bonus {
+  flex: 0 0 auto;
+  width: 84px;
+  text-align: center;
+}

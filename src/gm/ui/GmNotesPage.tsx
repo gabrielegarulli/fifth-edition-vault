@@ -42,8 +42,17 @@ import { NoCampaign } from './NoCampaign'
  * The "Notes · sessions and a preview" board of the all-sections canvas: the
  * notes as cards by month — date, title, the first lines the GM wrote, its
  * links — and beside them the chosen note rendered by Obsidian, with its links
- * and "Open in Obsidian". A click previews, a double click opens. The bodies
- * are read for the newest notes only, one read each.
+ * and "Open in Obsidian". A click previews, a double click opens.
+ *
+ * ## What is read, and when (MYDND-314)
+ *
+ * The cards' first lines are read for the newest `READ_NOTES` only, one read
+ * each, so a long campaign does not read every note it ever wrote on mount.
+ * A note past them is read **when it is picked**, once per vault generation,
+ * so any note previews, and its card gains its first lines from that read.
+ *
+ * The search matches what the list already holds — title, date, month,
+ * session number — and never the bodies, which would mean reading them all.
  */
 export default function GmNotesPage() {
   const app = useObsidian()
@@ -53,9 +62,15 @@ export default function GmNotesPage() {
   const [title, setTitle] = useState('')
   const [busy, setBusy] = useState(false)
   const [picked, setPicked] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
   const [bodies, setBodies] = useState<{ key: string; byPath: Record<string, string | null> } | null>(null)
+  const [picks, setPicks] = useState<{ generation: number; byPath: Record<string, string | null> } | null>(null)
   const [paneRef, width] = useElementWidth<HTMLDivElement>()
   const narrow = width > 0 && width < WIDE_WIDTH
+
+  const shown = filterSessions(sessions, query)
+  // A pick the search has hidden gives way to the first match, not to nothing.
+  const selected = shown.find(s => s.id === picked) ?? shown[0] ?? null
 
   // The newest notes' bodies, for their first lines and the preview: one read
   // each, at most `READ_NOTES` — the same trade `/gm/party` makes for vitals.
@@ -76,14 +91,38 @@ export default function GmNotesPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` covers `read`
   }, [key, activity])
 
+  // The picked note, when it is past the newest: read on its own, once per
+  // generation. Only the preview wants it, so the narrow board never asks.
+  const lazy = !narrow && selected && !read.some(s => s.path === selected.path) ? selected.path : null
+  const picksNow = picks?.generation === generation ? picks.byPath : null
+  const lazyKnown = lazy !== null && picksNow !== null && lazy in picksNow
+  useEffect(() => {
+    if (lazy === null || lazyKnown) return
+    let cancelled = false
+    void activity.readSession(lazy).then(text => {
+      // A read the GM has clicked past, or that the vault has moved under, is dropped.
+      if (cancelled) return
+      setPicks(prev => ({ generation, byPath: { ...(prev?.generation === generation ? prev.byPath : {}), [lazy]: text } }))
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [lazy, lazyKnown, generation, activity])
+
   if (!activeCampaignId) return <NoCampaign what="session notes" />
 
   // The next number, from what is already there — so a GM who numbers their
   // sessions does not have to remember where they got to, and one who does not
   // never sees the field.
   const highest = sessions.reduce((max, s) => Math.max(max, s.session ?? 0), 0)
-  const body = (path: string): string | null => (bodies?.key === key ? (bodies.byPath[path] ?? null) : null)
-  const selected = sessions.find(s => s.id === picked) ?? sessions[0] ?? null
+  /** A body: `undefined` while unread, `null` when the read found nothing. */
+  const known = (path: string): string | null | undefined => {
+    if (bodies?.key === key && path in bodies.byPath) return bodies.byPath[path]
+    if (picksNow && path in picksNow) return picksNow[path]
+    return undefined
+  }
+  const body = (path: string): string | null => known(path) ?? null
+  const filtering = query.trim() !== ''
 
   const add = (): void => {
     if (busy) return
@@ -96,7 +135,19 @@ export default function GmNotesPage() {
       .finally(() => setBusy(false))
   }
 
-  const months = groupByMonth(sessions)
+  const months = groupByMonth(shown)
+
+  const search =
+    sessions.length > 0 ? (
+      <input
+        type="search"
+        aria-label="Filter session notes"
+        value={query}
+        onChange={e => setQuery(e.target.value)}
+        placeholder="Filter by title, date or #…"
+        className={narrow ? 'bst-search' : 'bst-search bst-search--notes'}
+      />
+    ) : null
 
   const form = (
     <div className={narrow ? 'bst-log-compose' : 'bst-log-compose bst-notes-form'}>
@@ -123,10 +174,12 @@ export default function GmNotesPage() {
         <div className="bst-titles">
           <h1 className="bst-title">Session notes</h1>
           <span className="bst-count">
+            {filtering ? `${shown.length} of ` : ''}
             {sessions.length} {sessions.length === 1 ? 'note' : 'notes'}
           </span>
         </div>
         {!narrow && <span className="bst-spacer" />}
+        {search}
         {form}
       </header>
 
@@ -138,8 +191,13 @@ export default function GmNotesPage() {
               They live in <code>{activity.sessionsFolder()}/</code>, as ordinary notes — so your templates, backlinks and the graph
               all work on them.
             </p>
+          ) : shown.length === 0 ? (
+            <p className="bst-empty">
+              <strong>No session note matches “{query.trim()}”</strong>
+              The filter looks at titles, dates and session numbers, not at what the notes say.
+            </p>
           ) : narrow ? (
-            sessions.map(s => (
+            shown.map(s => (
               <button key={s.id} type="button" className="bst-plain bst-nrow-note" onClick={() => openNote(app, s.path)}>
                 <DateTile date={s.date} />
                 <span className="bst-row-main">
@@ -191,8 +249,10 @@ export default function GmNotesPage() {
               </span>
             </div>
             <div className="my-dnd-vault__scroll bst-detail-scroll">
-              {body(selected.path) === null ? (
-                <p className="bst-prose">{bodies?.key === key ? 'This note is outside the newest the page reads — open it.' : 'Reading the note…'}</p>
+              {known(selected.path) === undefined ? (
+                <p className="bst-prose">Reading the note…</p>
+              ) : known(selected.path) === null ? (
+                <p className="bst-prose">This note couldn’t be read — open it.</p>
               ) : (
                 <Markdown markdown={body(selected.path) ?? ''} sourcePath={selected.path} className="bst-prose bst-entry-desc bst-spell-prose" />
               )}
@@ -227,7 +287,7 @@ export default function GmNotesPage() {
 
 /** Below this the cards become rows and the preview goes (the narrow board). */
 const WIDE_WIDTH = 900
-/** The newest notes whose bodies are read for a card's first lines. */
+/** The newest notes whose bodies are read for a card's first lines; older ones are read when picked. */
 const READ_NOTES = 24
 
 function DateTile({ date }: { date: string | null }) {
@@ -250,11 +310,29 @@ function DateTile({ date }: { date: string | null }) {
 const longDate = (date: string) =>
   new Date(`${date}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 
+const monthOf = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
+
+/**
+ * The notes a filter keeps, in their order: case-insensitive, on the title, the
+ * ISO date, the month and long date as the page writes them, and the session
+ * number (`#12`, `session 12`). Never the body: that would read every note.
+ */
+export function filterSessions(rows: SessionNoteRow[], query: string): SessionNoteRow[] {
+  const q = query.trim().toLowerCase()
+  if (!q) return rows
+  return rows.filter(r =>
+    [r.title, r.date ? `${r.date} ${monthOf(r.date)} ${longDate(r.date)}` : 'undated', r.session !== null ? `#${r.session} session ${r.session}` : '']
+      .join('\n')
+      .toLowerCase()
+      .includes(q),
+  )
+}
+
 /** `October 2026` per month, newest first; undated notes last. A note with no campaign is shown everywhere. */
 function groupByMonth(rows: SessionNoteRow[]): Array<{ label: string; rows: SessionNoteRow[] }> {
   const out = new Map<string, SessionNoteRow[]>()
   for (const r of rows) {
-    const label = r.date ? new Date(`${r.date}T12:00:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) : 'Undated'
+    const label = r.date ? monthOf(r.date) : 'Undated'
     out.set(label, [...(out.get(label) ?? []), r])
   }
   return [...out].map(([label, list]) => ({ label, rows: list }))

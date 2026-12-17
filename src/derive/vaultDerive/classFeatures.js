@@ -156,8 +156,9 @@ export function vaultFavoredEnemy(char) {
 
 // PHB 5.5e Tireless (Ranger L10+): a Magic action granting 1d8 + WIS Temporary
 // Hit Points, usable a WIS-modifier number of times per Long Rest. The
-// "Exhaustion drops by 1 on a Short Rest" half has no vocabulary — the Vault
-// tracks Exhaustion only as a manually-entered condition — so it is not here.
+// "Exhaustion drops by 1 on a Short Rest" half is not here: the Vault tracks
+// Exhaustion as a level since MYDND-310 (`vault-vitals`' `exhaustion`), but no
+// effect type yet says a short rest lowers it, so the table steps it by hand.
 /**
  * @param {VaultChar} char
  * @param {readonly Effect[]} [effects]

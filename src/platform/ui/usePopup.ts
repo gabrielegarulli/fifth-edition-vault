@@ -71,8 +71,9 @@ export function containTab(evt: ReactKeyboardEvent<HTMLElement>): void {
 /**
  * A popup that hangs off a trigger: it closes on Escape, on a press outside
  * `rootRef`, and when focus leaves `rootRef`, since a popup left open over the
- * page could cover whatever Tab lands on next (2.4.11). `rootRef` must hold the
- * trigger too, or a press on it closes the popup and the click reopens it.
+ * page could cover whatever Tab lands on next (2.2's 2.4.11, kept under 2.1
+ * AA). `rootRef` must hold the trigger too, or a press on it closes the popup
+ * and the click reopens it.
  */
 export function usePopup<Root extends HTMLElement = HTMLDivElement>() {
   const [open, setOpen] = useState(false)

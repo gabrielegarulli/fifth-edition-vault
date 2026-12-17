@@ -99,6 +99,10 @@ describe('shelveOptionalFeatures (MYDND-330)', () => {
     kind: null,
     prerequisite: null,
     prerequisiteLevel: null,
+    tree: null,
+    tier: null,
+    modification: false,
+    martialLevel: null,
     consumes: null,
     tags: [],
   })

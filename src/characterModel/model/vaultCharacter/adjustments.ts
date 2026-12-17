@@ -9,7 +9,15 @@
  * and Atlas both see it; derive reads an override as the final score
  * (`vaultAbilityScores`). A reader degrades (`read…` keep the well-formed
  * lines); the fence's check refuses (`adjustmentProblems`).
+ *
+ * **`hp_max_override: 27`** (MYDND-389) is the same kind of choice for hit
+ * points: a maximum the player set by hand (rolled hit points, a GM's ruling).
+ * Derive reads it as the whole maximum (`vaultHp`), with nothing added on top.
  */
+
+import { HP_MAX_OVERRIDE_MAX, hpMaxOverrideOf } from '@vault/derive/vaultDerive.js'
+
+export { HP_MAX_OVERRIDE_MAX }
 
 const KEYS = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const
 
@@ -53,6 +61,11 @@ export function readOverrides(raw: unknown): AbilityOverrides {
   return out
 }
 
+/** The json's hand-set maximum hit points, or null: a reader degrades. */
+export function readHpMaxOverride(raw: unknown): number | null {
+  return hpMaxOverrideOf(raw)
+}
+
 /** What is wrong with the json's adjustments and overrides, for the fence's refusal. */
 export function adjustmentProblems(json: Record<string, unknown>): string[] {
   const problems: string[] = []
@@ -69,6 +82,10 @@ export function adjustmentProblems(json: Record<string, unknown>): string[] {
     else if (Object.keys(readOverrides(ov)).length !== Object.keys(ov).length) {
       problems.push(`an \`ability_overrides\` score must be a whole number from ${OVERRIDE_MIN} to ${OVERRIDE_MAX}`)
     }
+  }
+  const hp = json.hp_max_override
+  if (hp !== undefined && hpMaxOverrideOf(hp) === null) {
+    problems.push(`\`hp_max_override\` must be a whole number from 1 to ${HP_MAX_OVERRIDE_MAX}`)
   }
   return problems
 }

@@ -23,6 +23,7 @@ import { SpellCatalogDetail } from './SpellCatalogDetail'
 import { SchoolIcon, SpellCard, SpellListRow } from './SpellCards'
 import { HiddenNotes } from './HiddenNotes'
 import { NewNoteButton } from './NewNoteButton'
+import { PageSheetButton, usePageView } from './PageSheet'
 
 /**
  * Spells — the "Spells Layout Proposal" canvas (MYDND-66). This page is a search
@@ -58,8 +59,8 @@ export default function SpellsPage() {
   const rows = useCatalogRows(() => compendium.spells.list())
   const hidden = useCatalogRows(() => compendium.spells.hidden())
 
-  const castAs = useFacetSet()
-  const schools = useFacetSet()
+  const castAs = useFacetSet('castAs')
+  const schools = useFacetSet('schools')
   const [concOnly, setConcOnly] = useState(false)
   const [ritualOnly, setRitualOnly] = useState(false)
   const [damageOnly, setDamageOnly] = useState(false)
@@ -122,6 +123,8 @@ export default function SpellsPage() {
   })
 
   const [paneRef, width] = useElementWidth<HTMLDivElement>()
+  // The page's own sheet (MYDND-357): its layout and its sort within each shelf.
+  const view = usePageView()
   // Unmeasured (0) reads as wide, so the first paint does not flash the narrow form.
   const wide = width === 0 || width >= WIDE_WIDTH
   const beside = width === 0 || width >= DETAIL_BESIDE_WIDTH
@@ -145,7 +148,7 @@ export default function SpellsPage() {
   }
 
   const allShelves = shelveSpells(catalog.filtered)
-  const shelves = allShelves.filter(s => s.rows.length > 0)
+  const shelves = allShelves.filter(s => s.rows.length > 0).map(s => ({ ...s, rows: view.sort(s.rows) }))
   const selected = rows.find(s => s.id === catalog.selectedId) ?? null
   const columns = cardColumns(shelvesWidth)
   const toggleShelf = (id: string) =>
@@ -207,7 +210,7 @@ export default function SpellsPage() {
     ) : null
 
   return (
-    <div ref={paneRef} className="bst">
+    <div ref={paneRef} className={view.layout === 'compact' ? 'bst bst--compact' : 'bst'}>
       {wide ? (
         <>
           <header className="bst-header">
@@ -215,6 +218,7 @@ export default function SpellsPage() {
               <h1 className="bst-title">Spells</h1>
               <span className="bst-count">{countLabel(catalog.filtered.length, rows.length)}</span>
               <NewNoteButton kind="spell" label="spell" />
+              <PageSheetButton label="Spells" />
             </div>
             <ActiveFilters filters={activeFilters} onClear={catalog.hasActiveFilters ? catalog.clearFilters : null} />
           </header>
@@ -339,6 +343,7 @@ export default function SpellsPage() {
               <h1 className="bst-title">Spells</h1>
               <span className="bst-count">{catalog.filtered.length.toLocaleString('en-US')}</span>
               <NewNoteButton kind="spell" label="spell" />
+              <PageSheetButton label="Spells" />
               <span className="bst-spacer" />
               {clear}
             </div>

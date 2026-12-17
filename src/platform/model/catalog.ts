@@ -1,3 +1,6 @@
+// The catalog machinery every reader is built on: the two tiers, the three
+// passes, the slug dedupe, and (MYDND-374) the rows kept against the vault's
+// change journal. The frontmatter coercions are at the bottom.
 import { extractFence, proseOf } from './fence'
 import { normaliseFolder, touchesFolder } from './folders'
 import { nameKey } from './names'
@@ -110,10 +113,8 @@ export function createCatalog<R extends CatalogRow, F = unknown>(
   parseYaml: ParseYaml,
   spec: CatalogSpec<R>,
 ): Catalog<R, F> {
-  // Built once per call rather than memoised. Obsidian mutates its metadata
-  // cache as files change, and a cached array would go stale with no event to
-  // invalidate it — a folder's `children` are already in memory, so the
-  // honest thing is cheaper than the clever thing.
+  // One walk of the folders, mapped and deduped. `snapshot()` below decides
+  // when it runs.
   const read = (): { rows: R[]; hidden: HiddenNote[] } => {
     const out: R[] = []
     const hidden: HiddenNote[] = []
@@ -155,9 +156,68 @@ export function createCatalog<R extends CatalogRow, F = unknown>(
     for (const note of source.notesUnder(source.homebrewFolder?.() ?? '')) if (admitted(note)) consider(note)
     return { rows: out, hidden }
   }
-  const rows = (): R[] => read().rows
 
-  const list = (): R[] => rows().sort(byName)
+  // Every folder a read walks, from the top of the vault: what `notesIn` and
+  // `notesUnder` may resolve the spec folder to, and homebrew. Read live, so
+  // a changed setting is a changed key below even with no journal entry.
+  const folders = (): string[] => {
+    const behind = source.foldersBehind
+      ? source.foldersBehind(spec.folder)
+      : [spec.folder, source.folderFor?.(spec.folder) ?? '']
+    const out = new Set<string>()
+    // An unset folder (`''`) is dropped: `touchesFolder` reads it as the root.
+    for (const folder of [...behind, source.homebrewFolder?.() ?? '']) {
+      const clean = normaliseFolder(folder)
+      if (clean !== '') out.add(clean)
+    }
+    return [...out]
+  }
+
+  // The rows, kept against the source's change journal (MYDND-374). Until
+  // then every call walked the folders again: a page's `list()` and
+  // `hidden()` were two walks, and `byId` a walk plus a scan. Obsidian does
+  // mutate its metadata cache in place, but every mutation is a `changed`,
+  // `create`, `delete` or `rename` the journal records, with its path, before
+  // anything can read the result; a source with no journal is never cached.
+  let kept: Snapshot<R> | null = null
+  const snapshot = (): Snapshot<R> => {
+    const journal = source.changes?.()
+    const watched = folders()
+    const key = watched.join('\n')
+    if (journal && kept && kept.key === key) {
+      const now = journal.generation()
+      if (kept.generation === now) return kept
+      const changed = journal.since(kept.generation)
+      if (changed !== 'all' && ![...changed].some(path => watched.some(folder => touchesFolder(folder, path)))) {
+        kept.generation = now
+        return kept
+      }
+    }
+    // Read the generation before the walk: a change landing during it then
+    // leaves this snapshot one behind, which the next call re-checks.
+    const generation = journal?.generation() ?? 0
+    const { rows, hidden } = read()
+    const ids = new Map<string, R>()
+    const names = new Map<string, R>()
+    for (const row of rows) {
+      // Every caller now shares this row, so one that wrote to it would write
+      // to everyone's; frozen, that is a throw where it happens.
+      Object.freeze(row)
+      ids.set(row.id, row)
+      // The first one read wins a shared name, as `find` over the unsorted
+      // rows answered before.
+      const k = norm(row.name)
+      if (!names.has(k)) names.set(k, row)
+    }
+    rows.sort(byName)
+    const next: Snapshot<R> = { key, generation, rows, hidden, ids, names }
+    if (journal) kept = next
+    return next
+  }
+
+  // A copy, never the kept array: callers sort and filter what they are
+  // handed (`spells.list()` re-sorts it in place).
+  const list = (): R[] => snapshot().rows.slice()
 
   const detailFor = async (row: Pick<R, 'id' | 'path'>): Promise<Detail<F> | null> => {
     const body = await source.readBody(row.path)
@@ -172,32 +232,39 @@ export function createCatalog<R extends CatalogRow, F = unknown>(
     }
   }
 
-  // The spec folder, where the settings resolve it, and homebrew. An unset
-  // folder (`''`) watches nothing here, where `touchesFolder` reads it as the root.
-  const watchesPath = (path: string): boolean =>
-    [spec.folder, source.folderFor?.(spec.folder), source.homebrewFolder?.()].some(
-      folder => !!folder && normaliseFolder(folder) !== '' && touchesFolder(folder, path),
-    )
+  // The same folders the cache is invalidated by, so a page re-renders exactly
+  // when its catalog would answer differently.
+  const watchesPath = (path: string): boolean => folders().some(folder => touchesFolder(folder, path))
 
   return {
     list,
-    hidden: () => read().hidden,
-    byId: id => rows().find(r => r.id === id),
-    byName: name => {
-      const want = norm(name)
-      return rows().find(r => norm(r.name) === want)
-    },
+    hidden: () => snapshot().hidden.slice(),
+    byId: id => snapshot().ids.get(id),
+    byName: name => snapshot().names.get(norm(name)),
     byNames: names => {
       const want = new Set(names.map(norm))
-      return rows().filter(r => want.has(norm(r.name))).sort(byName)
+      return snapshot().rows.filter(r => want.has(norm(r.name)))
     },
     detail: async id => {
-      const row = rows().find(r => r.id === id)
+      const row = snapshot().ids.get(id)
       return row ? detailFor(row) : null
     },
     detailFor,
     watchesPath,
   }
+}
+
+/** What one walk of a catalog's folders produced, and the generation it saw. */
+interface Snapshot<R> {
+  /** The folders walked, joined: a changed setting is a different key. */
+  key: string
+  generation: number
+  /** Sorted by name. Never handed out: `list()` copies it. */
+  rows: R[]
+  hidden: HiddenNote[]
+  ids: Map<string, R>
+  /** `nameKey(name)` → the first row of that name, in name order. */
+  names: Map<string, R>
 }
 
 function safeParse(parseYaml: ParseYaml, text: string): unknown {

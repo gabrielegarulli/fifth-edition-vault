@@ -4,7 +4,7 @@
 
 import { fightingStyleOptions } from '@vault/derive/fightingStyles.js'
 
-import { nameKey, stripPreamble } from '../../../platform'
+import { exporterSlug, nameKey, stripPreamble } from '../../../platform'
 import {
   baseClassName,
   type FeatRow,
@@ -13,7 +13,7 @@ import {
 } from '../../../compendium'
 import { fightingStyleFeats } from './feats'
 import type { InvocationOption } from './invocations'
-import type { LevelItem } from './types'
+import type { ChoiceKind, FeatureRow, LevelItem } from './types'
 import { asRecord, asList } from './shared'
 
 // --- Optional features: maneuvers, runes, arcane shots (MYDND-181) -------------
@@ -448,4 +448,153 @@ export function mergeFightingStyleOptions(
     })
     .filter(o => (o.kind === 'optional' ? (o.minLevel ?? 1) <= level : true))
   return [...featItems, ...extras].sort((a, b) => a.name.localeCompare(b.name))
+}
+
+// --- Questions from an imported `optionalfeatureProgression` (MYDND-335) -------
+
+/**
+ * What marks a synthesized feature's id: `<ownerId>#ofp:<slug>`. Its answer is
+ * kept under it, so it must not move once a character has saved one.
+ */
+export const PROGRESSION_FEATURE_MARK = '#ofp:'
+
+/**
+ * A 5etools `optionalfeatureProgression[].progression` as `{ level: count }`.
+ *
+ * Two shapes reach a note: a class's 20-element array (Warlock invocations,
+ * Artificer infusions; index 0 is level 1) and a subclass's `{ "3": 3, "7": 5 }`
+ * map (Battle Master maneuvers). The array keeps only the levels where the
+ * count changes, so it reads like the map; a zero or a junk value is dropped.
+ */
+export function progressionCounts(progression: unknown): Record<number, number> {
+  const out: Record<number, number> = {}
+  if (Array.isArray(progression)) {
+    let last = 0
+    progression.forEach((v, i) => {
+      const n = Number(v)
+      if (Number.isFinite(n) && n > 0 && n !== last) out[i + 1] = n
+      if (Number.isFinite(n)) last = n
+    })
+    return out
+  }
+  for (const [at, v] of Object.entries(asRecord(progression) ?? {})) {
+    const level = Number(at)
+    const n = Number(v)
+    if (Number.isInteger(level) && level >= 1 && Number.isFinite(n) && n > 0) out[level] = n
+  }
+  return out
+}
+
+/** One `optionalfeatureProgression` entry, read. */
+interface ProgressionEntry {
+  name: string
+  codes: string[]
+  counts: Record<number, number>
+}
+
+function progressionEntries(data: Record<string, unknown> | null | undefined): ProgressionEntry[] {
+  return asList(data?.optionalfeatureProgression).flatMap(raw => {
+    const e = asRecord(raw)
+    const name = typeof e?.name === 'string' ? e.name.trim() : ''
+    const codes = [...new Set(
+      asList(e?.featureType)
+        .filter((c): c is string => typeof c === 'string' && c.trim().length > 0)
+        .map(c => c.trim().toUpperCase()),
+    )]
+    const counts = progressionCounts(e?.progression)
+    return name && codes.length > 0 && Object.keys(counts).length > 0 ? [{ name, codes, counts }] : []
+  })
+}
+
+/** The count a `{ level: count }` map gives at `level`: the last step at or below it. */
+function countAt(counts: Record<number, number>, level: number): number {
+  return optionalFeatureCount({ progression: counts }, level)
+}
+
+/**
+ * How many options an imported `optionalfeatureProgression` of `code` has the
+ * character know at `level`, or 0 when the data names none. The fallback for a
+ * class table with no Invocations column (MYDND-335).
+ */
+export function progressionCountAt(data: Record<string, unknown> | null | undefined, code: string, level: number): number {
+  const want = code.trim().toUpperCase()
+  return progressionEntries(data)
+    .filter(e => e.codes.includes(want))
+    .reduce((most, e) => Math.max(most, countAt(e.counts, level)), 0)
+}
+
+/** The choice kind an entry's codes ask: `EI` invocations, `MM` metamagic, else optional features. */
+function progressionKind(codes: readonly string[]): Extract<ChoiceKind, 'invocations' | 'metamagic' | 'optional_features'> {
+  if (codes.includes('EI')) return 'invocations'
+  if (codes.includes('MM')) return 'metamagic'
+  return 'optional_features'
+}
+
+/**
+ * The feature codes `rows` already ask for through their own `choices`, so an
+ * imported progression never asks the same question twice. A `fighting_style`
+ * feature covers every `FS…` code: 5etools spells the 2014 Fighter's `FS:F`,
+ * and a homebrew class names its own.
+ */
+function coveredCodes(rows: readonly FeatureRow[], className: string): { codes: Set<string>; fightingStyle: boolean } {
+  const codes = new Set<string>()
+  let fightingStyle = false
+  for (const f of rows) {
+    const type = typeof f.choices?.type === 'string' ? f.choices.type : null
+    if (!type) continue
+    if (type === 'fighting_style') fightingStyle = true
+    for (const c of choiceFeatureTypes({ kind: type as ChoiceKind, className, feature: f })) codes.add(c)
+  }
+  return { codes, fightingStyle }
+}
+
+/**
+ * The questions a class or subclass note's `data.optionalfeatureProgression`
+ * asks, as feature rows `levelItems` can push beside the note's own (MYDND-335).
+ *
+ * A 5etools import (MYDND-333) passes the progression through and writes no
+ * `choices`, so an imported Warlock, Battle Master or Artificer, or a homebrew
+ * class with its own codes, asked nothing. Each entry becomes one question that
+ * grows with level, as a Lore subclass's `optional_features` choice does: its
+ * `level` is the first with a count, its `progression` the counts, and its
+ * `featureType` the entry's codes, which is what `choiceFeatureTypes` matches
+ * `optional-features/` notes on. Its description is borrowed from the note's
+ * feature of the same name, when there is one.
+ *
+ * An entry whose codes a feature in `rows` already asks for is skipped: every
+ * Lore-exported class carries explicit `choices`, and they win.
+ *
+ * `level` is the class level, read only for a Metamagic entry's `count`: that
+ * picker asks a fixed number of slots, so the count is the one at this level.
+ */
+export function progressionFeatures(
+  ownerId: string,
+  className: string,
+  data: Record<string, unknown> | null | undefined,
+  rows: readonly FeatureRow[],
+  level: number,
+): FeatureRow[] {
+  const entries = progressionEntries(data)
+  if (entries.length === 0) return []
+  const covered = coveredCodes(rows, className)
+  return entries.flatMap(e => {
+    if (e.codes.some(c => covered.codes.has(c) || (covered.fightingStyle && c.startsWith('FS')))) return []
+    const kind = progressionKind(e.codes)
+    const first = Math.min(...Object.keys(e.counts).map(Number))
+    const same = rows.find(f => nameKey(f.name) === nameKey(e.name))
+    return [{
+      id: `${ownerId}${PROGRESSION_FEATURE_MARK}${exporterSlug(e.name)}`,
+      name: e.name,
+      level: first,
+      description: same?.description ?? null,
+      choices: {
+        type: kind,
+        name: e.name,
+        featureType: e.codes,
+        progression: e.counts,
+        ...(kind === 'metamagic' ? { count: countAt(e.counts, level) } : {}),
+      },
+      data: {},
+    }]
+  })
 }

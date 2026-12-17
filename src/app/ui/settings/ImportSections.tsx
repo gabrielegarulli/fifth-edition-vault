@@ -7,6 +7,7 @@ import { useCompendium } from '../../../compendium/host'
 import { describeImport, IMPORT_CATEGORIES, type ImportProgress, type ImportReport } from '../../../importers'
 import { PLUGIN_TITLE } from '../../../platform'
 import { useFiveEToolsImport } from '../context'
+import { useNativeSettings } from './native'
 import { Problem, Section } from './primitives'
 
 /**
@@ -16,8 +17,17 @@ import { Problem, Section } from './primitives'
  * editors for one setting is how they come to disagree (MYDND-97).
  */
 export function DdbSection({ narrow }: { narrow: boolean }) {
+  // In the plugin the settings modal draws the tab's own rows under this
+  // (MYDND-357); the web build has no plugin to keep them.
+  const here = useNativeSettings()?.sections.includes('characters')
   return (
     <Section id="ddb" title="D&D Beyond import" file="plugin data.json" narrow={narrow}>
+      {here ? (
+        <p className="bst-note">
+          This machine&rsquo;s, not the campaign&rsquo;s: they live with the plugin, and Settings → Community plugins →{' '}
+          {PLUGIN_TITLE} shows the same rows.
+        </p>
+      ) : (
       <div className="bst-st-pointer">
         <strong>Set in Obsidian&rsquo;s settings</strong>
         <span className="bst-note">
@@ -26,6 +36,7 @@ export function DdbSection({ narrow }: { narrow: boolean }) {
           {PLUGIN_TITLE}.
         </span>
       </div>
+      )}
     </Section>
   )
 }

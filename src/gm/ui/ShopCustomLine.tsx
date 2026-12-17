@@ -1,0 +1,171 @@
+// Collapsible custom-line form for ad-hoc goods and services at the shop till (MYDND-313).
+
+import { useId, useState } from 'react'
+
+import { COIN_UNITS, parsePriceToCp, shelfPriceLabel, type CoinUnit } from '../model/shopShelf'
+
+export interface CustomLineDraft {
+  name: string
+  unitCp: number
+  quantity: number
+  addToInventory: boolean
+}
+
+interface ShopCustomLineProps {
+  disabled: boolean
+  onAdd: (draft: CustomLineDraft) => void
+}
+
+/**
+ * Lets the GM ring up any ad-hoc good or service (inn stay, rations, repair,
+ * spellcasting, custom gear) directly into the till.
+ *
+ * `Add to pack` defaults off so services deduct coin and write the activity log
+ * without cluttering `vault-inventory`; ticking it adds an ad-hoc item row on
+ * settle before taking the coin.
+ */
+export function ShopCustomLine({ disabled, onAdd }: ShopCustomLineProps) {
+  const idPrefix = useId()
+  const [name, setName] = useState('')
+  const [amount, setAmount] = useState('')
+  const [unit, setUnit] = useState<CoinUnit>('gp')
+  const [qtyText, setQtyText] = useState('1')
+  const [addToInventory, setAddToInventory] = useState(false)
+
+  const trimmedName = name.trim()
+  const unitCp = parsePriceToCp(amount, unit)
+  const parsedQty = Number(qtyText)
+  const validQty = Number.isInteger(parsedQty) && parsedQty >= 1
+  const canSubmit = !disabled && trimmedName.length > 0 && unitCp !== null && validQty
+
+  // Every reason the button is disabled is said in words, not only by the
+  // disabled button (WCAG 3.3.1), and announced as it changes (4.1.3).
+  const problem =
+    amount.trim().length > 0 && unitCp === null
+      ? 'Enter a positive whole-copper price (e.g. 5 gp, 2.5 gp, 15 cp).'
+      : !validQty
+        ? 'Enter a whole quantity of 1 or more.'
+        : unitCp !== null && trimmedName.length === 0
+          ? 'Name the item or service.'
+          : null
+  const priceHint =
+    problem ?? (unitCp !== null && parsedQty > 1 ? `Total: ${shelfPriceLabel(unitCp * parsedQty, '0 cp')}` : null)
+  const hintId = `${idPrefix}-hint`
+
+  const handleSubmit = (): void => {
+    if (!canSubmit || unitCp === null) return
+    onAdd({
+      name: trimmedName,
+      unitCp,
+      quantity: parsedQty,
+      addToInventory,
+    })
+    setName('')
+    setAmount('')
+    setQtyText('1')
+  }
+
+  return (
+    <details className="bst-sh-custom">
+      <summary className="bst-sh-custom-sum">
+        <span className="bst-sh-custom-title">Custom item or service</span>
+        <span className="bst-note">ring up ad-hoc goods, lodging, repairs, or fees</span>
+      </summary>
+      <form
+        className="bst-sh-custom-form"
+        onSubmit={e => {
+          e.preventDefault()
+          handleSubmit()
+        }}
+      >
+        <div className="bst-sh-custom-fields">
+          <div className="bst-sh-custom-field bst-sh-custom-field--name">
+            <label className="bst-sh-custom-label" htmlFor={`${idPrefix}-name`}>
+              Item or service
+            </label>
+            <input
+              id={`${idPrefix}-name`}
+              aria-describedby={hintId}
+              type="text"
+              className="bst-input bst-sh-custom-input"
+              placeholder="e.g. Inn stay, Silvered dagger…"
+              value={name}
+              onChange={e => setName(e.target.value)}
+            />
+          </div>
+          <div className="bst-sh-custom-field bst-sh-custom-field--price">
+            <label className="bst-sh-custom-label" htmlFor={`${idPrefix}-price`}>
+              Price
+            </label>
+            <span className="bst-sh-custom-price">
+              <input
+                id={`${idPrefix}-price`}
+                aria-describedby={hintId}
+                type="text"
+                inputMode="decimal"
+                className="bst-input bst-sh-custom-input bst-sh-custom-num"
+                placeholder="0"
+                value={amount}
+                onChange={e => setAmount(e.target.value)}
+              />
+              <select
+                aria-label="Coin unit"
+                className="bst-select bst-select--compact bst-sh-custom-unit"
+                value={unit}
+                onChange={e => setUnit(e.target.value as CoinUnit)}
+              >
+                {COIN_UNITS.map(c => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </span>
+          </div>
+          <div className="bst-sh-custom-field bst-sh-custom-field--qty">
+            <label className="bst-sh-custom-label" htmlFor={`${idPrefix}-qty`}>
+              Qty
+            </label>
+            <input
+              id={`${idPrefix}-qty`}
+              aria-describedby={hintId}
+              type="number"
+              min={1}
+              step={1}
+              className="bst-input bst-sh-custom-input bst-sh-custom-qty"
+              value={qtyText}
+              onChange={e => setQtyText(e.target.value)}
+            />
+          </div>
+        </div>
+        <div className="bst-sh-custom-foot">
+          <label className="bst-sh-custom-check">
+            <input
+              type="checkbox"
+              checked={addToInventory}
+              onChange={e => setAddToInventory(e.target.checked)}
+            />
+            <span>Add to pack</span>
+          </label>
+          <span className="bst-spacer" />
+          <button
+            type="submit"
+            className="bst-plain bst-sh-btn bst-sh-btn--buy bst-sh-custom-submit"
+            disabled={!canSubmit}
+            aria-describedby={hintId}
+          >
+            Add to till
+          </button>
+        </div>
+        {/* Always mounted, so the live region exists before its text changes. */}
+        <p
+          id={hintId}
+          aria-live="polite"
+          className={problem ? 'bst-note bst-note--warn bst-sh-custom-hint' : 'bst-note bst-sh-custom-hint'}
+        >
+          {priceHint}
+        </p>
+      </form>
+    </details>
+  )
+}

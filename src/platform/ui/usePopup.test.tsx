@@ -1,9 +1,8 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { useRef, useState } from 'react'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
-import { MainNav } from '../../app/ui/MainNav'
 import { MenuButton } from './MenuButton'
 import { TabBar } from '../../app/ui/NarrowNav'
 
@@ -117,16 +116,18 @@ describe('a popup holds focus and gives it back (MYDND-166)', () => {
   })
 })
 
-describe('the narrow nav’s sheet (MYDND-166)', () => {
+describe('the phone’s sheet (MYDND-166, MYDND-337)', () => {
   function openSheet() {
     render(
       <MemoryRouter>
         <TabBar pathname="/spells" />
       </MemoryRouter>,
     )
-    const more = screen.getByRole('button', { name: 'More' })
+    // Library's sheet: both editions have it, and the SRD edition's More is
+    // Settings alone, a link and no sheet (it has no Workshop to put there).
+    const more = screen.getByRole('button', { name: 'Library' })
     fireEvent.click(more)
-    const sheet = screen.getByRole('dialog', { name: 'All sections' })
+    const sheet = screen.getByRole('dialog', { name: 'Library' })
     const stops = within(sheet).getAllByRole('button')
     return { more, sheet, first: stops[0], last: stops[stops.length - 1] }
   }
@@ -160,7 +161,7 @@ describe('the narrow nav’s sheet (MYDND-166)', () => {
     expect(fireEvent.keyDown(first, { key: 'Tab' })).toBe(true)
   })
 
-  it('hands focus back to More on Escape, and after choosing a page', () => {
+  it('hands focus back to its tab on Escape, and after choosing a page', () => {
     const { more, first } = openSheet()
     fireEvent.keyDown(first, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -170,31 +171,5 @@ describe('the narrow nav’s sheet (MYDND-166)', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getAllByRole('button')[0])
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(document.activeElement).toBe(more)
-  })
-})
-
-describe('the wide nav’s More (MYDND-166)', () => {
-  it('hands focus back on Escape, with the keydown on the document rather than the popup', () => {
-    // Unmeasured shows every item, so make the row too narrow for most of them.
-    const rect = vi
-      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
-      .mockImplementation(function (this: HTMLElement) {
-        return { width: this.hasAttribute('data-nav-row') ? 200 : 80 } as DOMRect
-      })
-    try {
-      render(
-        <MemoryRouter>
-          <MainNav />
-        </MemoryRouter>,
-      )
-      const more = screen.getByRole('button', { name: 'More' })
-      fireEvent.click(more)
-      expect(screen.getByRole('group', { name: 'More sections' })).toBeTruthy()
-      fireEvent.keyDown(document.body, { key: 'Escape' })
-      expect(screen.queryByRole('group', { name: 'More sections' })).toBeNull()
-      expect(document.activeElement).toBe(more)
-    } finally {
-      rect.mockRestore()
-    }
   })
 })

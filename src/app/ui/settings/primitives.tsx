@@ -12,7 +12,7 @@ export function Section({
   narrow,
   children,
 }: {
-  id: SectionId
+  id: SectionId | (string & {})
   title: string
   /** Which file the section writes to — the board's promise, said per section. */
   file: string

@@ -1,4 +1,4 @@
-/* bst.css: The `.bst` canvas: its fonts, the WCAG 2.2 AA block (MYDND-165), its tokens and shared atoms. Imported, in order, by index.css. */
+/* bst.css: The `.bst` canvas: its fonts, the WCAG 2.1 AA block (MYDND-165), its tokens and shared atoms. Imported, in order, by index.css. */
 
 /* ==========================================================================
  * The Bestiary (MYDND-64) — the "Bestiary Layout Proposal" canvas, as drawn —
@@ -83,8 +83,8 @@
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
-/* --- WCAG 2.2 AA (MYDND-165): the focus ring and the host's colours ---------
-   Why each is this way is `docs/lessons/styling.md`, "WCAG 2.2 AA". */
+/* --- WCAG 2.1 AA (MYDND-165): the focus ring and the host's colours ---------
+   Why each is this way is `docs/lessons/styling.md`, "WCAG 2.1 AA". */
 
 /*
  * Every control's focus ring. Obsidian sets `:focus { outline: none }` and draws
@@ -175,13 +175,13 @@
   --bst-muted: #a4a4ab;
   --bst-dim: #8c8c94;
   --bst-faint: #8c8c92;
-  --bst-accent: #a78bfa;
-  --bst-accent-2: #8b74d6;
-  --bst-on-accent: #17171a;
-  --bst-accent-tint: #2e2742;
-  --bst-accent-text: #ddd6fe;
-  --bst-link: #c4b5fd;
-  --bst-link-hover: #ddd6fe;
+  --bst-accent: var(--look-accent, #a78bfa);
+  --bst-accent-2: var(--look-accent, #8b74d6);
+  --bst-on-accent: var(--look-on-accent, #17171a);
+  --bst-accent-tint: var(--look-accent-tint, #2e2742);
+  --bst-accent-text: var(--look-accent-ink, #ddd6fe);
+  --bst-link: var(--look-accent-ink, #c4b5fd);
+  --bst-link-hover: var(--look-accent-ink, #ddd6fe);
   --bst-teal: #5ec8b4;
   --bst-violet: #a78bfa;
   --bst-orange: #f0a35e;
@@ -244,13 +244,13 @@
   --bst-muted: #5f5f68;
   --bst-dim: #6c6c75;
   --bst-faint: #6c6c72;
-  --bst-accent: #7c5ce6;
-  --bst-accent-2: #a48ef0;
-  --bst-on-accent: #ffffff;
-  --bst-accent-tint: #ece6fd;
-  --bst-accent-text: #4c2fb8;
-  --bst-link: #6544d6;
-  --bst-link-hover: #4c2fb8;
+  --bst-accent: var(--look-accent, #7c5ce6);
+  --bst-accent-2: var(--look-accent, #a48ef0);
+  --bst-on-accent: var(--look-on-accent, #ffffff);
+  --bst-accent-tint: var(--look-accent-tint, #ece6fd);
+  --bst-accent-text: var(--look-accent-ink, #4c2fb8);
+  --bst-link: var(--look-accent-ink, #6544d6);
+  --bst-link-hover: var(--look-accent-ink, #4c2fb8);
   --bst-teal: #187a69;
   --bst-violet: #7c5ce6;
   --bst-orange: #a35a1f;

@@ -45,6 +45,14 @@ export class MarkdownRenderChild extends Component {
   }
 }
 
+/** The view's Ctrl/Cmd+K (MYDND-311). No test presses it: a stand-in so the view loads. */
+export class Scope {
+  constructor(readonly parent?: Scope) {}
+  register(_modifiers: string[] | null, _key: string | null, _func: (evt: KeyboardEvent) => false | void): unknown {
+    return {}
+  }
+}
+
 export class ItemView extends Component {
   leaf: unknown
   constructor(leaf: unknown) {

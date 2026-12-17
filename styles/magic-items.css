@@ -53,12 +53,12 @@
   --bst-r-none-fg: #3d3d45;
 }
 
-.my-dnd-vault .bst-dot--r-common { background: var(--bst-r-common); }
-.my-dnd-vault .bst-dot--r-uncommon { background: var(--bst-r-uncommon); }
-.my-dnd-vault .bst-dot--r-rare { background: var(--bst-r-rare); }
-.my-dnd-vault .bst-dot--r-veryrare { background: var(--bst-r-veryrare); }
-.my-dnd-vault .bst-dot--r-legendary { background: var(--bst-r-legendary); }
-.my-dnd-vault .bst-dot--r-artifact { background: var(--bst-r-artifact); }
+.my-dnd-vault .bst-dot--r-common { background: var(--look-r-common, var(--bst-r-common)); }
+.my-dnd-vault .bst-dot--r-uncommon { background: var(--look-r-uncommon, var(--bst-r-uncommon)); }
+.my-dnd-vault .bst-dot--r-rare { background: var(--look-r-rare, var(--bst-r-rare)); }
+.my-dnd-vault .bst-dot--r-veryrare { background: var(--look-r-veryrare, var(--bst-r-veryrare)); }
+.my-dnd-vault .bst-dot--r-legendary { background: var(--look-r-legendary, var(--bst-r-legendary)); }
+.my-dnd-vault .bst-dot--r-artifact { background: var(--look-r-artifact, var(--bst-r-artifact)); }
 .my-dnd-vault .bst-dot--r-none {
   box-sizing: border-box;
   border: 1px solid var(--bst-faint);
@@ -77,12 +77,12 @@
 }
 .my-dnd-vault .bst-itile--sm { width: 36px; height: 36px; border-radius: 8px; }
 .my-dnd-vault .bst-itile--lg { width: 56px; height: 56px; border-radius: 12px; }
-.my-dnd-vault .bst-itile--common { background: var(--bst-r-common-bg); color: var(--bst-r-common); }
-.my-dnd-vault .bst-itile--uncommon { background: var(--bst-r-uncommon-bg); color: var(--bst-r-uncommon); }
-.my-dnd-vault .bst-itile--rare { background: var(--bst-r-rare-bg); color: var(--bst-r-rare); }
-.my-dnd-vault .bst-itile--veryrare { background: var(--bst-r-veryrare-bg); color: var(--bst-r-veryrare); }
-.my-dnd-vault .bst-itile--legendary { background: var(--bst-r-legendary-bg); color: var(--bst-r-legendary); }
-.my-dnd-vault .bst-itile--artifact { background: var(--bst-r-artifact-bg); color: var(--bst-r-artifact); }
+.my-dnd-vault .bst-itile--common { background: var(--look-r-common-bg, var(--bst-r-common-bg)); color: var(--look-r-common, var(--bst-r-common)); }
+.my-dnd-vault .bst-itile--uncommon { background: var(--look-r-uncommon-bg, var(--bst-r-uncommon-bg)); color: var(--look-r-uncommon, var(--bst-r-uncommon)); }
+.my-dnd-vault .bst-itile--rare { background: var(--look-r-rare-bg, var(--bst-r-rare-bg)); color: var(--look-r-rare, var(--bst-r-rare)); }
+.my-dnd-vault .bst-itile--veryrare { background: var(--look-r-veryrare-bg, var(--bst-r-veryrare-bg)); color: var(--look-r-veryrare, var(--bst-r-veryrare)); }
+.my-dnd-vault .bst-itile--legendary { background: var(--look-r-legendary-bg, var(--bst-r-legendary-bg)); color: var(--look-r-legendary, var(--bst-r-legendary)); }
+.my-dnd-vault .bst-itile--artifact { background: var(--look-r-artifact-bg, var(--bst-r-artifact-bg)); color: var(--look-r-artifact, var(--bst-r-artifact)); }
 .my-dnd-vault .bst-itile--none { background: var(--bst-r-none-bg); color: var(--bst-r-none); }
 
 /* A card: name and kind, the mono effect line (or the first sentence), then
@@ -124,12 +124,12 @@
   align-items: center;
   gap: 6px;
 }
-.my-dnd-vault .bst-chip--common { background: var(--bst-r-common-bg); color: var(--bst-r-common-fg); }
-.my-dnd-vault .bst-chip--uncommon { background: var(--bst-r-uncommon-bg); color: var(--bst-r-uncommon-fg); }
-.my-dnd-vault .bst-chip--rare { background: var(--bst-r-rare-bg); color: var(--bst-r-rare-fg); }
-.my-dnd-vault .bst-chip--veryrare { background: var(--bst-r-veryrare-bg); color: var(--bst-r-veryrare-fg); }
-.my-dnd-vault .bst-chip--legendary { background: var(--bst-r-legendary-bg); color: var(--bst-r-legendary-fg); }
-.my-dnd-vault .bst-chip--artifact { background: var(--bst-r-artifact-bg); color: var(--bst-r-artifact-fg); }
+.my-dnd-vault .bst-chip--common { background: var(--look-r-common-bg, var(--bst-r-common-bg)); color: var(--look-r-common-fg, var(--bst-r-common-fg)); }
+.my-dnd-vault .bst-chip--uncommon { background: var(--look-r-uncommon-bg, var(--bst-r-uncommon-bg)); color: var(--look-r-uncommon-fg, var(--bst-r-uncommon-fg)); }
+.my-dnd-vault .bst-chip--rare { background: var(--look-r-rare-bg, var(--bst-r-rare-bg)); color: var(--look-r-rare-fg, var(--bst-r-rare-fg)); }
+.my-dnd-vault .bst-chip--veryrare { background: var(--look-r-veryrare-bg, var(--bst-r-veryrare-bg)); color: var(--look-r-veryrare-fg, var(--bst-r-veryrare-fg)); }
+.my-dnd-vault .bst-chip--legendary { background: var(--look-r-legendary-bg, var(--bst-r-legendary-bg)); color: var(--look-r-legendary-fg, var(--bst-r-legendary-fg)); }
+.my-dnd-vault .bst-chip--artifact { background: var(--look-r-artifact-bg, var(--bst-r-artifact-bg)); color: var(--look-r-artifact-fg, var(--bst-r-artifact-fg)); }
 .my-dnd-vault .bst-chip--none { background: var(--bst-raised); color: var(--bst-text); }
 .my-dnd-vault .bst-chip--curse { background: var(--bst-over-bg); color: var(--bst-over-fg); }
 
@@ -155,12 +155,12 @@
   background: transparent;
 }
 .my-dnd-vault .bst-charge--on { border-color: transparent; }
-.my-dnd-vault .bst-charge--on.bst-charge--common { background: var(--bst-r-common); }
-.my-dnd-vault .bst-charge--on.bst-charge--uncommon { background: var(--bst-r-uncommon); }
-.my-dnd-vault .bst-charge--on.bst-charge--rare { background: var(--bst-r-rare); }
-.my-dnd-vault .bst-charge--on.bst-charge--veryrare { background: var(--bst-r-veryrare); }
-.my-dnd-vault .bst-charge--on.bst-charge--legendary { background: var(--bst-r-legendary); }
-.my-dnd-vault .bst-charge--on.bst-charge--artifact { background: var(--bst-r-artifact); }
+.my-dnd-vault .bst-charge--on.bst-charge--common { background: var(--look-r-common, var(--bst-r-common)); }
+.my-dnd-vault .bst-charge--on.bst-charge--uncommon { background: var(--look-r-uncommon, var(--bst-r-uncommon)); }
+.my-dnd-vault .bst-charge--on.bst-charge--rare { background: var(--look-r-rare, var(--bst-r-rare)); }
+.my-dnd-vault .bst-charge--on.bst-charge--veryrare { background: var(--look-r-veryrare, var(--bst-r-veryrare)); }
+.my-dnd-vault .bst-charge--on.bst-charge--legendary { background: var(--look-r-legendary, var(--bst-r-legendary)); }
+.my-dnd-vault .bst-charge--on.bst-charge--artifact { background: var(--look-r-artifact, var(--bst-r-artifact)); }
 .my-dnd-vault .bst-charge--on.bst-charge--none { background: var(--bst-r-none); }
 .my-dnd-vault .bst-charges-note {
   font-size: 12px;

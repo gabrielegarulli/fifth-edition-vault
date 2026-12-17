@@ -5,11 +5,12 @@ import {
   FeatDetail,
   ItemCatalogDetail,
   MagicItemCatalogDetail,
+  MonsterDetail,
   SpeciesDetail,
   SpellCatalogDetail,
   SubclassDetail,
 } from '../../catalogs/host'
-import type { BackgroundRow, FeatRow, ItemRow, MagicItemRow, SpeciesRow, SpellRow, SubclassRow } from '../../compendium'
+import type { BackgroundRow, FeatRow, ItemRow, MagicItemRow, MonsterRow, SpeciesRow, SpellRow, SubclassRow } from '../../compendium'
 import { CompendiumProvider } from '../../compendium/host'
 import { Markdown } from '../../platform/host'
 import { previewCompendium } from '../model/check'
@@ -54,6 +55,8 @@ export function NotePreview({ built }: { built: BuiltNote }) {
           <BackgroundDetail row={row as BackgroundRow} onClose={close} />
         ) : built.kind === 'subclass' ? (
           <SubclassDetail sub={row as SubclassRow} onClose={close} />
+        ) : built.kind === 'monster' ? (
+          <MonsterDetail monster={row as MonsterRow} onClose={close} encounter={null} />
         ) : (
           <div className="bst-nb-prose">
             <Markdown markdown={built.text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '')} sourcePath={built.fileName} className="bst-prose" />

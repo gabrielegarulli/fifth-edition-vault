@@ -1,4 +1,5 @@
 import {
+  readHpMaxOverride,
   readOverrides,
   type AbilityAdjustment,
   type AbilityOverrides,
@@ -18,13 +19,26 @@ import type { AbilityKey, BuilderDraft } from './draft'
 export type { AbilityAdjustment, AbilityOverrides }
 
 /** The json keys for a draft's adjustments and overrides; an empty one is left out. */
-export function adjustmentKeys(draft: Pick<BuilderDraft, 'abilityAdjustments' | 'abilityOverrides'>): Record<string, unknown> {
+export function adjustmentKeys(
+  draft: Pick<BuilderDraft, 'abilityAdjustments' | 'abilityOverrides' | 'hpMaxOverride'>,
+): Record<string, unknown> {
   const adjustments = (draft.abilityAdjustments ?? []).filter(a => a.value !== 0)
   const overrides = readOverrides(draft.abilityOverrides ?? {})
+  const hpMax = readHpMaxOverride(draft.hpMaxOverride)
   return {
     ...(adjustments.length > 0 ? { ability_adjustments: adjustments.map(a => ({ ability: a.ability, value: a.value, reason: a.reason.trim() })) } : {}),
     ...(Object.keys(overrides).length > 0 ? { ability_overrides: overrides } : {}),
+    ...(hpMax !== null ? { hp_max_override: hpMax } : {}),
   }
+}
+
+/**
+ * Sets or clears the hand-set maximum hit points (MYDND-389). A value that is
+ * not a whole number from 1 up clears it, so the field's blank is "derive it".
+ */
+export function withHpMaxOverride(draft: BuilderDraft, max: number | null): BuilderDraft {
+  const n = max === null || !Number.isFinite(max) ? null : Math.round(max)
+  return { ...draft, hpMaxOverride: n !== null && n >= 1 ? n : null }
 }
 
 export function withAdjustmentAdded(draft: BuilderDraft, ability: AbilityKey): BuilderDraft {

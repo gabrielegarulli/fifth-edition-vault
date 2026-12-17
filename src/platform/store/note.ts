@@ -119,7 +119,16 @@ export function serialiseNote({ frontmatter, body }: NoteDoc): string {
  * it was put, and a second fence someone added by hand is left alone.
  */
 export function setFence(body: string, lang: string, value: unknown): string {
-  const block = ['```' + lang, toYaml(value).trimEnd(), '```']
+  return setFenceText(body, lang, toYaml(value).trimEnd())
+}
+
+/**
+ * `setFence` with the fence's text already written: the caller has built the
+ * YAML itself. The log's append uses it to add one entry's lines to a fence it
+ * wrote, without stringifying the whole day again (MYDND-379).
+ */
+export function setFenceText(body: string, lang: string, text: string): string {
+  const block = ['```' + lang, text, '```']
   const lines = splitLines(body)
   const range = fenceRange(lines, lang)
 

@@ -1,6 +1,7 @@
 // Pure vitals operations for spell slots, feature uses, rests, casting,
 // concentration, defences, Wild Shape, familiars, inspiration, and conditions.
 
+import { clampExhaustion, exhaustionInCondition } from './exhaustion'
 import { nonNegative, type DefenseType, type Vitals, type WildShapeForm } from './fence'
 
 /** One fewer, and the key gone at zero, so the fence does not carry `3: 0`. */
@@ -103,11 +104,14 @@ export function shortRest(vitals: Vitals, recovery: ShortRestRecovery = {}): Vit
 
 /**
  * A long rest: full hit points, temp gone, death saves cleared, every spell slot
- * back, and **every spent hit die back** ("all spent Hit Point Dice", XPHB).
+ * back, **every spent hit die back** ("all spent Hit Point Dice", XPHB), and
+ * **one level of Exhaustion off** (MYDND-310) — one, not all: a character on 3
+ * needs three nights.
  */
 export function longRest(vitals: Vitals): Vitals {
   return {
     ...vitals,
+    exhaustion: Math.max(0, clampExhaustion(vitals.exhaustion) - 1),
     damage: 0,
     temp: 0,
     hitDiceSpent: {},
@@ -166,6 +170,13 @@ export function castSpell(vitals: Vitals, cost: CastCost): Vitals {
   }
   const name = cost.concentration?.trim()
   return name ? { ...next, concentration: name } : next
+}
+
+/** Start or clear concentration directly — e.g. from the encounter tracker or a non-spell ability (MYDND-309). */
+export function setConcentration(vitals: Vitals, spell: string | null): Vitals {
+  const name = typeof spell === 'string' ? spell.trim() : ''
+  const next = name === '' ? null : name
+  return vitals.concentration === next ? vitals : { ...vitals, concentration: next }
 }
 
 /** Stop concentrating — a failed save, or the player's choice. */
@@ -236,10 +247,32 @@ export function setInspiration(vitals: Vitals, on: boolean): Vitals {
   return vitals.heroicInspiration === on ? vitals : { ...vitals, heroicInspiration: on }
 }
 
-/** Declare or clear a condition. Prose is the final state; see ADR 0003. */
+/**
+ * Set the Exhaustion level (MYDND-310), clamped to 0–6. The stepper's one
+ * write; the rules it carries are `exhaustion.ts`'s.
+ */
+export function setExhaustion(vitals: Vitals, level: number): Vitals {
+  const next = clampExhaustion(level)
+  return vitals.exhaustion === next ? vitals : { ...vitals, exhaustion: next }
+}
+
+/**
+ * Declare or clear a condition. Prose is the final state; see ADR 0003.
+ *
+ * **Exhaustion is not a string any more** (MYDND-310): `"exhaustion"` (or
+ * `"exhaustion 3"`) reaches the level instead. On raises it to at least what
+ * the string names — so a spell that imposes Exhaustion through
+ * `applyVitalsCondition` lands, and never lowers a level already worse — and
+ * off clears it, which is what clearing a condition chip always meant.
+ */
 export function toggleCondition(vitals: Vitals, condition: string, on?: boolean): Vitals {
   const name = String(condition ?? '').trim()
   if (name === '') return vitals
+  const level = exhaustionInCondition(name)
+  if (level !== null) {
+    const want = on ?? vitals.exhaustion === 0
+    return setExhaustion(vitals, want ? Math.max(vitals.exhaustion, level) : 0)
+  }
   const want = on ?? !vitals.conditions.includes(name)
   const without = vitals.conditions.filter(c => c !== name)
   return { ...vitals, conditions: want ? [...without, name] : without }

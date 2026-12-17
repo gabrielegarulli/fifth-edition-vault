@@ -142,7 +142,7 @@ type Built = { key: string; before: number; after: number; error: null } | { key
 
 function LevelUpForm({ notePath, json, onClose }: { notePath: string; json: VaultCharacterJson; onClose: () => void }) {
   const compendium = useCompendium()
-  const { saveVaultCharacter } = useCharacters()
+  const { saveVaultCharacter, armourMasteries } = useCharacters()
   const go = useGo()
   const classes = json.classes ?? []
 
@@ -412,6 +412,15 @@ function LevelUpForm({ notePath, json, onClose }: { notePath: string; json: Vaul
         <p className="m-0 text-smaller text-muted">
           This level brings spells to choose, on the builder's Spells step: gain the level, then choose them there.
         </p>
+      ) : null}
+
+      {armourMasteries ? (
+        <armourMasteries.LevelUpReminder
+          before={json}
+          after={levelled}
+          classFences={sources.fences}
+          subclassFences={sources.contexts.map(c => c.subclassFence)}
+        />
       ) : null}
 
       <div className="text-smaller text-muted">

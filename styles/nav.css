@@ -1,0 +1,434 @@
+/* nav.css: The nav (MYDND-337): the row under the bar, the rail, its flyouts and drawer, the phone's tab bar and its sheets. Imported, in order, by index.css. */
+
+/*
+ * The row under the bar: the rail and `<main>`. The frame measures it, and not
+ * `<main>`, for the band: its width is the pane's whatever the rail takes.
+ */
+.my-dnd-vault__body {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+}
+
+.my-dnd-vault__body > .my-dnd-vault__main {
+  min-width: 0;
+}
+
+/* --- The rail ------------------------------------------------------------ */
+
+/*
+ * Docked beside `<main>`, or in the drawer. z-15: a flyout hangs over the page
+ * beside it, under the bar's menus (z-20) and the scrims. Not a scroller
+ * itself: its body is, and a flyout is placed against the rail, outside that
+ * scroller, so the scroller does not clip it.
+ */
+.nav-rail {
+  position: relative;
+  z-index: 15;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-height: 0;
+  background: var(--background-secondary);
+  border-right: var(--border-width) solid var(--background-modifier-border);
+}
+
+.nav-rail--expanded {
+  width: 220px;
+}
+
+.nav-rail--slim {
+  width: 54px;
+}
+
+.nav-rail__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 6px;
+}
+
+.nav-rail__foot {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 6px;
+  border-top: var(--border-width) solid var(--background-modifier-border);
+}
+
+.nav-rail__section {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* A row: a page, a section's heading, an icon. Obsidian's button chrome zeroed,
+   as `.app-bar__home` zeroes it. 40px tall, over AA's 24px. */
+.nav-rail__item,
+.nav-rail__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  height: 40px;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-m);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--text-ui-small);
+  text-align: left;
+  cursor: pointer;
+}
+
+.nav-rail--slim .nav-rail__item {
+  justify-content: center;
+  padding: 0;
+}
+
+.nav-rail__head {
+  color: var(--text-normal);
+  font-weight: var(--font-semibold);
+}
+
+.nav-rail__item--page {
+  padding-left: 22px;
+}
+
+.nav-rail__item:hover,
+.nav-rail__head:hover,
+.nav-rail__item[aria-expanded='true'] {
+  background: var(--background-modifier-hover);
+  box-shadow: none;
+  color: var(--text-normal);
+}
+
+/* The page that is open, and in the slim rail the section that holds it: a
+   bar down the left, so the place is told by a shape as well as a colour. */
+.nav-rail__item[aria-current='page'],
+.nav-rail__item--here {
+  background: var(--background-modifier-hover);
+  box-shadow: inset 3px 0 0 var(--interactive-accent);
+  color: var(--text-normal);
+  font-weight: var(--font-semibold);
+}
+
+.nav-rail__item:focus-visible,
+.nav-rail__head:focus-visible,
+.nav-flyout__item:focus-visible,
+.nav-sheet__item:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: -2px;
+}
+
+.nav-rail__item--quiet {
+  font-size: var(--text-ui-smaller);
+}
+
+.nav-rail__icon {
+  flex-shrink: 0;
+  display: flex;
+}
+
+.nav-rail__icon .svg-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.nav-rail__label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nav-rail__chevron {
+  flex-shrink: 0;
+  display: flex;
+}
+
+.nav-rail__chevron .svg-icon {
+  width: 16px;
+  height: 16px;
+}
+
+/* A slim section's flyout: beside the rail, at its icon's height (`top` and
+   `max-height` set when it opens). Against the rail, never the window. */
+.nav-flyout {
+  position: absolute;
+  left: calc(100% + 6px);
+  z-index: 40;
+  box-sizing: border-box;
+  width: 240px;
+  overflow-y: auto;
+  padding: 8px;
+  background: var(--background-primary);
+  border: var(--border-width) solid var(--background-modifier-border);
+  border-radius: var(--radius-l);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.4);
+}
+
+.nav-flyout--wide {
+  width: 400px;
+}
+
+.nav-flyout__title {
+  margin: 0 0 6px;
+  padding: 0 8px;
+  color: var(--text-muted);
+  font-size: var(--text-ui-smaller);
+  font-weight: var(--font-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.nav-flyout__grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 2px;
+}
+
+.nav-flyout--wide .nav-flyout__grid {
+  grid-template-columns: 1fr 1fr;
+}
+
+.nav-flyout__item,
+.nav-sheet__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 40px;
+  height: auto;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-normal);
+  font: inherit;
+  font-size: var(--text-ui-small);
+  text-align: left;
+  cursor: pointer;
+}
+
+.nav-flyout__item:hover,
+.nav-sheet__item:hover {
+  background: var(--background-modifier-hover);
+  box-shadow: none;
+}
+
+.nav-flyout__item[aria-current='page'],
+.nav-sheet__item--here {
+  background: var(--background-modifier-hover);
+  box-shadow: inset 3px 0 0 var(--interactive-accent);
+  font-weight: var(--font-semibold);
+}
+
+.nav-flyout__item .nav-rail__label {
+  white-space: normal;
+}
+
+/* The expanded rail over the page, from ≡ on a slim pane: against the root,
+   over the bar too, above the scrim. */
+.nav-drawer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  width: 260px;
+  max-width: 85%;
+  background: var(--background-secondary);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.4);
+  animation: mydnd-drawer-in 180ms ease-out;
+}
+
+.nav-drawer:focus {
+  outline: none;
+}
+
+.nav-drawer__head {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  height: 56px;
+  padding: 0 6px;
+}
+
+.nav-drawer__head > .nav-rail__item {
+  width: 44px;
+  height: 44px;
+  justify-content: center;
+  padding: 0;
+}
+
+.nav-drawer > .nav-rail {
+  flex: 1 1 auto;
+  width: auto;
+  border-right: 0;
+}
+
+@keyframes mydnd-drawer-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
+/* --- The phone's tab bar and its sheets ---------------------------------- */
+
+/* A tab per section, and More. Above the sheet, so a sheet slides up from
+   behind it. */
+.nav-tabs {
+  position: relative;
+  z-index: 30;
+  flex-shrink: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  height: 64px;
+  background: var(--background-secondary);
+  border-top: var(--border-width) solid var(--background-modifier-border);
+}
+
+.nav-tab__label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/*
+ * A section's pages, or More's: up from behind the tab bar, against the root.
+ * z-25, between the scrim (z-20) and the tab bar (z-30).
+ */
+.nav-sheet {
+  position: absolute;
+  right: 0;
+  bottom: 64px;
+  left: 0;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-sizing: border-box;
+  max-height: calc(100% - 5rem);
+  overflow-y: auto;
+  padding: 8px 16px 16px;
+  background: var(--background-secondary);
+  border: var(--border-width) solid var(--background-modifier-border);
+  border-bottom: 0;
+  border-radius: var(--radius-l) var(--radius-l) 0 0;
+  box-shadow: 0 -8px 24px rgb(0 0 0 / 0.3);
+  animation: mydnd-sheet-in 220ms ease-out;
+}
+
+.nav-sheet:focus {
+  outline: none;
+}
+
+.nav-sheet--closing {
+  animation: mydnd-sheet-out 180ms ease-in forwards;
+}
+
+.nav-sheet__handle {
+  align-self: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--text-muted);
+}
+
+.nav-sheet__section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.nav-sheet__title {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-ui-smaller);
+  font-weight: var(--font-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.nav-sheet__grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px 8px;
+}
+
+.nav-sheet__item {
+  min-height: 44px;
+  justify-content: space-between;
+}
+
+/* "last open": words, not a colour, so it is told apart without one. */
+.nav-sheet__last {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  font-size: var(--text-ui-smaller);
+  font-style: italic;
+}
+
+.nav-scrim--sheet {
+  animation: mydnd-fade-in 220ms ease-out;
+}
+
+.nav-scrim--closing {
+  animation: mydnd-fade-out 180ms ease-in forwards;
+}
+
+@keyframes mydnd-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes mydnd-sheet-out {
+  to {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes mydnd-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes mydnd-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* Nothing slides under reduced motion: the sheet and the drawer fade. */
+@media (prefers-reduced-motion: reduce) {
+  .nav-sheet,
+  .nav-drawer {
+    animation: mydnd-fade-in 120ms linear;
+  }
+
+  .nav-sheet--closing {
+    animation: mydnd-fade-out 120ms linear forwards;
+  }
+}

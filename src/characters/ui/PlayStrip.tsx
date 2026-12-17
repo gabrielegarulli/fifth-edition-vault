@@ -157,7 +157,7 @@ export function PlayStrip({
             <span className="flex items-baseline gap-1.5 font-mono font-bold tabular-nums text-normal" title="Hit points">
               {current}
               {max === null ? null : <span className="font-medium text-muted">/ {max}</span>}
-              {temp > 0 ? <span className="font-semibold text-obs-blue">+{temp}</span> : null}
+              {temp > 0 ? <span className="look-ink-temp font-semibold">+{temp}</span> : null}
             </span>
           ) : null}
           {menuButton}

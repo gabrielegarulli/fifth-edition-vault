@@ -5,6 +5,7 @@ import { emptyForm, type BuilderForm } from './forms'
 import { BUILDER_KINDS, type BuilderKind } from './kinds'
 import { descriptionOf, loadNote } from './parse'
 import { effect, FULL, hearthbound } from './__fixtures__/forms'
+import { emptyMonsterForm, type MonsterForm } from './monster'
 
 /**
  * Edit (MYDND-272): a saved homebrew note back into its form, and the refusal
@@ -124,5 +125,57 @@ describe('descriptionOf', () => {
   it('drops the heading and the facts line, keeps the rest as written', () => {
     expect(descriptionOf('# Name\n\n*Level 1 Evocation*\n\nFirst.\n\n**Bold.** Second.')).toBe('First.\n\n**Bold.** Second.')
     expect(descriptionOf('# Name')).toBe('')
+  })
+})
+
+describe('monster Edit round-trip and refusals (MYDND-341)', () => {
+  it('preserves token art `image:`, AC note, no-CR, and lore starting with a heading', async () => {
+    const form: MonsterForm = {
+      ...emptyMonsterForm('Homebrew'),
+      name: 'Lantern Wisp',
+      cr: '—',
+      xp: '',
+      ac: '15',
+      acNote: 'natural armor',
+      image: 'Homebrew/Bestiary/images/lantern-wisp.webp',
+      description: '# Lore\n\n*A quiet spark.*\n\nDrifts over peat bogs.',
+    }
+    const { built, loaded } = await roundTrip(form)
+    expect(loaded).toEqual({ ok: true, form })
+    if (loaded.ok) expect(buildNote(loaded.form).text).toBe(built.text)
+  })
+
+  it('refuses a 5etools-imported monster carrying unmodelled keys rather than dropping them', async () => {
+    const base = buildNote(FULL.monster()).text
+    const imported = base
+      .replace('spellcasting: true\n', 'spellcasting: false\n')
+      .replace('name: "Ember Moth"\n', 'name: "Ember Moth"\ncolumns: 2\nforceColumns: true\n')
+    const loaded = await loadNote('monster', 'Homebrew/5etools/monsters/ember-moth.md', imported)
+    expect(loaded.ok).toBe(false)
+    if (!loaded.ok) {
+      expect(loaded.reasons.join(' ')).toMatch(/property "spellcasting" has no field|property "spellcasting"/)
+      expect(loaded.reasons.join(' ')).toMatch(/block holds something the form cannot/)
+    }
+  })
+
+  it('refuses a familiar carrying is_familiar and a vault-companion fence', async () => {
+    const base = buildNote(FULL.monster()).text
+    const familiar = base
+      .replace('statblock: "inline"\n', 'statblock: "inline"\nis_familiar: true\n')
+      + '\n```vault-companion\ntiers: []\n```\n'
+    const loaded = await loadNote('monster', 'Homebrew/Bestiary/ember-moth.md', familiar)
+    expect(loaded.ok).toBe(false)
+    if (!loaded.ok) {
+      expect(loaded.reasons.join(' ')).toMatch(/property "is_familiar" has no field/)
+      expect(loaded.reasons.join(' ')).toMatch(/code block the form does not write/)
+    }
+  })
+
+  it('refuses a monster note whose fence carries layout: "5.5e Layout"', async () => {
+    const base = buildNote(FULL.monster()).text
+    const withLayout = base.replace('```statblock\n', '```statblock\nlayout: "5.5e Layout"\n')
+    const loaded = await loadNote('monster', 'Homebrew/Bestiary/ember-moth.md', withLayout)
+    expect(loaded.ok).toBe(false)
+    if (!loaded.ok) expect(loaded.reasons.join(' ')).toMatch(/block holds something the form cannot/)
   })
 })

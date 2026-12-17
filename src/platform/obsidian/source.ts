@@ -1,5 +1,11 @@
 import { type App, parseYaml, TFile, TFolder } from 'obsidian'
-import type { NoteRef, ParseYaml, VaultSource } from '../model/source'
+import type { NoteRef, ParseYaml, VaultChanges, VaultSource } from '../model/source'
+import { vaultJournal } from './vaultJournal'
+
+// For a host with no events: every generation is new and everything changed,
+// so a catalog re-reads on every call, as before MYDND-374.
+let uncached = 0
+const NO_JOURNAL: VaultChanges = { generation: () => ++uncached, since: () => 'all' }
 
 /**
  * **The only reader-side file that imports `obsidian`**, apart from the
@@ -70,6 +76,17 @@ export class ObsidianVaultSource implements VaultSource {
       return false
     }
     return has(this.children(folder))
+  }
+
+  /**
+   * The `App`'s change journal (MYDND-374), which the catalogs keep their rows
+   * against. Attached on first use, which `createCatalog` makes before its
+   * first walk, so no change after that walk is missed; shared by every source
+   * over this `App`. Where the host cannot be listened to, every call is a new
+   * generation and nothing is cached.
+   */
+  changes(): VaultChanges {
+    return vaultJournal(this.app) ?? NO_JOURNAL
   }
 
   readBody(path: string): Promise<string> {

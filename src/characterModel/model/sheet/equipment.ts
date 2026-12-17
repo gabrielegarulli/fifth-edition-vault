@@ -323,6 +323,12 @@ export function withStatedEnchantment(row: EquippedRow): EquippedRow {
 
 const ARMOR_BASE = new Set(['Light Armor', 'Medium Armor', 'Heavy Armor', 'Shield'])
 
+/** What a row is as armour (`Medium Armor`, `Shield`), magic or plain, or `null`. */
+export function armourTypeOf(row: HydratedRow): string | null {
+  const type = (row.content_item ?? row.base_content_item ?? row.magic_item?.base_item)?.item_type ?? ''
+  return ARMOR_BASE.has(type) ? type : null
+}
+
 /**
  * Magic armour is armour. `vaultAc` and `vaultArmorState` look for the armour on
  * `content_item` alone, and a magic row carries its base on `base_content_item`

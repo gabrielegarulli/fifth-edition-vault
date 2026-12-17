@@ -33,6 +33,7 @@ import { SourcePicker } from './SourcePicker'
 import { useSourceFacet } from './hooks/useSourceFacet'
 import { HiddenNotes } from './HiddenNotes'
 import { NewNoteButton } from './NewNoteButton'
+import { PageSheetButton, usePageView } from './PageSheet'
 
 const RARITY_ESSENCE_MAP: Record<string, string> = {
   uncommon: 'frail',
@@ -203,12 +204,27 @@ export default function MagicItemsPage() {
     return eq
   }, [inventories])
 
-  const attunes = useFacetSet()
+  // The craftable facet's dep, as a string (MYDND-382): two Sets and an array
+  // went to `useCatalogPage` raw, which fingerprints deps with
+  // `JSON.stringify`, so the Sets keyed as `{}` and the facet never refreshed on
+  // its own; the array was stringified on every render. Built once per party
+  // inventory read.
+  const craftKey = useMemo(
+    () =>
+      [
+        [...harvestedKeys].sort().join(','),
+        [...essenceRarities].sort().join(','),
+        equipmentRows.map(r => r.name).join(','),
+      ].join('|'),
+    [harvestedKeys, essenceRarities, equipmentRows],
+  )
+
+  const attunes = useFacetSet('attunes')
   const [chargesOnly, setChargesOnly] = useState(false)
   const [sentientOnly, setSentientOnly] = useState(false)
   const [cursedOnly, setCursedOnly] = useState(false)
   const [craftableOnly, setCraftableOnly] = useState(false)
-  const types = useFacetSet()
+  const types = useFacetSet('types')
   // The campaign's books start unticked (MYDND-223), so the options come first.
   const sourceOptions = countValues(rows, i => i.source)
   const sources = useSourceFacet(sourceOptions)
@@ -248,7 +264,7 @@ export default function MagicItemsPage() {
         predicate: i => !craftableOnly || isCraftable(i, harvestedKeys, essenceRarities, equipmentRows),
         active: craftableOnly,
         reset: () => setCraftableOnly(false),
-        deps: [craftableOnly, harvestedKeys, essenceRarities, equipmentRows],
+        deps: [craftableOnly, craftableOnly ? craftKey : ''],
       },
       {
         predicate: i => types.has(categoryOf(i)),
@@ -266,6 +282,8 @@ export default function MagicItemsPage() {
   })
 
   const [paneRef, width] = useElementWidth<HTMLDivElement>()
+  // The page's own sheet (MYDND-357): its layout and its sort within each shelf.
+  const view = usePageView()
   // Unmeasured (0) reads as wide, so the first paint does not flash the narrow form.
   const wide = width === 0 || width >= WIDE_WIDTH
   const beside = width === 0 || width >= DETAIL_BESIDE_WIDTH
@@ -289,7 +307,7 @@ export default function MagicItemsPage() {
   }
 
   const allShelves = shelveItems(catalog.filtered)
-  const shelves = allShelves.filter(s => s.rows.length > 0)
+  const shelves = allShelves.filter(s => s.rows.length > 0).map(s => ({ ...s, rows: view.sort(s.rows) }))
   const selected = rows.find(i => i.id === catalog.selectedId) ?? null
   const columns = cardColumns(shelvesWidth)
   const toggleShelf = (id: string) =>
@@ -357,7 +375,7 @@ export default function MagicItemsPage() {
     ) : null
 
   return (
-    <div ref={paneRef} className="bst">
+    <div ref={paneRef} className={view.layout === 'compact' ? 'bst bst--compact' : 'bst'}>
       {wide ? (
         <>
           <header className="bst-header">
@@ -365,6 +383,7 @@ export default function MagicItemsPage() {
               <h1 className="bst-title">Magic items</h1>
               <span className="bst-count">{countLabel(catalog.filtered.length, rows.length)}</span>
               <NewNoteButton kind="magic-item" label="magic item" />
+              <PageSheetButton label="Magic items" />
             </div>
             <ActiveFilters filters={activeFilters} onClear={catalog.hasActiveFilters ? catalog.clearFilters : null} />
           </header>
@@ -468,6 +487,7 @@ export default function MagicItemsPage() {
               <h1 className="bst-title">Magic items</h1>
               <span className="bst-count">{catalog.filtered.length.toLocaleString('en-US')}</span>
               <NewNoteButton kind="magic-item" label="magic item" />
+              <PageSheetButton label="Magic items" />
               <span className="bst-spacer" />
               {clear}
             </div>

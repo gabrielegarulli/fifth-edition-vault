@@ -1,5 +1,5 @@
 import type { Sheet } from './sheet/sheet'
-import { hitDicePool, maxHpOf, type Vitals } from './vitals'
+import { clampExhaustion, hitDicePool, MAX_EXHAUSTION, maxHpOf, type Vitals } from './vitals'
 
 /**
  * Composing a character's mutable vitals onto the sheet the fence states.
@@ -19,7 +19,10 @@ export interface ProjectedVitals {
   hp: { current: number; max: number | null; temp: number }
   /** True at exactly zero, which is what puts death saves on screen. */
   down: boolean
-  /** Three failures. The sheet says so rather than deciding anything. */
+  /**
+   * Three failures, or Exhaustion 6 (MYDND-310). The sheet says so rather than
+   * deciding anything; `exhaustion` says which it was.
+   */
   dead: boolean
   /** Three successes: stable, no longer dying, still at 0. */
   stable: boolean
@@ -27,6 +30,8 @@ export interface ProjectedVitals {
   deathSaves: Vitals['deathSaves']
   xp: number | null
   conditions: string[]
+  /** Exhaustion level, 0–6 (MYDND-310). At 6 the character is `dead`. */
+  exhaustion: number
 }
 
 /**
@@ -57,6 +62,8 @@ export function projectVitals(sheet: Sheet | null | undefined, vitals: Vitals): 
         ? Math.max(0, -damage)
         : Math.max(0, max - damage)
 
+  const exhaustion = clampExhaustion(vitals.exhaustion)
+
   const sheetTemp = sheet?.hp?.temp
   const temp =
     !vitals.present && typeof sheetTemp === 'number' && Number.isFinite(sheetTemp) && sheetTemp > 0
@@ -66,12 +73,14 @@ export function projectVitals(sheet: Sheet | null | undefined, vitals: Vitals): 
   return {
     hp: { current, max, temp },
     down: max !== null && current === 0,
-    dead: vitals.deathSaves.failures >= 3,
+    // The 2024 rule: "If your Exhaustion level is 6, you die."
+    dead: vitals.deathSaves.failures >= 3 || exhaustion >= MAX_EXHAUSTION,
     stable: vitals.deathSaves.successes >= 3,
     hitDice: hitDicePool(sheet, vitals),
     deathSaves: vitals.deathSaves,
     xp: vitals.xp,
     conditions: vitals.conditions,
+    exhaustion,
   }
 }
 

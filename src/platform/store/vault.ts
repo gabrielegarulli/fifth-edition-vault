@@ -52,4 +52,25 @@ export interface StateVault {
   write(path: string, transform: (markdown: string) => string): Promise<void>
 }
 
+/**
+ * A `write` transform that creates a note and never replaces one (MYDND-376).
+ *
+ * For a writer whose note is new by construction, like a harvest, which takes
+ * a free name from `notesIn` and builds the whole note without reading the old
+ * one. If the name was taken after all (the index had not caught up, or two
+ * writes picked it at once), the transform is handed the note that is there,
+ * and replacing it would destroy a note no repository holds a copy of. It
+ * refuses instead, and the write rejects with nothing written.
+ *
+ * A transform rather than a `StateVault` option, so it holds on every vault
+ * and every wrapper around one: a flag a test double or a wrapping vault
+ * forgot to pass on would quietly turn the overwrite back on.
+ */
+export function createOnly(path: string, markdown: string): (existing: string) => string {
+  return existing => {
+    if (existing !== '') throw new Error(`${path} already exists, so it was left as it is. Try again.`)
+    return markdown
+  }
+}
+
 export type { NoteRef }

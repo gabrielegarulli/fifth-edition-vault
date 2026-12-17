@@ -14,31 +14,10 @@
 }
 
 /*
- * The web build's bar holds `MainNav` (MYDND-122) in a root of its own, so the
- * scoped utilities reach it. A row, not the pane's column: as tall as its
- * buttons, and unclipped, so the More menu can hang below the bar.
- */
-.my-dnd-vault.my-dnd-vault--bar {
-  flex-direction: row;
-  align-items: center;
-  width: 100%;
-  height: auto;
-  overflow: visible;
-}
-
-/* The nav fills the bar's slot rather than sizing to what it shows. Sized to
-   its items, it shrank when one went under More and never had the room to take
-   it back when the window widened. */
-.my-dnd-vault.my-dnd-vault--bar > nav {
-  flex: 1 1 0;
-  min-width: 0;
-}
-
-/*
  * The plugin's bar (MYDND-131, `ui/AppBar.tsx`): the web build's, inside the
  * root. The numbers are `web/public/theme.css`'s `.web-bar` block; change one,
- * change both. z-20, as the nav row it replaced, so the menus hang over the
- * page while the narrow nav's scrim, also z-20 and later, still covers it.
+ * change both. z-20, so its menus hang over the page and the rail, while the
+ * scrims, also z-20 and later in the tree, still cover it.
  * Its buttons zero Obsidian's button chrome, as `.bst-plain` does.
  */
 .app-bar {
@@ -103,19 +82,22 @@
   font-weight: var(--font-semibold);
 }
 
-/* The nav over 760px, or the space that pushes the menu right. It fills the
-   slot rather than sizing to its items, for the reason `--bar > nav` does. */
+/* The space that pushes the search and the menu right: the pages are in the
+   rail since MYDND-337. */
 .app-bar__nav {
   flex: 1 1 0;
   min-width: 0;
-  display: flex;
-  align-items: center;
-  margin-left: 8px;
 }
 
-.app-bar__nav > nav {
-  flex: 1 1 0;
-  min-width: 0;
+/* The rail's ≡ (MYDND-337) leads the bar: 8px in, centred over the slim rail.
+   On a phone it is not drawn and the mark keeps the 16px. */
+.app-bar > .app-bar__button:first-child {
+  margin-left: -8px;
+}
+
+/* Its expanded state is the rail beside it, not a lit button. */
+.app-bar > .app-bar__button:first-child[aria-expanded='true']:not(:hover) {
+  background: transparent;
 }
 
 .app-bar__menu-slot {

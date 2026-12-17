@@ -72,7 +72,8 @@
   color: var(--bst-text);
 }
 /* "Back to Ash" (MYDND-321): over the open row, or alone on the header's first
-   line with none open. 24px tall at least, the WCAG 2.2 target floor. */
+   line with none open. 24px tall at least, the WCAG 2.2 target floor, kept
+   under 2.1 AA. */
 .my-dnd-vault .bst-back {
   display: inline-flex;
   align-items: center;

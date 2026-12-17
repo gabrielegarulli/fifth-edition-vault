@@ -1,5 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 
+import { useRememberedFilter } from '../look'
+
 /**
  * A multi-select chip row's state.
  *
@@ -24,18 +26,30 @@ export interface FacetSet {
   has(value: string | null | undefined): boolean
 }
 
-export function useFacetSet(): FacetSet {
-  const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set())
+/**
+ * `id` names the facet on its page, so the page's "Remember the filters I
+ * leave ticked" (MYDND-357) can keep it: the first selection is what was
+ * remembered, and every change is saved as it is made, never on mount.
+ */
+export function useFacetSet(id?: string): FacetSet {
+  const remembered = useRememberedFilter(id)
+  const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set(remembered?.initial ?? []))
+  const save = remembered?.save
 
-  const toggle = useCallback((value: string) => {
-    setSelected(prev => {
-      const next = new Set(prev)
+  const toggle = useCallback(
+    (value: string) => {
+      const next = new Set(selected)
       if (!next.delete(value)) next.add(value)
-      return next
-    })
-  }, [])
+      setSelected(next)
+      save?.([...next])
+    },
+    [selected, save],
+  )
 
-  const clear = useCallback(() => setSelected(new Set()), [])
+  const clear = useCallback(() => {
+    setSelected(new Set())
+    save?.([])
+  }, [save])
 
   const key = useMemo(() => [...selected].sort().join('\u0000'), [selected])
 

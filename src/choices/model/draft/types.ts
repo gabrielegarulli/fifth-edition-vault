@@ -123,6 +123,8 @@ export interface BuilderDraft {
   /** Other modifiers with a reason, and overrides (MYDND-216, `abilityAdjustments.ts`). */
   abilityAdjustments?: AbilityAdjustment[]
   abilityOverrides?: AbilityOverrides
+  /** A hand-set maximum hit points (MYDND-389), or null to derive it. */
+  hpMaxOverride?: number | null
   [k: string]: unknown
 }
 

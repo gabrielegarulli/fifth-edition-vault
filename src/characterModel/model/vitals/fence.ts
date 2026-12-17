@@ -1,7 +1,17 @@
 // The `vault-vitals` fence: its TypeScript types, defaults, YAML parse/serialise,
 // and note extraction/write helpers.
 
-import { extractFence, fromYaml, parseNote, serialiseNote, setFence } from '../../../platform'
+import {
+  extractFence,
+  fromYaml,
+  mappingForWrite,
+  mappingListForWrite,
+  parseNote,
+  readFenceForWrite,
+  serialiseNote,
+  setFence,
+} from '../../../platform'
+import { clampExhaustion, foldExhaustion } from './exhaustion'
 
 export const VITALS_FENCE = 'vault-vitals'
 
@@ -66,8 +76,19 @@ export interface Vitals {
    * one never displaces a published one.
    */
   effects: Record<string, unknown>[]
-  /** Conditions in play. Declared, never simulated — the table owns durations. */
+  /**
+   * Conditions in play. Declared, never simulated — the table owns durations.
+   * **Never Exhaustion** since MYDND-310: that is `exhaustion`, below, and an
+   * old `"exhaustion"` string here is folded into it on read.
+   */
   conditions: string[]
+  /**
+   * Exhaustion level, 0 to 6 (MYDND-310) — the 2024 rules' one numeric
+   * condition: −2 per level to every d20 Test, −5 ft of speed per level, death
+   * at 6, one level off per long rest. Written as `exhaustion: N` only while
+   * above 0.
+   */
+  exhaustion: number
   /**
    * Heroic Inspiration (MYDND-45) — the 2024 rules' one-reroll token. **Survives
    * both rests**, as on the web sheet: it is spent at the table, never
@@ -154,6 +175,7 @@ export const EMPTY_VITALS: Readonly<Vitals> = Object.freeze({
   feats: Object.freeze([]) as unknown as string[],
   effects: Object.freeze([]) as unknown as Record<string, unknown>[],
   conditions: Object.freeze([]) as unknown as string[],
+  exhaustion: 0,
   heroicInspiration: false,
   concentration: null,
   defenses: Object.freeze([]) as unknown as StoredDefense[],
@@ -222,8 +244,8 @@ const countMap = (v: unknown): Record<string, number> => {
  *
  * **A reader degrades** (ADR 0003): malformed YAML here gives empty vitals, not
  * an exception, because a fence somebody broke by hand must not take out the
- * character sheet. The writer's refusal happens one layer up, in `parseNote`,
- * which throws on frontmatter it cannot read rather than writing `{}` back.
+ * character sheet. The writer's refusal is `extractVitalsForWrite` below
+ * (MYDND-369), which every write reads through instead of this.
  */
 export function parseVitals(text: string | null | undefined): Vitals {
   if (!text) return emptyVitals()
@@ -245,6 +267,8 @@ export function parseVitals(text: string | null | undefined): Vitals {
     unknown
   >
   const xpRaw = Number(raw.xp)
+  // A note written before MYDND-310 keeps its level in `conditions`.
+  const { exhaustion, conditions } = foldExhaustion(clampExhaustion(raw.exhaustion), stringList(raw.conditions))
 
   return {
     // A fence that parsed is a fence that exists, so the overlay governs from
@@ -267,7 +291,8 @@ export function parseVitals(text: string | null | undefined): Vitals {
     activeEffects: stringList(raw.active_effects),
     feats: stringList(raw.feats),
     effects: effectList(raw.effects),
-    conditions: stringList(raw.conditions),
+    conditions,
+    exhaustion,
     // Only a literal `true`: a hand-typed `heroic_inspiration: no` is the
     // string "no", and truthiness would hand out a reroll.
     heroicInspiration: raw.heroic_inspiration === true,
@@ -302,6 +327,7 @@ export function serialiseVitals(vitals: Vitals, updatedAt: string): Record<strin
   if (vitals.feats.length > 0) out.feats = [...vitals.feats]
   if (vitals.effects.length > 0) out.effects = vitals.effects.map(e => ({ ...e }))
   if (vitals.conditions.length > 0) out.conditions = [...vitals.conditions]
+  if (vitals.exhaustion > 0) out.exhaustion = clampExhaustion(vitals.exhaustion)
   if (vitals.heroicInspiration) out.heroic_inspiration = true
   if (vitals.concentration) out.concentration = vitals.concentration
   if (vitals.defenses.length > 0) out.defenses = vitals.defenses.map(d => ({ type: d.type, value: d.value }))
@@ -314,7 +340,31 @@ export function serialiseVitals(vitals: Vitals, updatedAt: string): Record<strin
   return out
 }
 
+/** The vitals, for the reader. **Never inside a write**: see `extractVitalsForWrite`. */
 export function extractVitalsFromNote(markdown: string): Vitals {
+  return parseVitals(extractFence(markdown, VITALS_FENCE))
+}
+
+/**
+ * The vitals, for a write that will replace them: refuses what the reader
+ * degrades (ADR 0003 rule 2, MYDND-369).
+ *
+ * Throws when the fence is not YAML, is not a set of keys, has an `hp`,
+ * `death_saves` or `wild_shape` that is not one, or `effects` / `defenses` that
+ * are not a list of mappings. The reader would read each of those as nothing,
+ * and the write would save the nothing: full health, no saves, no effects.
+ * Absent is `emptyVitals()` with `present: false`, as for the reader, so a
+ * first write still seeds from the sheet.
+ */
+export function extractVitalsForWrite(markdown: string, where?: string): Vitals {
+  const raw = readFenceForWrite(markdown, VITALS_FENCE, where)
+  if (raw === null) return parseVitals(null)
+  const root = mappingForWrite(raw, VITALS_FENCE, 'the block', where)
+  mappingForWrite(root?.hp, VITALS_FENCE, '`hp`', where)
+  mappingForWrite(root?.death_saves, VITALS_FENCE, '`death_saves`', where)
+  mappingForWrite(root?.wild_shape, VITALS_FENCE, '`wild_shape`', where)
+  mappingListForWrite(root?.effects, VITALS_FENCE, '`effects`', where)
+  mappingListForWrite(root?.defenses, VITALS_FENCE, '`defenses`', where)
   return parseVitals(extractFence(markdown, VITALS_FENCE))
 }
 

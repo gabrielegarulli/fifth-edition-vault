@@ -1,0 +1,589 @@
+/* look.css: the look, the settings modal and the page sheets (MYDND-357). Imported, in order, by index.css. */
+
+/* --- the look's scope ------------------------------------------------------ */
+/*
+ * `LookScope` declares the look's colours (`lookVars`) on this wrapper, which
+ * draws no box of its own. A custom property resolves where it is declared, so
+ * a token that should follow the look reads `var(--look-x, its own)` on the
+ * element that draws it: the accent and rarity tokens in `bst.css` and
+ * `magic-items.css`, the game colours below and in `gm.css`.
+ */
+.my-dnd-vault .my-dnd-vault__look {
+  display: contents;
+}
+
+/* --- game colours: damage, healing and temporary hit points ---------------- */
+/* Each falls back to the theme's own red, green and blue. `-ink` is the text
+   version, mixed until it reads at 4.5:1 on the theme (`textInk`). */
+.my-dnd-vault .look-ink-damage { color: var(--look-damage-ink, var(--color-obs-red)); }
+.my-dnd-vault .look-ink-healing { color: var(--look-healing-ink, var(--color-obs-green)); }
+.my-dnd-vault .look-ink-temp { color: var(--look-tempHp-ink, var(--color-obs-blue)); }
+.my-dnd-vault .look-temp-fill { background: var(--look-tempHp, var(--color-obs-blue)); }
+.my-dnd-vault .look-temp-chip {
+  background: color-mix(in srgb, var(--look-tempHp, var(--color-obs-blue)) 15%, transparent);
+  color: var(--look-tempHp-ink, var(--color-obs-blue));
+}
+
+/* --- titles' font ------------------------------------------------------------ */
+.my-dnd-vault.my-dnd-vault--font-serif .bst-title,
+.my-dnd-vault.my-dnd-vault--font-serif .settings-modal__title {
+  font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  letter-spacing: 0.01em;
+}
+.my-dnd-vault.my-dnd-vault--font-theme .bst-title,
+.my-dnd-vault.my-dnd-vault--font-theme .settings-modal__title {
+  font-family: var(--font-text);
+}
+
+/* --- a mark: a school, a damage type, a condition (`ArtMark.tsx`) ------------ */
+/* The shape is a data-URI image in the colour; a Lucide icon sits on it in
+   white, or alone in the colour when the style is glyph; a vault image covers
+   it. Sized by the class it is given (`.bst-school--sm` and the rest). */
+.my-dnd-vault .art-mark {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+}
+.my-dnd-vault .art-mark__shape {
+  width: 100%;
+  height: 100%;
+}
+.my-dnd-vault .art-mark__icon {
+  position: absolute;
+  inset: 22%;
+  display: flex;
+  color: #ffffff;
+}
+.my-dnd-vault .art-mark__icon--tinted {
+  inset: 0;
+  color: inherit;
+}
+.my-dnd-vault .art-mark__icon svg {
+  width: 100%;
+  height: 100%;
+}
+.my-dnd-vault .art-mark__image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+/* --- the settings modal (`SettingsModal.tsx`) ------------------------------- */
+/* In the pane, never the window: the root is `position: relative`, so the
+   scrim covers the pane and nothing else (the frame's invariant 4). */
+.my-dnd-vault .settings-modal__scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.55);
+}
+.my-dnd-vault .settings-modal {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: min(960px, 100%);
+  height: min(760px, 100%);
+  overflow: hidden;
+  border: 1px solid var(--bst-line-strong);
+  border-radius: 12px;
+  background: var(--bst-bg);
+  color: var(--bst-text);
+  font-family: var(--bst-sans);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.45);
+}
+.my-dnd-vault .settings-modal__head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--bst-line);
+}
+.my-dnd-vault .settings-modal__title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+.my-dnd-vault .settings-modal__close {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  color: var(--bst-text);
+}
+.my-dnd-vault .settings-modal__close:hover { background: var(--bst-raised); }
+.my-dnd-vault .settings-modal__body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.my-dnd-vault .settings-modal__nav {
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 12px;
+  width: 248px;
+  padding: 14px 12px;
+  overflow-y: auto;
+  border-right: 1px solid var(--bst-line);
+}
+/* Narrow, the nav is the whole body until a section is chosen. */
+.my-dnd-vault .settings-modal__body > .settings-modal__nav:only-child {
+  width: 100%;
+  border-right: 0;
+}
+.my-dnd-vault .settings-modal__search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--bst-muted);
+}
+.my-dnd-vault .settings-modal__search .bst-search {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+.my-dnd-vault .settings-modal__group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.my-dnd-vault .settings-modal__grouptitle {
+  margin: 0 0 4px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--bst-muted);
+}
+.my-dnd-vault .settings-modal__navitem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  color: var(--bst-text);
+  text-align: left;
+  cursor: pointer;
+}
+.my-dnd-vault .settings-modal__navitem:hover { background: var(--bst-raised); }
+.my-dnd-vault .settings-modal__navitem[aria-current='true'] {
+  background: var(--bst-accent-tint);
+  color: var(--bst-accent-text);
+  font-weight: 600;
+}
+.my-dnd-vault .settings-modal__none { padding: 0 10px; }
+.my-dnd-vault .settings-modal__content {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+  padding: 18px 24px 28px;
+  overflow-y: auto;
+}
+.my-dnd-vault .settings-modal__native .setting-item:first-child { border-top: 0; }
+.my-dnd-vault .settings-modal__foot {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--bst-line);
+}
+.my-dnd-vault .settings-modal__saved { flex: 1; min-width: 140px; }
+.my-dnd-vault .settings-modal__actions,
+.my-dnd-vault .settings-modal__confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.my-dnd-vault .settings-modal__file { display: none; }
+
+/* --- the look's controls ------------------------------------------------------ */
+.my-dnd-vault .lk-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.my-dnd-vault .lk-group__title {
+  margin: 0 0 2px;
+  padding: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--bst-text);
+}
+.my-dnd-vault .lk-choice,
+.my-dnd-vault .lk-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 24px;
+  cursor: pointer;
+}
+.my-dnd-vault .lk-choice input,
+.my-dnd-vault .lk-check input,
+.my-dnd-vault .lk-seg__item input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 3px 0 0;
+  accent-color: var(--bst-accent);
+}
+.my-dnd-vault .lk-choice__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.my-dnd-vault .lk-font-sample--plex { font-family: var(--bst-sans); }
+.my-dnd-vault .lk-font-sample--serif { font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; }
+.my-dnd-vault .lk-font-sample--theme { font-family: var(--font-text); }
+.my-dnd-vault .lk-seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.my-dnd-vault .lk-seg__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--bst-control-line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.my-dnd-vault .lk-seg__item input { margin: 0; }
+.my-dnd-vault .lk-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 360px;
+}
+.my-dnd-vault .lk-field .bst-select,
+.my-dnd-vault .lk-field .bst-input { width: 100%; }
+.my-dnd-vault .lk-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.my-dnd-vault .lk-list__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* A changed page or entry: a dot in the accent, its name says the rest. */
+.my-dnd-vault .lk-dot {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--bst-accent);
+}
+
+/* A colour: its swatches, its hex, and why a colour was refused (`ColourField.tsx`). */
+.my-dnd-vault .lk-colour {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.my-dnd-vault .lk-colour__label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  font-weight: 600;
+}
+.my-dnd-vault .lk-colour__value {
+  font-family: var(--bst-mono);
+  font-weight: 400;
+  color: var(--bst-muted);
+}
+.my-dnd-vault .lk-colour__current {
+  display: inline-block;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--bst-control-line);
+  border-radius: 4px;
+}
+.my-dnd-vault .lk-colour__current--big { width: 24px; height: 24px; border-radius: 6px; }
+.my-dnd-vault .lk-colour__swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.my-dnd-vault .lk-swatch {
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--bst-control-line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.my-dnd-vault .lk-swatch[aria-pressed='true'] {
+  outline: 2px solid var(--bst-text);
+  outline-offset: 2px;
+}
+.my-dnd-vault .lk-colour__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.my-dnd-vault .lk-colour__input {
+  width: 120px;
+  font-family: var(--bst-mono);
+}
+.my-dnd-vault .lk-colour__why { margin: 0; }
+
+/* Icons & art: the five tabs, a preview, and a row per entry. */
+.my-dnd-vault .lk-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-bottom: 1px solid var(--bst-line);
+}
+.my-dnd-vault .lk-tabs__tab {
+  min-height: 36px;
+  padding: 0 12px;
+  border-bottom: 2px solid transparent;
+  color: var(--bst-muted);
+  cursor: pointer;
+}
+.my-dnd-vault .lk-tabs__tab[aria-current='true'] {
+  border-bottom-color: var(--bst-accent);
+  color: var(--bst-text);
+  font-weight: 600;
+}
+.my-dnd-vault .lk-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--bst-line);
+  border-radius: 10px;
+  background: var(--bst-surface);
+}
+.my-dnd-vault .lk-preview__row,
+.my-dnd-vault .lk-preview__chip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.my-dnd-vault .lk-preview__chip {
+  padding: 2px 10px 2px 2px;
+  border: 1px solid var(--bst-line);
+  border-radius: 999px;
+}
+.my-dnd-vault .lk-artrow {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--bst-line-soft);
+}
+.my-dnd-vault .lk-artrow__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.my-dnd-vault .lk-artrow__name { flex: 1; min-width: 0; }
+.my-dnd-vault .lk-artrow__panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 4px 0 8px 46px;
+}
+
+/* --- a page's own sheet (`PageSheet.tsx`) ----------------------------------- */
+.my-dnd-vault .lk-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.my-dnd-vault .lk-sheet__link { padding: 0; }
+.my-dnd-vault .lk-sheetbtn {
+  position: relative;
+  flex: none;
+}
+.my-dnd-vault .lk-sheetbtn__trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.my-dnd-vault .lk-sheetbtn__panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  box-sizing: border-box;
+  /* Fixed, not from the window: the pane is the viewport, and at 320px a
+     header-right trigger still leaves the panel inside it. */
+  width: 296px;
+  max-height: 480px;
+  padding: 16px;
+  overflow-y: auto;
+  border: 1px solid var(--bst-line-strong);
+  border-radius: 10px;
+  background: var(--bst-surface);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+/* A card's name with its mark before it (a condition's art). */
+.my-dnd-vault .lk-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* A page's compact layout: its cards one line high, their tags and second
+   lines dropped. The same cards and the same keyboard, so nothing else moves. */
+.my-dnd-vault .bst.bst--compact .bst-card {
+  min-height: 0;
+  gap: 2px;
+  padding: 8px 12px;
+}
+.my-dnd-vault .bst.bst--compact .bst-card .bst-feat-prereq,
+.my-dnd-vault .bst.bst--compact .bst-card .bst-feat-foot,
+.my-dnd-vault .bst.bst--compact .bst-card .bst-card-stats,
+.my-dnd-vault .bst.bst--compact .bst-card .bst-card-cast,
+.my-dnd-vault .bst.bst--compact .bst-card .bst-card-foot {
+  display: none;
+}
+
+/* --- Settings › Menu (MYDND-337, `MenuSection.tsx`) -------------------------- */
+/* A card per section, two across when there is room; its pages a list that
+   takes a drop. Every target is 32px or more, over AA's 24px. */
+.my-dnd-vault .mn-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.my-dnd-vault .mn-actions .bst-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.my-dnd-vault .mn-said:empty { display: none; }
+.my-dnd-vault .mn-sections {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.my-dnd-vault .mn-sections--narrow { grid-template-columns: minmax(0, 1fr); }
+.my-dnd-vault .mn-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--bst-line);
+  border-radius: 8px;
+  background: var(--bst-surface);
+}
+/* Where a drop lands: a dashed edge, so it is a shape and not only a colour. */
+.my-dnd-vault .mn-card--drop { outline: 2px dashed var(--bst-accent); outline-offset: 2px; }
+.my-dnd-vault .mn-card__head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.my-dnd-vault .mn-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 36px;
+}
+.my-dnd-vault .mn-grip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  color: var(--bst-muted);
+  cursor: grab;
+}
+.my-dnd-vault .mn-iconbtn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 6px;
+  color: var(--bst-text);
+}
+.my-dnd-vault .mn-iconbtn:hover:not(:disabled) { background: var(--background-modifier-hover); }
+.my-dnd-vault .mn-iconbtn:disabled { opacity: 0.45; cursor: default; }
+.my-dnd-vault .mn-pages {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.my-dnd-vault .mn-page {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 2px 0 4px;
+  border-radius: 6px;
+  cursor: grab;
+}
+.my-dnd-vault .mn-page:hover { background: var(--background-modifier-hover); }
+.my-dnd-vault .mn-page--drop { box-shadow: inset 0 3px 0 var(--bst-accent); }
+.my-dnd-vault .mn-page__icon { flex: none; display: flex; }
+.my-dnd-vault .mn-page__label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.my-dnd-vault .mn-empty {
+  margin: 0;
+  padding: 10px;
+  border: 1px dashed var(--bst-line);
+  border-radius: 6px;
+}

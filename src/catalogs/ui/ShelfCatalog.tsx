@@ -10,6 +10,7 @@ import type { CatalogPageState } from './hooks/useCatalogPage'
 import { ActiveFilters, FilterGroup, type ActiveFilter } from './RailFilters'
 import { HiddenNotes } from './HiddenNotes'
 import { NewNoteButton } from './NewNoteButton'
+import { PageSheetButton, usePageView } from './PageSheet'
 
 /**
  * Species, Backgrounds and Conditions, drawn one way (MYDND-306).
@@ -65,13 +66,18 @@ export interface ShelfCatalogProps<R extends CatalogRow> {
   line: (row: R) => string
   /** Chips at the foot of a card. */
   tags?: (row: R) => readonly string[]
+  /** A mark before a card's name, a narrow row's too: a condition's art (MYDND-357). */
+  mark?: (row: R) => ReactNode
   detail: (row: R, onClose: () => void) => ReactNode
   /** A homebrew builder for this kind, if there is one. */
   newNote?: { kind: string; label: string }
 }
 
 export function ShelfCatalog<R extends CatalogRow>(props: ShelfCatalogProps<R>) {
-  const { title, plural, noun, rows, hidden, catalog, shelfNav, activeFilters, rail, narrowFilters, empty, line, tags, detail, newNote } = props
+  const { title, plural, noun, rows, hidden, catalog, shelfNav, activeFilters, rail, narrowFilters, empty, line, tags, mark, detail, newNote } = props
+  // The page's own sheet (MYDND-357): its sort, within each shelf, and its layout.
+  const view = usePageView()
+  const shelves = props.shelves.map(s => ({ ...s, rows: view.sort(s.rows) }))
 
   const [paneRef, width] = useElementWidth<HTMLDivElement>()
   // Unmeasured (0) reads as wide, so the first paint does not flash the narrow form.
@@ -103,7 +109,7 @@ export function ShelfCatalog<R extends CatalogRow>(props: ShelfCatalogProps<R>) 
       return next
     })
 
-  const filled = props.shelves.filter(s => s.rows.length > 0)
+  const filled = shelves.filter(s => s.rows.length > 0)
   const lone = filled.length === 1
   const columns = shelfColumns(shelvesWidth)
   const selected = rows.find(r => r.id === catalog.selectedId) ?? null
@@ -150,10 +156,15 @@ export function ShelfCatalog<R extends CatalogRow>(props: ShelfCatalogProps<R>) 
     </>
   ) : null
   const headerBack = !selected && back ? <div className="bst-back-row">{back}</div> : null
-  const newButton = newNote ? <NewNoteButton kind={newNote.kind} label={newNote.label} /> : null
+  const newButton = (
+    <>
+      {newNote ? <NewNoteButton kind={newNote.kind} label={newNote.label} /> : null}
+      <PageSheetButton label={title} />
+    </>
+  )
 
   return (
-    <div ref={paneRef} className="bst">
+    <div ref={paneRef} className={view.layout === 'compact' ? 'bst bst--compact' : 'bst'}>
       {wide ? (
         <>
           <header className="bst-header">
@@ -225,7 +236,10 @@ export function ShelfCatalog<R extends CatalogRow>(props: ShelfCatalogProps<R>) 
                             onClick={() => catalog.select(row.id)}
                             className="bst-plain bst-card"
                           >
-                            <span className="bst-card-name">{row.name}</span>
+                            <span className="lk-card-head">
+                              {mark?.(row)}
+                              <span className="bst-card-name">{row.name}</span>
+                            </span>
                             <span className="bst-feat-prereq">{line(row)}</span>
                             <CardTags tags={tags?.(row) ?? []} />
                           </button>
@@ -286,6 +300,7 @@ export function ShelfCatalog<R extends CatalogRow>(props: ShelfCatalogProps<R>) 
                       onClick={() => catalog.select(row.id)}
                       className="bst-plain bst-row"
                     >
+                      {mark?.(row)}
                       <span className="bst-row-main">
                         <span className="bst-row-name">{row.name}</span>
                         <span className="bst-row-kind">{line(row)}</span>

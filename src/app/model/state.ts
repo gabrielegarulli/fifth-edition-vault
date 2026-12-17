@@ -7,7 +7,8 @@ import {
   type NoteFoldersSettings,
 } from '../../platform'
 import { createEncounters, createShop } from '../../gm'
-import { createCharacterStores } from '../../characters'
+import { createCharacterStores, type MirrorCatalogs } from '../../characters'
+import type { SheetRules } from '../../characterModel'
 import type { StateVault } from '../../platform'
 
 /**
@@ -50,13 +51,14 @@ export function createState(
   folders: () => Pick<NoteFoldersSettings, 'campaigns' | 'sessions'> = () => DEFAULT_NOTE_FOLDERS,
   // The character folder, where a character is searched for by id (MYDND-226).
   characterFolder?: () => string,
-  // The active campaign's loadout system, read live (MYDND-278): it decides
-  // which worn items the sheet counts.
-  loadoutSystem?: () => boolean,
+  // The active campaign's rules, read live (MYDND-278, MYDND-344).
+  campaignRules?: () => SheetRules,
+  // The item catalogs the Atlas mirror names a bag's catalog picks from (MYDND-388).
+  itemCatalogs?: MirrorCatalogs,
 ) {
   // The three stores that write a character note, all through the Atlas
   // mirror (MYDND-190); one wiring of them, shared with the characters domain.
-  const characterStores = createCharacterStores(vault, characterFolder, loadoutSystem)
+  const characterStores = createCharacterStores(vault, characterFolder, campaignRules, itemCatalogs)
   const { inventory } = characterStores
   const campaigns = () => campaignsFolder(folders())
   return {

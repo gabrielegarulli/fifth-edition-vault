@@ -34,18 +34,14 @@ export interface Destination {
   /** Obsidian's bundled Lucide icon name. */
   icon: string
   phase: Phase
-  /** Which of the narrow nav's groups it is listed under (MYDND-122). */
+  /** Which of the default menu's sections it is in (MYDND-122, `menu.ts`). */
   group: NavGroup
 }
 
 /**
- * The narrow nav's groups (MYDND-122). Seventeen buttons wrapped onto four
- * rows of a phone before any page showed, so under `NARROW_NAV_WIDTH` the nav
- * is five tabs along the bottom, and a group's own pages are one strip of
- * chips under the header.
- *
- * Home, Library, Heroes and Table are tabs. Workshop and Vault are reached from
- * More, which lists every group, so every destination is one tap from any page.
+ * The groups the pages came in (MYDND-122), which the default menu is made of
+ * (MYDND-337, `menu.ts`): the user's own menu replaces them in every nav. Vault
+ * is Settings alone, which is in no section of a menu.
  */
 export type NavGroup = 'home' | 'library' | 'heroes' | 'table' | 'workshop' | 'vault'
 
@@ -91,25 +87,14 @@ const ALL_DESTINATIONS: Destination[] = [
   { path: '/gm/log', label: 'Log', icon: 'scroll-text', phase: 5, group: 'table' },
   { path: '/gm/notes', label: 'Notes', icon: 'notebook-pen', phase: 5, group: 'table' },
 
-  // Pulled forward into phase 3 (MYDND-5) with only its campaign section: the
-  // three rules a campaign plays by are state, and a setting with no way to
-  // change it is an abstraction. Everything else `the-vault`'s SettingsPage
-  // carries — the GM surfaces, the player roster — stays in phase 5.
+  // Pulled forward into phase 3 (MYDND-5) with only its campaign section. Since
+  // MYDND-357 it is no page: the route opens the settings modal over the page
+  // it was pressed on, and goes back to it.
   { path: '/settings', label: 'Settings', icon: 'settings', phase: 3, group: 'vault' },
 ]
 
 /** Every destination this edition has: the SRD edition omits two (`edition.ts`, MYDND-129). */
 export const DESTINATIONS: Destination[] = ALL_DESTINATIONS.filter(d => !OMITTED_PAGES.has(d.path))
-
-/**
- * The order of the one-line nav on a wide pane and in the web build's bar
- * (MYDND-122): Characters first, as the page most opened at the table, then the
- * rest as listed. Whatever does not fit goes under More from the end.
- */
-export const ROW_ORDER: Destination[] = [
-  ...DESTINATIONS.filter(d => d.path === '/characters'),
-  ...DESTINATIONS.filter(d => d.path !== '/characters'),
-]
 
 export const destinationFor = (pathname: string): Destination | undefined =>
   DESTINATIONS.find(d => d.path === pathname)
@@ -171,18 +156,6 @@ export const SPELLS_STEP_HASH = '#spells'
 export const builderSpellsPath = (notePath: string): string => builderEditPath(notePath) + SPELLS_STEP_HASH
 export const convertPath = (ddbId: string, notePath?: string | null): string =>
   CONVERT_PREFIX + encodeURIComponent(ddbId) + (notePath ? `/${encodeURIComponent(notePath)}` : '')
-
-/**
- * The nav group a route belongs to. A sheet, the builder and a conversion are
- * Heroes pages, though no destination names them. `undefined` is a path nothing
- * claims, which lights no tab.
- */
-export function groupFor(pathname: string): NavGroup | undefined {
-  return (
-    destinationFor(pathname)?.group ??
-    (pathname.startsWith(CHARACTER_SHEET_PREFIX) ? 'heroes' : pathname.startsWith(NOTE_BUILDER_PREFIX) || pathname.startsWith(NOTE_EDIT_PREFIX) ? 'library' : undefined)
-  )
-}
 
 /** The D&D Beyond id and note a convert route names, or null for any other route. */
 export function parseConvertPath(pathname: string): { ddbId: string; notePath: string | null } | null {

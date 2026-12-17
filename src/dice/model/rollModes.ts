@@ -25,8 +25,8 @@ import { effectApplies } from '@vault/derive/effects.js'
  * | Restrained | disadvantage on attacks and on Dexterity saves |
  *
  * What is left out is left out on purpose: Grappled is disadvantage only
- * against *other* targets; Exhaustion is a −2 per level, not a mode;
- * Paralyzed, Petrified, Stunned and Unconscious make Strength and Dexterity
+ * against *other* targets; Exhaustion is a −2 per level, not a mode — it is
+ * `penalty`, below; Paralyzed, Petrified, Stunned and Unconscious make Strength and Dexterity
  * saves *fail*, which is not a roll at all. "Declare, don't simulate" — those
  * are the table's to apply, and a marker claiming them would be wrong half the
  * time. Frightened is kept: "while the source is in sight" is nearly always
@@ -37,6 +37,16 @@ import { effectApplies } from '@vault/derive/effects.js'
  * The book's rule: with at least one of each, the roll is neither. So a
  * Poisoned, Invisible character's attack is plain, and the marker says so
  * rather than picking a winner.
+ *
+ * ## Exhaustion is a penalty, not a mode (MYDND-310)
+ *
+ * The 2024 rule: "When you make a D20 Test, the roll is reduced by 2 times
+ * your Exhaustion level." Every target here is a d20 Test — checks (initiative
+ * and skills included), saves (the concentration save included), attacks
+ * (spell attacks included) — so every one carries `penalty`, and none of the
+ * DCs or passive scores do, because none is a roll. It is applied at roll time
+ * on the chip, not baked into the sheet's numbers, so the stored sheet never
+ * changes and clearing the level clears it at once.
  */
 
 /**
@@ -73,6 +83,10 @@ export interface RollModeInfo {
   advantage: string[]
   /** What imposes disadvantage, by name. */
   disadvantage: string[]
+  /** A flat change to the roll, 0 or negative: −2 per Exhaustion level (MYDND-310). */
+  penalty: number
+  /** What the penalty comes from, `Exhaustion 2`, or null with none. */
+  penaltySource: string | null
 }
 
 type Rule = { mode: RollMode; applies(target: RollTarget): boolean }
@@ -196,8 +210,13 @@ export function rollModes(
   effects: readonly Record<string, unknown>[],
   activeKeys: readonly string[],
   conditions: readonly string[],
+  exhaustion = 0,
 ): (target: RollTarget) => RollModeInfo {
   const active = new Set(activeKeys)
+  // Clamped here rather than trusted: a hand-edited `exhaustion: 40` is 6.
+  const level = Number.isFinite(exhaustion) ? Math.max(0, Math.min(6, Math.floor(exhaustion))) : 0
+  const penalty = level > 0 ? -2 * level : 0
+  const penaltySource = level > 0 ? `Exhaustion ${level}` : null
   const sourced: { rule: Rule; source: string }[] = []
 
   for (const effect of effects) {
@@ -228,16 +247,31 @@ export function rollModes(
         : disadvantage.length > 0 && advantage.length === 0
           ? 'disadvantage'
           : null
-    return { mode, advantage, disadvantage }
+    return { mode, advantage, disadvantage, penalty, penaltySource }
   }
 }
 
 /** The sentence a marker carries, so the arrow says where it came from. */
 export function describeRollMode(info: RollModeInfo, what: string): string | null {
-  if (info.mode === 'advantage') return `Advantage on ${what} — ${info.advantage.join(', ')}`
-  if (info.mode === 'disadvantage') return `Disadvantage on ${what} — ${info.disadvantage.join(', ')}`
-  if (info.advantage.length > 0 && info.disadvantage.length > 0) {
-    return `Advantage and disadvantage cancel on ${what} — ${[...info.advantage, ...info.disadvantage].join(', ')}`
+  const parts: string[] = []
+  if (info.mode === 'advantage') parts.push(`Advantage on ${what} — ${info.advantage.join(', ')}`)
+  else if (info.mode === 'disadvantage') parts.push(`Disadvantage on ${what} — ${info.disadvantage.join(', ')}`)
+  else if (info.advantage.length > 0 && info.disadvantage.length > 0) {
+    parts.push(`Advantage and disadvantage cancel on ${what} — ${[...info.advantage, ...info.disadvantage].join(', ')}`)
   }
-  return null
+  if (info.penalty !== 0 && info.penaltySource) parts.push(`${info.penalty} to ${what} — ${info.penaltySource}`)
+  return parts.length > 0 ? parts.join('. ') : null
+}
+
+/**
+ * A shown modifier with the penalty applied: `+7` and −4 → `+3`, `+1` and −4 →
+ * `-3`. Null when the value is not a bare modifier, so a chip that shows
+ * something else is never rewritten into nonsense.
+ */
+export function applyPenalty(value: string, penalty: number): string | null {
+  if (penalty === 0) return value
+  const m = /^\s*([+\-\u2212]?)\s*(\d+)\s*$/.exec(value)
+  if (!m) return null
+  const n = (m[1] === '-' || m[1] === '\u2212' ? -1 : 1) * Number(m[2]) + penalty
+  return n >= 0 ? `+${n}` : String(n)
 }

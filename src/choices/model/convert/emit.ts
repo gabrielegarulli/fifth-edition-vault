@@ -124,6 +124,7 @@ export function planToVaultJson(plan: ConversionPlan, sources: PlanSources, now:
     abilityScores: { ...plan.abilityScores },
     abilityAdjustments: [...(plan.abilityAdjustments ?? [])],
     abilityOverrides: { ...(plan.abilityOverrides ?? {}) },
+    hpMaxOverride: plan.hpMaxOverride ?? null,
     backgroundBonuses: { primary: null, secondary: null },
     saveProficiencies: [...plan.saveProficiencies],
     skillProficiencies: classPicks,

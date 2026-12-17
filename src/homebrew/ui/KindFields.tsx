@@ -44,6 +44,7 @@ import {
 import { DAMAGE_TYPES } from '../model/effects'
 import { EffectEditor } from './EffectEditor'
 import { CheckField, ChipGroup, NameList, SelectField, TextArea, TextField } from './fields'
+import { MonsterFields } from './MonsterFields'
 
 /**
  * Each kind's own fields (MYDND-233), below the name and source every builder
@@ -564,5 +565,7 @@ export function KindFields({ form, set, suggestions }: { form: BuilderForm; set:
       return null
     case 'language':
       return <LanguageFields form={form} set={set} />
+    case 'monster':
+      return <MonsterFields form={form} set={set} />
   }
 }

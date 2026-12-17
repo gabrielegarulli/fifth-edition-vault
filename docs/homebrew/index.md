@@ -5,15 +5,16 @@ You can write your own the same way, and they work like the rest: a homebrew
 spell is on its class's list, a homebrew subclass is offered in the Character
 Builder, and a homebrew feat's benefits land on the character sheet.
 
-**For a spell, a condition, an item, a magic item, a feat, a species, a
-background or a subclass, there is a form.** Press **New homebrew …** on the
-Spells, Feats, Items, Magic items, Species or Backgrounds page, or on a class's
-subclasses on the Classes page, or run **New homebrew spell** (and the rest)
-from the command palette. A subclass's spellcasting, a species' lineages and a
-background's equipment are not in the form: write those by hand. The form
-shows the note as its page will, and the note itself under **Show the
-markdown**, so you can learn the format by using it. Save writes one new note
-into your Homebrew folder and never over a note that is there.
+**For a spell, a condition, a language, an item, a magic item, a monster, a
+feat, a species, a background or a subclass, there is a form.** Press **New
+homebrew …** on the Spells, Bestiary, Feats, Items, Magic items, Species,
+Backgrounds or Languages page, or on a class's subclasses on the Classes page,
+or run **New homebrew spell** (and the rest) from the command palette. A
+subclass's spellcasting, a species' lineages and a background's equipment are
+not in the form: write those by hand. The form shows the note as its page will,
+and the note itself under **Show the markdown**, so you can learn the format by
+using it. Save writes one new note into your Homebrew folder and never over a
+note that is there.
 
 This tutorial is a page per kind of note. Each page starts from the smallest
 note that works, then shows a fuller one with every key the plugin reads, and

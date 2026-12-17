@@ -35,6 +35,29 @@ function builtStyles(): string {
 /** The view's `.view-content`, unpadded by a class (MYDND-187). */
 const HOST = '.my-dnd-vault-host.view-content'
 
+/** A `@keyframes` stop (`0%`, `to`): a rule to PostCSS, never a selector (MYDND-373). */
+function isKeyframeStop(rule: Node): boolean {
+  const parent = rule.parent
+  return parent?.type === 'atrule' && /(?:^|-)keyframes$/i.test((parent as AtRule).name)
+}
+
+/** Every `@keyframes` the stylesheets declare (MYDND-373). */
+const KEYFRAMES = [
+  'mydnd-drawer-in',
+  'mydnd-sheet-in',
+  'mydnd-sheet-out',
+  'mydnd-fade-in',
+  'mydnd-fade-out',
+  'vs-glow',
+  'vs-rise',
+  'vs-pop',
+  'vs-chip',
+  'vs-fade',
+  'vs-panel',
+  'vs-spin',
+  'vs-shimmer',
+]
+
 describe('styles regression guards (MYDND-9)', () => {
   it('exists and is not empty', () => {
     expect(builtStyles().length).toBeGreaterThan(0)
@@ -46,6 +69,7 @@ describe('styles regression guards (MYDND-9)', () => {
     const unscoped: string[] = []
 
     root.walkRules(rule => {
+      if (isKeyframeStop(rule)) return
       for (const sel of rule.selectors) {
         // `.my-dnd-vault`, its `__` parts or `--` modifiers, not a class that
         // only starts with it; the view's host is the one rule outside the
@@ -80,6 +104,7 @@ describe('styles regression guards (MYDND-9)', () => {
     const bareElementSelectors: string[] = []
 
     root.walkRules(rule => {
+      if (isKeyframeStop(rule)) return
       for (const sel of rule.selectors) {
         // Any selector that does not begin with a class, ID, pseudo-class, or attribute
         // or that directly targets an element outside .my-dnd-vault
@@ -90,6 +115,26 @@ describe('styles regression guards (MYDND-9)', () => {
     })
 
     expect(bareElementSelectors).toEqual([])
+  })
+
+  // MYDND-373: the scoping pass prefixed keyframe stops (`.my-dnd-vault from`),
+  // the minifier dropped them as invalid, and all thirteen shipped as `{}`.
+  it('keeps every @keyframes stop: no animation ships empty', () => {
+    const found: Record<string, string[]> = {}
+    postcss.parse(builtStyles()).walkAtRules(/(?:^|-)keyframes$/i, at => {
+      const stops: string[] = []
+      at.walkRules(stop => {
+        if (stop.nodes.some(n => n.type === 'decl')) stops.push(stop.selector)
+      })
+      found[at.params] = stops
+    })
+
+    expect(Object.keys(found).sort()).toEqual([...KEYFRAMES].sort())
+    expect(Object.entries(found).filter(([, stops]) => stops.length === 0).map(([name]) => name)).toEqual([])
+    // A stop is a percentage or from/to, never a scoped selector.
+    for (const stops of Object.values(found)) {
+      for (const stop of stops) expect(stop).toMatch(/^(?:from|to|[\d.]+%)(?:,\s*(?:from|to|[\d.]+%))*$/)
+    }
   })
 
   it('emits all consolidated component classes scoped to .my-dnd-vault', () => {
@@ -119,7 +164,13 @@ describe('styles regression guards (MYDND-9)', () => {
       '.nav-tab',
       '.nav-tab-active',
       '.nav-scrim',
-      '.nav-more-menu',
+      // MYDND-337: the rail, its flyouts and drawer, the phone's sheets.
+      '.nav-rail',
+      '.nav-rail__item',
+      '.nav-flyout',
+      '.nav-drawer',
+      '.nav-tabs',
+      '.nav-sheet',
       // MYDND-131: the plugin's bar.
       '.app-bar',
       '.app-bar__home',
@@ -353,11 +404,16 @@ describe('the Bestiary’s own look (MYDND-64)', () => {
       '.bst-hp-fill--temp',
       '.bst-budget-now',
       '.bst-nprow',
-      // MYDND-91: the encounter — the round pill, the acting and downed rows.
+      // MYDND-91 + MYDND-309: the encounter — the round pill, rows, status chips, alert, presets.
       '.bst-roundpill',
       '.bst-enc-row--acting',
       '.bst-enc-row--down',
       '.bst-enc-tile--pc',
+      '.bst-enc-chip',
+      '.bst-enc-chip--conc',
+      '.bst-enc-mini-btn',
+      '.bst-enc-conc-alert',
+      '.bst-enc-presets',
       // MYDND-92: the log — the days, the kinds, the timeline.
       '.bst-log-day',
       '.bst-log-kind--none',
@@ -580,7 +636,7 @@ describe('the Vault look (MYDND-143)', () => {
   // get the dark chrome with nothing to say why.
   it('keeps each light twin as written', () => {
     const css = builtStyles()
-    for (const tail of ['{', ' .my-dnd-vault__main{', ' .app-bar,', ' .my-dnd-vault__group-chips{', ' .bst{']) {
+    for (const tail of ['{', ' .my-dnd-vault__main{', ' .app-bar{', ' .nav-rail--docked :is(', ' .bst{']) {
       expect(css).toContain(`.my-dnd-vault.my-dnd-vault--vault-look:is(.theme-light *)${tail}`)
     }
   })
@@ -603,7 +659,7 @@ describe('the Vault look (MYDND-143)', () => {
   })
 })
 
-describe('WCAG 2.2 AA (MYDND-165)', () => {
+describe('WCAG 2.1 AA (MYDND-165, MYDND-365)', () => {
   const luminance = (hex: string): number => {
     const full = hex.length === 4 ? hex.replace(/[0-9a-f]/gi, c => c + c) : hex
     const [r, g, b] = [1, 3, 5]
@@ -616,20 +672,34 @@ describe('WCAG 2.2 AA (MYDND-165)', () => {
     return (hi + 0.05) / (lo + 0.05)
   }
 
-  /** A scheme's `--bst-*` hexes, from every block of exactly that selector. */
-  const palette = (selector: string): Record<string, string> => {
+  /**
+   * A scheme's `--bst-*` hexes, from every block of exactly these selectors,
+   * later ones over earlier. A token the look can recolour is
+   * `var(--look-x, #hex)` (MYDND-357): its own colour is the fallback, and a
+   * custom one passes `checkColour` before it is drawn.
+   */
+  const palette = (selectors: string | readonly string[]): Record<string, string> => {
     const css = builtStyles()
     const tokens: Record<string, string> = {}
-    for (const block of css.split(`}${selector}{`).slice(1)) {
-      for (const [, name, value] of block.slice(0, block.indexOf('}')).matchAll(/(--bst-[\w-]+):(#[0-9a-f]{3,6})\b/gi)) {
-        tokens[name] = value
+    for (const selector of typeof selectors === 'string' ? [selectors] : selectors) {
+      for (const block of css.split(`}${selector}{`).slice(1)) {
+        const body = block.slice(0, block.indexOf('}'))
+        for (const [, name, value] of body.matchAll(/(--bst-[\w-]+):(?:var\(--look-[\w-]+,\s*)?(#[0-9a-f]{3,6})\b/gi)) {
+          tokens[name] = value
+        }
       }
     }
     return tokens
   }
-  const SCHEMES = {
-    dark: '.my-dnd-vault .bst',
-    light: '.my-dnd-vault:is(.theme-light *) .bst',
+  const DARK = '.my-dnd-vault .bst'
+  const LIGHT = '.my-dnd-vault:is(.theme-light *) .bst'
+  const SCHEMES: Record<string, readonly string[]> = {
+    dark: [DARK],
+    light: [LIGHT],
+    // MYDND-357: Parchment restates the surfaces, the text and the accent, and
+    // keeps the canvas's hues, which must read on its paper too.
+    'Parchment dark': [DARK, '.my-dnd-vault.my-dnd-vault--parchment .bst'],
+    'Parchment light': [LIGHT, '.my-dnd-vault.my-dnd-vault--parchment:is(.theme-light *) .bst'],
   }
   const SURFACES = ['--bst-bg', '--bst-surface', '--bst-raised', '--bst-sunken', '--bst-selected']
 
@@ -748,7 +818,7 @@ describe('WCAG 2.2 AA (MYDND-165)', () => {
   )
 
   // MYDND-312: control boundaries, focus outlines, targets and switch/track contrast.
-  it.each(['bst-search', 'bst-input', 'bst-select'])('borders .%s with --bst-control-line', name => {
+  it.each(['bst-search', 'bst-input', 'bst-select', 'bst-enc-mini-btn'])('borders .%s with --bst-control-line', name => {
     expect(declarations(`.my-dnd-vault .${name}`)).toContain('var(--bst-control-line)')
   })
 
@@ -759,7 +829,7 @@ describe('WCAG 2.2 AA (MYDND-165)', () => {
     },
   )
 
-  it('gives .bst-link at least a 24px target height (SC 2.5.8)', () => {
+  it('keeps .bst-link at least a 24px target height (2.2’s SC 2.5.8, kept as built)', () => {
     const match = /min-height:(\d+)px/.exec(declarations('.my-dnd-vault .bst-link'))
     expect(Number(match?.[1] ?? 0)).toBeGreaterThanOrEqual(24)
   })
@@ -801,7 +871,8 @@ describe('a pip’s target box (MYDND-164)', () => {
   }
 
   // The visual dot is 14px, drawn on `::before`; the button itself is a 24px
-  // target for WCAG 2.2 AA SC 2.5.8, and clears Obsidian's hover fill.
+  // target, the 2.2 floor (SC 2.5.8) kept as built under 2.1 AA (MYDND-365),
+  // and clears Obsidian's hover fill.
   it.each(['.my-dnd-vault .pip', '.my-dnd-vault .pip-spent'])(
     'gives %s at least a 24×24px button box',
     selector => {

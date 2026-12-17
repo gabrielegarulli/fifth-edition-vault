@@ -1,6 +1,7 @@
 import type { Sheet } from '../../characterModel'
 import {
-  extractInventoryFromNote,
+  extractInventoryForWrite,
+  extractVitalsForWrite,
   extractVitalsFromNote,
   seedFromSheet,
   writeInventoryToNote,
@@ -85,7 +86,7 @@ export function createVitals(
       // Seeded unconditionally and idempotently, so the *first* mutation starts
       // the overlay where the import left off rather than at full health. See
       // the `present` note at the top of `characterModel/model/vitals.ts`.
-      const vitals = seedFromSheet(extractVitalsFromNote(markdown), sheet)
+      const vitals = seedFromSheet(extractVitalsForWrite(markdown, characterPath), sheet)
       const next = transform(vitals, sheet)
       result = next
       return writeVitalsToNote(markdown, next, updatedAt)
@@ -108,7 +109,7 @@ export function createVitals(
     let done = false
     await vault.write(characterPath, markdown => {
       done = false
-      const inv = extractInventoryFromNote(markdown)
+      const inv = extractInventoryForWrite(markdown, characterPath)
       const it = inv.items.find(i => i.id === itemId)
       if (!it || !(it.quantity > 0)) return markdown
       if ('charges' in spend) {
@@ -127,7 +128,7 @@ export function createVitals(
       let next = writeInventoryToNote(markdown, inv)
       if (transform) {
         const sheet = readSheet(next)
-        next = writeVitalsToNote(next, transform(seedFromSheet(extractVitalsFromNote(next), sheet), sheet), updatedAt)
+        next = writeVitalsToNote(next, transform(seedFromSheet(extractVitalsForWrite(next, characterPath), sheet), sheet), updatedAt)
       }
       done = true
       return next

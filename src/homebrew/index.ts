@@ -2,7 +2,7 @@
 // their one write. Nothing here reaches React or obsidian. Rules:
 // scripts/eslint-domain-order.mjs; the decision is docs/adr/0014.
 
-export { formProblems, noteCompendium, previewCompendium, readBackProblems } from './model/check'
+export { fenceLineCount, formProblems, hasCodeFence, noteCompendium, previewCompendium, readBackProblems } from './model/check'
 export { nameClash, type NamedRow, notePath, subfolderProblem, suggestName } from './model/destination'
 export {
   ABILITIES,
@@ -58,9 +58,36 @@ export {
   type BuilderSettings,
   DEFAULT_SOURCE,
   DEFAULT_SUBFOLDER,
+  DESCRIPTION_LABEL,
   isBuilderKind,
   mergeBuilderSettings,
 } from './model/kinds'
+export {
+  attackSnippet,
+  type CrBenchmark,
+  crBenchmark,
+  emptyMonsterForm,
+  formatMonsterAc,
+  formatMonsterSpeed,
+  MONSTER_ABILITY_SHORT,
+  MONSTER_ALIGNMENTS,
+  MONSTER_CRS,
+  MONSTER_SAVE_KEYS,
+  MONSTER_SIZES,
+  MONSTER_SKILL_KEYS,
+  MONSTER_TYPES,
+  type MonsterBonusForm,
+  type MonsterEntryForm,
+  type MonsterForm,
+  monsterFormOf,
+  monsterFormProblems,
+  monsterMoves,
+  monsterNote,
+  parseMonsterAc,
+  parseMonsterSpeed,
+  suggestedInitiative,
+  suggestedPassive,
+} from './model/monster'
 export { descriptionOf, differences, fenceToEffect, formOf, type LoadedNote, loadNote } from './model/parse'
 export { createHomebrewNote } from './store/create'
 export {

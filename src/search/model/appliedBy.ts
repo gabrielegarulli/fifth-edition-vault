@@ -2,7 +2,7 @@
 // from the notes' own `[[links]]`, sorted into those that apply it, those that
 // protect against it or end it, and those that only mention it.
 
-import { SEARCH_KINDS, type SearchEntry, type SearchKind } from './search'
+import { SEARCH_KINDS, type LinkedGroups, type SearchEntry, type SearchKind } from './search'
 
 /**
  * The kinds whose notes are read for links. Not the conditions, diseases and
@@ -35,6 +35,15 @@ export interface AppliedBy {
 }
 
 export const NOTHING_APPLIES: AppliedBy = { applies: [], counters: [], mentions: [] }
+
+/** A condition's links as the search lists them: applies, then counters, then mentions. */
+export function appliedGroups(by: AppliedBy): LinkedGroups {
+  return [
+    { use: 'applies', entries: by.applies },
+    { use: 'counters', entries: by.counters },
+    { use: 'mentions', entries: by.mentions },
+  ]
+}
 
 /** What one sentence does with the condition it links. */
 export type LinkUse = 'applies' | 'counters' | 'mentions'

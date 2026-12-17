@@ -108,6 +108,11 @@ export interface ConversionPlan {
   abilityAdjustments: AbilityAdjustment[]
   /** D&D Beyond's "Override score" (`overrideStats`), as the builder's overrides. */
   abilityOverrides: AbilityOverrides
+  /**
+   * D&D Beyond's hand-set maximum hit points (`overrideHitPoints`), as the
+   * builder's Max HP override (MYDND-389), or null when it has none.
+   */
+  hpMaxOverride?: number | null
   saveProficiencies: ConvertAbilityKey[]
   /** Vault skill slugs (`sleight_of_hand`). */
   skillProficiencies: string[]

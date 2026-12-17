@@ -6,6 +6,7 @@ import { draftFromCharacter, finalVaultJson } from '@vault/derive/builderDraft.j
 import type { BackgroundRow, SubclassFence } from '../../../compendium'
 import {
   readAdjustments,
+  readHpMaxOverride,
   readOverrides,
   type CharacterDetails,
   type VaultCharacterJson,
@@ -45,6 +46,7 @@ export function draftFromJson(json: VaultCharacterJson): BuilderDraft {
     portrait: typeof json.portrait === 'string' && json.portrait ? json.portrait : null,
     abilityAdjustments: readAdjustments(json.ability_adjustments),
     abilityOverrides: readOverrides(json.ability_overrides),
+    hpMaxOverride: readHpMaxOverride(json.hp_max_override),
     ...(json.characterDetails && typeof json.characterDetails === 'object'
       ? { details: { ...(json.characterDetails as CharacterDetails) } }
       : {}),
@@ -163,6 +165,9 @@ export function toVaultJson(
   delete merged.ability_overrides
   delete merged.abilityAdjustments
   delete merged.abilityOverrides
+  // Builder-owned too (MYDND-389): cleared here, the maximum is derived again.
+  delete merged.hp_max_override
+  delete merged.hpMaxOverride
   // Builder-owned (MYDND-332): every pick cleared leaves no key, not the original's.
   if (!json.languagePicks) delete merged.languagePicks
   return {

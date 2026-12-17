@@ -22,6 +22,7 @@ import {
   restoreUses,
   revertShape,
   setDefense,
+  setExhaustion,
   setInspiration,
   setTemp as setTempVitals,
   setXp,
@@ -77,6 +78,8 @@ export interface VitalsState {
     toggleCondition(name: string): void
     /** Gain or spend Heroic Inspiration (MYDND-45). */
     setInspiration(on: boolean): void
+    /** Exhaustion to a level, clamped 0–6 (MYDND-310). */
+    setExhaustion(level: number): void
   } & SpellSlotActions
   loading: boolean
   busy: boolean
@@ -257,6 +260,7 @@ export function useVitals(notePath: string | null, sheet: Sheet | null, generati
       toggle: (k: string) => mutate(v => toggleEffect(v, k)),
       toggleCondition: (name: string) => mutate(v => toggleCondition(v, name)),
       setInspiration: (on: boolean) => mutate(v => setInspiration(v, on)),
+      setExhaustion: (level: number) => mutate(v => setExhaustion(v, level)),
       spendSlot: (rank: number, max: number) => mutate(v => spendSlot(v, rank, max)),
       refundSlot: (rank: number) => mutate(v => refundSlot(v, rank)),
       spendUse: (key: string, max: number) => mutate(v => spendUse(v, key, max)),

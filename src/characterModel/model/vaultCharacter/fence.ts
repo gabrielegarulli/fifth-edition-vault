@@ -82,6 +82,8 @@ export interface VaultCharacterJson extends Record<string, unknown> {
   backgroundTools?: string[]
   /** Which of `backgroundTools` replace a tool the class grants too (MYDND-275). */
   toolReplacements?: string[]
+  /** A hand-set maximum hit points (MYDND-389): the whole maximum, nothing added. */
+  hp_max_override?: number
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>

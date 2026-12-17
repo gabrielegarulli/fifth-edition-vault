@@ -5,6 +5,7 @@ import { createVaultCompendium } from '../../compendium/host'
 import { planInventoryRows, planToVaultJson, type ConversionPlan, type PlanSources } from '../../choices'
 import type { DdbSettings, Sheet } from '../../characterModel'
 import { DDB_ID_KEY } from '../store/characters'
+import { choicesBeforeReconvert, withPreservedReconvertChoices } from '../store/reconvert'
 import {
   isLocalId,
   mintLocalId,
@@ -47,7 +48,7 @@ export async function saveVaultCharacter(
 ): Promise<string | null> {
   try {
     const content = createVaultCompendium(app, folders)
-    const state = createCharacterStores(new ObsidianStateVault(app), () => ddb.folder)
+    const state = createCharacterStores(new ObsidianStateVault(app), () => ddb.folder, undefined, content)
     const existingId = targetPath ? await noteId(app, targetPath) : null
     const id = isLocalId(existingId) ? String(existingId) : mintLocalId()
     const { sheet, missing } = await buildVaultSheet(json, content, id)
@@ -116,6 +117,8 @@ export interface ConvertInput {
   targetPath?: string | null
   /** Saves the D&D Beyond portrait into the vault. Injected: it needs the host's binary write and the network. */
   savePortrait?: (sheet: Sheet) => Promise<string | null>
+  /** The private domains' choices a Re-convert keeps (MYDND-347), which this public one cannot name. */
+  preserveKeys?: readonly string[]
 }
 
 /**
@@ -126,6 +129,10 @@ export interface ConvertInput {
  * are stamped into `ddbImport.finalizedBonusSources`, and the second bake reads
  * that stamp exactly as every later save will. A Re-convert stamps afresh,
  * because it brings D&D Beyond's current finals with it.
+ *
+ * A Re-convert keeps the choices D&D Beyond cannot know (`reconvert.ts`,
+ * MYDND-347). They are read first, so a broken block is refused before anything
+ * is saved, and put back **before** the second bake, so the sheet counts them.
  *
  * Returns the note's path, or `null` when the write was refused; the reason is
  * always on screen.
@@ -139,13 +146,16 @@ export async function convertDdbCharacter(
   const { plan } = input
   try {
     const content = createVaultCompendium(app, folders)
-    const state = createCharacterStores(new ObsidianStateVault(app), () => ddb.folder)
+    const state = createCharacterStores(new ObsidianStateVault(app), () => ddb.folder, undefined, content)
 
     // The id is decided before the sheet is built, because the sheet carries
     // it. A Re-convert keeps the local id the character already has.
     const existingPath = input.targetPath || state.characters.findByDdbSource(plan.ddbId)
     const existingId: unknown = existingPath ? app.metadataCache.getCache(existingPath)?.frontmatter?.[DDB_ID_KEY] : null
     const id = isLocalId(existingId) ? String(existingId) : mintLocalId()
+
+    const file = existingPath && isLocalId(existingId) ? app.vault.getFileByPath(existingPath) : null
+    const before = file ? choicesBeforeReconvert(await app.vault.read(file)) : null
 
     let json = planToVaultJson(plan, input.sources)
     const first = await buildVaultSheet(json, content, id)
@@ -161,6 +171,7 @@ export async function convertDdbCharacter(
       }
     }
 
+    json = withPreservedReconvertChoices(json, before, input.preserveKeys)
     const { sheet, missing } = await buildVaultSheet(json, content, id)
     const result = await state.characters.convertFromDdb(
       {
@@ -171,6 +182,7 @@ export async function convertDdbCharacter(
         xp: plan.xp,
         items: planInventoryRows(plan, generateItemId),
         currency: plan.currency,
+        preserveKeys: input.preserveKeys,
       },
       ddb,
       existingPath ?? null,

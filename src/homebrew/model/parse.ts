@@ -4,11 +4,12 @@
 import { toolName } from '@vault/derive/tools.js'
 
 import { parseNote } from '../../platform'
-import { noteCompendium } from './check'
+import { fenceLineCount, noteCompendium } from './check'
 import { ABILITIES, emptyEffect, EFFECT_LABEL, type Ability, type EffectForm, type EffectType } from './effects'
 import { buildNote, tailOf } from './emit'
 import { emptyForm, LANGUAGE_TYPES, type LanguageForm, type BackgroundForm, type BenefitForm, type BuilderForm, type FeatForm, type SubclassForm } from './forms'
 import { BUILDER_CATALOG, BUILDER_LABEL, type BuilderKind } from './kinds'
+import { monsterFormOf } from './monster'
 
 /**
  * A saved homebrew note, back into its builder's form (MYDND-272): the inverse
@@ -266,6 +267,8 @@ export function formOf(kind: BuilderKind, fm: Record<string, unknown>, fence: un
       }
       return { ...form, description: withoutTail(base.description, tailOf(form)) }
     }
+    case 'monster':
+      return monsterFormOf(fm, fence, prose)
   }
 }
 
@@ -309,9 +312,6 @@ const normalised = (text: string) =>
     .join('\n')
     .trim()
 
-/** How many fences a body holds: one is the kind's own, any other is the GM's. */
-const fenceCount = (body: string) => lineSplit(body).filter(l => /^\s{0,3}(`{3,}|~{3,})/.test(l)).length
-
 /**
  * What differs, as data, between the note on disk and the note the form would
  * write, a sentence each. Empty means a save would keep everything.
@@ -330,7 +330,7 @@ export function differences(
     else if (!same(was, would)) out.push(`The property "${key}" is ${show(was)} in the note; the form would write ${show(would)}.`)
   }
   if (!same(original.fence ?? null, rebuilt.fence ?? null)) out.push('The note’s block holds something the form cannot: a save would rewrite it.')
-  if (fenceCount(original.body) !== fenceCount(rebuilt.body)) out.push('The note has a code block the form does not write.')
+  if (fenceLineCount(original.body) !== fenceLineCount(rebuilt.body)) out.push('The note has a code block the form does not write.')
   if (normalised(original.prose) !== normalised(rebuilt.prose)) out.push('The note’s text has something the form cannot place: a heading, a facts line or prose edited by hand.')
   return out
 }

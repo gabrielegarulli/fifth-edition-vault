@@ -17,6 +17,7 @@ import { SourcePicker } from './SourcePicker'
 import { useSourceFacet } from './hooks/useSourceFacet'
 import { HiddenNotes } from './HiddenNotes'
 import { NewNoteButton } from './NewNoteButton'
+import { PageSheetButton, usePageView } from './PageSheet'
 
 /**
  * Mundane items — the "Items · shelves by kind" board of the all-sections
@@ -57,10 +58,10 @@ export default function ItemsPage() {
   const rows = useCatalogRows(() => compendium.items.list())
   const hidden = useCatalogRows(() => compendium.items.hidden())
 
-  const kinds = useFacetSet()
-  const categories = useFacetSet()
-  const masteries = useFacetSet()
-  const properties = useFacetSet()
+  const kinds = useFacetSet('kinds')
+  const categories = useFacetSet('categories')
+  const masteries = useFacetSet('masteries')
+  const properties = useFacetSet('properties')
   // The campaign's books start unticked (MYDND-223), so the options come first.
   const sourceOptions = countValues(rows, i => i.source)
   const sources = useSourceFacet(sourceOptions)
@@ -86,6 +87,8 @@ export default function ItemsPage() {
   })
 
   const [paneRef, width] = useElementWidth<HTMLDivElement>()
+  // The page's own sheet (MYDND-357): its layout and its sort within each shelf.
+  const view = usePageView()
   const wide = width === 0 || width >= WIDE_WIDTH
   const beside = width === 0 || width >= DETAIL_BESIDE_WIDTH
 
@@ -107,7 +110,7 @@ export default function ItemsPage() {
   }
 
   const allShelves = shelveByKind(catalog.filtered)
-  const shelves = allShelves.filter(s => s.rows.length > 0)
+  const shelves = allShelves.filter(s => s.rows.length > 0).map(s => ({ ...s, rows: view.sort(s.rows) }))
   const everyKind = shelveByKind(rows)
   const selected = rows.find(i => i.id === catalog.selectedId) ?? null
   const columns = cardColumns(shelvesWidth)
@@ -182,7 +185,7 @@ export default function ItemsPage() {
   }
 
   return (
-    <div ref={paneRef} className="bst">
+    <div ref={paneRef} className={view.layout === 'compact' ? 'bst bst--compact' : 'bst'}>
       {wide ? (
         <>
           <header className="bst-header">
@@ -190,6 +193,7 @@ export default function ItemsPage() {
               <h1 className="bst-title">Items</h1>
               <span className="bst-count">{countLabel(catalog.filtered.length, rows.length)}</span>
               <NewNoteButton kind="item" label="item" />
+              <PageSheetButton label="Items" />
             </div>
             <ActiveFilters filters={activeFilters} onClear={catalog.hasActiveFilters ? catalog.clearFilters : null} />
           </header>
@@ -290,6 +294,7 @@ export default function ItemsPage() {
               <h1 className="bst-title">Items</h1>
               <span className="bst-count">{catalog.filtered.length.toLocaleString('en-US')}</span>
               <NewNoteButton kind="item" label="item" />
+              <PageSheetButton label="Items" />
               <span className="bst-spacer" />
               {clear}
             </div>

@@ -7,7 +7,7 @@ import { createMonsters } from './monsters'
 import { createLanguages } from './languages'
 import { createOptionalFeatures } from './optionalFeatures'
 import { createSpells } from './spells'
-import type { RuleFolderKey, ParseYaml, VaultSource } from '../../platform'
+import type { RuleFolderKey, ParseYaml, VaultChanges, VaultSource } from '../../platform'
 
 /**
  * The compendium: the thirteen rules readers and nothing else (MYDND-199).
@@ -66,6 +66,13 @@ export function createCompendium(source: VaultSource, parseYaml: ParseYaml) {
      * (a monster's actions are in its fence). Read only, and only on demand.
      */
     readNote: (path: string): Promise<string> => source.readBody(path),
+
+    /**
+     * The source's change journal, `null` where it has none (MYDND-382): a
+     * vault-wide generation for a cache built over the notes, such as the
+     * search's "what applies a condition" index. The catalogs keep their own.
+     */
+    changes: (): VaultChanges | null => source.changes?.() ?? null,
   }
 }
 

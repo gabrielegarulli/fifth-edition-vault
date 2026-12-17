@@ -3,7 +3,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type FocusEvent } from 'react'
 
-import { Icon } from '../../platform/host'
+import { Icon, useSearchRequest } from '../../platform/host'
 import { SearchChips, SearchField, SearchFooter, SearchPreview, SearchResults } from './SearchParts'
 import { useSearchAct } from './SpotlightSearch'
 import { useVaultSearch } from './useVaultSearch'
@@ -47,9 +47,9 @@ export function HeaderSearch({
   const act = useSearchAct(undefined, done)
   const search = useVaultSearch({
     builderKinds,
-    act: entry => {
+    act: (entry, via) => {
       search.clear()
-      act(entry)
+      act(entry, via)
     },
     onEscape: () => {
       search.clear()
@@ -90,6 +90,13 @@ export function HeaderSearch({
     pane.addEventListener('keydown', onKey)
     return () => pane.removeEventListener('keydown', onKey)
   }, [narrow])
+
+  // Ctrl/Cmd+K and the "Search the vault" command (MYDND-311): on a narrow
+  // pane the box comes out first, and focuses itself as it does.
+  useSearchRequest(rootRef, () => {
+    if (narrow && !out) setOut(true)
+    else inputRef.current?.focus()
+  })
 
   const onBlur = (e: FocusEvent<HTMLDivElement>) => {
     if (rootRef.current?.contains(e.relatedTarget)) return
@@ -162,9 +169,9 @@ export function HeaderSearch({
                     search.closePreview()
                     inputRef.current?.focus()
                   }}
-                  onAct={() => {
+                  onAct={via => {
                     search.clear()
-                    act(open)
+                    act(open, via)
                   }}
                 />
               ) : null}

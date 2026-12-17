@@ -26,7 +26,7 @@ export default function LanguagesPage() {
 
   const sourceOptions = countValues(rows, r => r.source)
   const sources = useSourceFacet(sourceOptions)
-  const editions = useFacetSet()
+  const editions = useFacetSet('editions')
 
   const catalog = useCatalogPage<LanguageRow>({
     rows,

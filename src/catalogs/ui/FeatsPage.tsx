@@ -16,6 +16,7 @@ import { SourcePicker } from './SourcePicker'
 import { useSourceFacet } from './hooks/useSourceFacet'
 import { HiddenNotes } from './HiddenNotes'
 import { NewNoteButton } from './NewNoteButton'
+import { PageSheetButton, usePageView } from './PageSheet'
 
 /**
  * Feats, as shelves by kind — design A of the "Feats Layout Proposal" canvas,
@@ -53,7 +54,7 @@ export default function FeatsPage() {
   const rows = useCatalogRows(() => compendium.feats.list())
   const hidden = useCatalogRows(() => compendium.feats.hidden())
 
-  const raises = useFacetSet()
+  const raises = useFacetSet('raises')
   // The campaign's books start unticked (MYDND-223), so the options come first.
   const sourceOptions = countValues(rows, f => f.source)
   const sources = useSourceFacet(sourceOptions)
@@ -89,6 +90,8 @@ export default function FeatsPage() {
   })
 
   const [paneRef, width] = useElementWidth<HTMLDivElement>()
+  // The page's own sheet (MYDND-357): its layout and its sort within each shelf.
+  const view = usePageView()
   // Unmeasured (0) reads as wide, so the first paint does not flash the narrow form.
   const wide = width === 0 || width >= WIDE_WIDTH
   const beside = width === 0 || width >= DETAIL_BESIDE_WIDTH
@@ -111,7 +114,7 @@ export default function FeatsPage() {
     box.scrollTop += target.getBoundingClientRect().top - box.getBoundingClientRect().top
   }
 
-  const shelves = shelve(catalog.filtered).filter(s => s.rows.length > 0)
+  const shelves = shelve(catalog.filtered).filter(s => s.rows.length > 0).map(s => ({ ...s, rows: view.sort(s.rows) }))
   const selected = rows.find(f => f.id === catalog.selectedId) ?? null
   const columns = shelfColumns(shelvesWidth)
   const toggleShelf = (id: string) =>
@@ -162,7 +165,7 @@ export default function FeatsPage() {
   const detail = selected ? <FeatDetail feat={selected} onClose={() => catalog.select(null)} /> : null
 
   return (
-    <div ref={paneRef} className="bst">
+    <div ref={paneRef} className={view.layout === 'compact' ? 'bst bst--compact' : 'bst'}>
       {wide ? (
         <>
           <header className="bst-header">
@@ -170,6 +173,7 @@ export default function FeatsPage() {
               <h1 className="bst-title">Feats</h1>
               <span className="bst-count">{countLabel(catalog.filtered.length, rows.length)}</span>
               <NewNoteButton kind="feat" label="feat" />
+              <PageSheetButton label="Feats" />
             </div>
             <ActiveFilters filters={activeFilters} onClear={catalog.hasActiveFilters ? catalog.clearFilters : null} />
           </header>
@@ -278,6 +282,7 @@ export default function FeatsPage() {
               <h1 className="bst-title">Feats</h1>
               <span className="bst-count">{catalog.filtered.length.toLocaleString('en-US')}</span>
               <NewNoteButton kind="feat" label="feat" />
+              <PageSheetButton label="Feats" />
               <span className="bst-spacer" />
               {clear}
             </div>

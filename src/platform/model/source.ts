@@ -9,6 +9,7 @@
  * types live here, in `model/`, so a reader names them without reaching a file
  * that imports `obsidian` (MYDND-201).
  */
+import type { Changes } from './changes'
 
 /** A note as the catalogs see it in list context: identity plus frontmatter. */
 export interface NoteRef {
@@ -66,6 +67,25 @@ export interface VaultSource {
   homebrewFolder?(): string
   /** The full text of one note. Only called for a detail view. */
   readBody(path: string): Promise<string>
+  /**
+   * The vault's change journal (MYDND-374): what lets a catalog keep its rows
+   * and rebuild them only when a note under its own folders changed. Absent,
+   * and a catalog re-reads its folder on every call, as it did before.
+   */
+  changes?(): VaultChanges
+  /**
+   * Every folder whose notes can change what `notesIn(folder)` and
+   * `notesUnder(folder)` answer (MYDND-374). `rulesSource` answers the
+   * override, or `<rulesRoot>/<folder>` and the top-level `<folder>` it falls
+   * back to. Absent means `[folder]`.
+   */
+  foldersBehind?(folder: string): string[]
+}
+
+/** The read side of `ChangeJournal` (`./changes`), which is what a source hands out. */
+export interface VaultChanges {
+  generation(): number
+  since(gen: number): Changes
 }
 
 /** YAML parser, injected so `obsidian/source.ts` stays the only Obsidian import. */

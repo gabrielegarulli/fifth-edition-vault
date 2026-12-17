@@ -53,7 +53,7 @@ describe('feat mapper', () => {
       entries: ['You gain the following benefits.'],
     })).markdown
 
-    expect(markdown).toContain('prerequisite: "Level 4+, Charisma 13+; Spellcasting or Pact Magic feature; Human"')
+    expect(markdown).toContain('prerequisite: "Level 4+, Charisma 13+; or Spellcasting or Pact Magic feature; or Human"')
     expect(markdown).toContain('abilities:')
     expect(markdown).toContain('  - "cha"')
     expect(fenceOf(markdown).benefits[0]).toEqual({
@@ -62,6 +62,55 @@ describe('feat mapper', () => {
       text: 'Increase Charisma score by 1, to a maximum of 20.',
       effects: [{ type: 'ability_score_choice', options: ['cha'], amount: 1, max: 20 }],
     })
+  })
+
+  // MYDND-351: 5etools reads each entry, and each ability inside one, as an
+  // alternative; dnd-rules-engine's joinPrerequisiteAlternatives is the original.
+  it.each([
+    ['one entry, two abilities', [{ ability: [{ str: 13 }, { dex: 13 }] }], 'Strength or Dexterity 13+'],
+    ['one ability object, two keys', [{ ability: [{ str: 13, dex: 13 }] }], 'Strength or Dexterity 13+'],
+    ['abilities whose scores differ', [{ ability: [{ str: 13 }, { dex: 15 }] }], 'Strength 13+ or Dexterity 15+'],
+    ['three abilities', [{ ability: [{ int: 13 }, { wis: 13 }, { cha: 13 }] }], 'Intelligence, Wisdom, or Charisma 13+'],
+    ['Athlete: the shared level comes out first', [{ level: 4, ability: [{ str: 13 }] }, { level: 4, ability: [{ dex: 13 }] }], 'Level 4+, Strength or Dexterity 13+'],
+    ['single parts that differ', [{ level: 4, race: ['Elf'] }, { level: 4, race: ['Half-Elf'] }], 'Level 4+, Elf or Half-Elf'],
+    ['an alternative asking nothing past the shared part', [{ level: 4 }, { level: 4, race: ['Elf'] }], 'Level 4+'],
+    ['Spellfire Adept: a feat or a feature', [{ level: 4, feat: ['spellfire spark|frhof'] }, { level: 4, feature: ['Spellcasting', 'Pact Magic'] }], 'Level 4+, Spellfire spark feat or Spellcasting or Pact Magic feature'],
+    // An alternative with a key the importer does not read never drops the
+    // others: "Level 4+" alone would be easier than the book's.
+    ['an alternative with a key left unread', [{ level: 4, featCategory: ['D'] }, { level: 4, race: ['Elf'] }], 'Level 4+, Elf'],
+    // MYDND-354: a campaign is read, and says nothing, so it collapses the line.
+    ['an alternative whose only other key is a campaign', [{ level: 4, campaign: ['Dragonlance'] }, { level: 4, race: ['Elf'] }], 'Level 4+'],
+  ])('reads %s as alternatives', async (_case, prerequisite, expected) => {
+    const markdown = (await mapFeat({ name: 'Probe', category: 'G', prerequisite, entries: ['Text.'] })).markdown
+    expect(markdown).toContain(`prerequisite: "${expected}"`)
+  })
+
+  // MYDND-354: each key in the words of dnd-rules-engine's featPrerequisiteParts,
+  // the data the real record holds.
+  it.each([
+    ['proficiency: armor (Heavily Armored)', [{ proficiency: [{ armor: 'medium' }] }], 'Proficiency with medium armor'],
+    ['proficiency: shields (Shield Master)', [{ level: 4, proficiency: [{ armor: 'shield' }] }], 'Level 4+, Proficiency with shields'],
+    ['proficiency: a weapon group (Strike of the Giants)', [{ proficiency: [{ weaponGroup: 'martial' }] }], 'Proficiency with martial weapons'],
+    ['proficiency: a skill', [{ proficiency: [{ skill: ['sleight of hand'] }] }], 'Proficiency in Sleight Of Hand'],
+    ['proficiency: three tools as alternatives (Inscription Adept)', [{ level: 4, proficiency: [{ tool: ["calligrapher's supplies"] }, { tool: ["cartographer's tools"] }, { tool: ["painter's supplies"] }] }], "Level 4+, Proficiency with calligrapher's supplies, cartographer's tools, or painter's supplies"],
+    ['proficiency: mixed kinds as alternatives', [{ proficiency: [{ armor: 'light' }, { weaponGroup: 'martial' }] }], 'Proficiency with light armor or Proficiency with martial weapons'],
+    ['proficiency: multi-key object as required together', [{ proficiency: [{ armor: 'light', weaponGroup: 'martial' }] }], 'Proficiency with light armor and Proficiency with martial weapons'],
+    ['level as an object, with a class (Initiate of High Sorcery)', [{ campaign: ['Dragonlance'], level: { level: 1, class: { name: 'Sorcerer', visible: true } } }, { campaign: ['Dragonlance'], level: { level: 1, class: { name: 'Wizard' } } }], 'Level 1 Sorcerer or Level 1 Wizard'],
+    ['level as an object, without a class', [{ level: { level: 4 } }], 'Level 4+'],
+    ['other (Aberrant Dragonmark)', [{ other: 'No other dragonmark' }], 'No other dragonmark'],
+    ['otherSummary (Blessed Warrior)', [{ otherSummary: { entry: 'When Gaining the Level 2 Paladin Fighting Style Feature', entrySummary: 'Special' } }], 'When Gaining the Level 2 Paladin Fighting Style Feature'],
+    ['spellcasting2020 (Spell Sniper, XPHB)', [{ level: 4, spellcasting2020: true }], 'Level 4+, Spellcasting or Pact Magic feature'],
+    ['spellcastingFeature (Cartomancer)', [{ level: 4, spellcastingFeature: true }], 'Level 4+, Spellcasting or Pact Magic feature'],
+    ['spellcasting (War Caster, PHB)', [{ spellcasting: true }], 'The ability to cast at least one spell'],
+    ['race: capitalised, joined with commas (Prodigy)', [{ race: [{ name: 'half-elf' }, { name: 'half-orc' }, { name: 'human' }] }], 'Half-elf, Half-orc, or Human'],
+    ['race: its displayEntry kept verbatim (Squat Nimbleness)', [{ race: [{ name: 'dwarf' }, { name: 'small race', displayEntry: 'a Small race' }] }], 'Dwarf or a Small race'],
+    ['race: its subrace parenthesised (Drow High Magic)', [{ race: [{ name: 'elf', subrace: 'drow' }] }], 'Elf (drow)'],
+    ['background (Rune Shaper)', [{ spellcastingFeature: true }, { background: [{ name: 'Rune Carver', displayEntry: '{@background Rune Carver|BGG}' }] }], 'Spellcasting or Pact Magic feature or Rune Carver background'],
+    ['a campaign alone', [{ campaign: ['Eberron'] }], ''],
+  ])('reads %s', async (_case, prerequisite, expected) => {
+    const markdown = (await mapFeat({ name: 'Probe', category: 'G', prerequisite, entries: ['Text.'] })).markdown
+    if (expected) expect(markdown).toContain(`prerequisite: "${expected}"`)
+    else expect(markdown).not.toMatch(/^prerequisite:/m)
   })
 
   it('maps the 5etools fighting style category', async () => {

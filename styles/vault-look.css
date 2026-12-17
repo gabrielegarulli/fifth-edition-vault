@@ -34,7 +34,7 @@
 }
 
 /* The embers belong to the plugin's own palette; the web app's sheet has none. */
-.my-dnd-vault.my-dnd-vault--vault-look > .my-dnd-vault__blaze {
+.my-dnd-vault.my-dnd-vault--vault-look .my-dnd-vault__blaze {
   display: none;
 }
 
@@ -63,8 +63,7 @@
   border-bottom-color: transparent;
 }
 
-.my-dnd-vault.my-dnd-vault--vault-look:is(.theme-light *) .app-bar,
-.my-dnd-vault.my-dnd-vault--vault-look:is(.theme-light *) .my-dnd-vault__group-chips {
+.my-dnd-vault.my-dnd-vault--vault-look:is(.theme-light *) .app-bar {
   --text-normal: #ffffff;
   /* White is 4.6:1 on #1976d2, so anything less is under AA (MYDND-165). A hover
      darkens for the same reason: it had lightened the field to 3.5:1. */
@@ -89,6 +88,43 @@
   color: #ffffff;
 }
 
+/*
+ * The docked rail sits on the chrome too (MYDND-337), beside the sheet, which
+ * loses its left gutter to it. Its rows are white on the light chrome, set on
+ * the rows themselves and not by restating the tokens on the rail, which would
+ * reach its flyouts too: those are drawn on the page's surface.
+ */
+.my-dnd-vault.my-dnd-vault--vault-look .nav-rail--docked {
+  background: transparent;
+  border-right-color: transparent;
+}
+
+.my-dnd-vault.my-dnd-vault--vault-look .my-dnd-vault__body--rail > .my-dnd-vault__main {
+  margin-left: 0;
+}
+
+.my-dnd-vault.my-dnd-vault--vault-look .nav-rail--docked > .nav-rail__foot {
+  border-top-color: transparent;
+}
+
+/* White is 4.6:1 on #1976d2, as the bar's (MYDND-165); a hover darkens. */
+.my-dnd-vault.my-dnd-vault--vault-look:is(.theme-light *) .nav-rail--docked :is(.nav-rail__item, .nav-rail__head) {
+  color: #ffffff;
+}
+
+.my-dnd-vault.my-dnd-vault--vault-look:is(.theme-light *) .nav-rail--docked :is(.nav-rail__item, .nav-rail__head):hover,
+.my-dnd-vault.my-dnd-vault--vault-look:is(.theme-light *) .nav-rail--docked .nav-rail__item:is([aria-current='page'], [aria-expanded='true'], .nav-rail__item--here) {
+  background: rgba(0, 0, 0, 0.16);
+}
+
+.my-dnd-vault.my-dnd-vault--vault-look:is(.theme-light *) .nav-rail--docked .nav-rail__item:is([aria-current='page'], .nav-rail__item--here) {
+  box-shadow: inset 3px 0 0 #ffffff;
+}
+
+.my-dnd-vault.my-dnd-vault--vault-look:is(.theme-light *) .nav-rail--docked :is(.nav-rail__item, .nav-rail__head):focus-visible {
+  outline-color: #ffffff;
+}
+
 /* The page's own palette, in the web app's blues. */
 .my-dnd-vault.my-dnd-vault--vault-look .bst {
   --bst-bg: #121212;
@@ -100,13 +136,13 @@
   --bst-line-soft: #2a2a2a;
   --bst-line-strong: #4a4a4a;
   --bst-control-line: #75757a;
-  --bst-accent: #90caf9;
-  --bst-accent-2: #64b5f6;
-  --bst-on-accent: #121212;
-  --bst-accent-tint: #15283a;
-  --bst-accent-text: #bbdefb;
-  --bst-link: #90caf9;
-  --bst-link-hover: #bbdefb;
+  --bst-accent: var(--look-accent, #90caf9);
+  --bst-accent-2: var(--look-accent, #64b5f6);
+  --bst-on-accent: var(--look-on-accent, #121212);
+  --bst-accent-tint: var(--look-accent-tint, #15283a);
+  --bst-accent-text: var(--look-accent-ink, #bbdefb);
+  --bst-link: var(--look-accent-ink, #90caf9);
+  --bst-link-hover: var(--look-accent-ink, #bbdefb);
   --bst-violet: #90caf9;
 }
 
@@ -120,12 +156,12 @@
   --bst-line-soft: #e2e7ee;
   --bst-line-strong: #b9c2ce;
   --bst-control-line: #7f838c;
-  --bst-accent: #1976d2;
-  --bst-accent-2: #42a5f5;
-  --bst-on-accent: #ffffff;
-  --bst-accent-tint: #e3f2fd;
-  --bst-accent-text: #0d47a1;
-  --bst-link: #1565c0;
-  --bst-link-hover: #0d47a1;
+  --bst-accent: var(--look-accent, #1976d2);
+  --bst-accent-2: var(--look-accent, #42a5f5);
+  --bst-on-accent: var(--look-on-accent, #ffffff);
+  --bst-accent-tint: var(--look-accent-tint, #e3f2fd);
+  --bst-accent-text: var(--look-accent-ink, #0d47a1);
+  --bst-link: var(--look-accent-ink, #1565c0);
+  --bst-link-hover: var(--look-accent-ink, #0d47a1);
   --bst-violet: #1976d2;
 }

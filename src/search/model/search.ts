@@ -2,12 +2,13 @@
 // in what order, and how many of each kind.
 
 import type { CatalogKey } from '../../compendium'
-import type { AppliedBy, LinkUse } from './appliedBy'
+import type { LinkUse } from './appliedBy'
 
 /**
  * Every kind of thing the search finds, in the order the type chips list them.
- * The ten rules readers and the three MYDND-330/332 added, then what is not a
- * rules note: a page, a character, a session note, a note builder.
+ * The ten rules readers and the three MYDND-330/332 added; a harvested component
+ * and a cooking recipe, which only an extension supplies (MYDND-353); then what
+ * is not a rules note: a page, a character, a session note, a note builder.
  */
 export const SEARCH_KINDS = [
   'spell',
@@ -23,6 +24,8 @@ export const SEARCH_KINDS = [
   'disease',
   'optionalFeature',
   'language',
+  'component',
+  'recipe',
   'character',
   'session',
   'page',
@@ -45,6 +48,8 @@ export const KIND_LABELS: Record<SearchKind, string> = {
   disease: 'Disease',
   optionalFeature: 'Optional feature',
   language: 'Language',
+  component: 'Component',
+  recipe: 'Recipe',
   character: 'Character',
   session: 'Session note',
   page: 'Page',
@@ -83,6 +88,13 @@ export const KIND_PREFIXES: Readonly<Record<string, SearchKind>> = {
   feature: 'optionalFeature',
   language: 'language',
   languages: 'language',
+  component: 'component',
+  components: 'component',
+  part: 'component',
+  parts: 'component',
+  recipe: 'recipe',
+  recipes: 'recipe',
+  cook: 'recipe',
   character: 'character',
   characters: 'character',
   pc: 'character',
@@ -93,6 +105,11 @@ export const KIND_PREFIXES: Readonly<Record<string, SearchKind>> = {
   go: 'page',
   builder: 'builder',
   new: 'builder',
+}
+
+/** An entry's key: `<kind>:<id>`, so another domain can name a catalog row's entry. */
+export function entryKey(kind: SearchKind, id: string): string {
+  return `${kind}:${id}`
 }
 
 /** One thing the search can find, whatever it is. */
@@ -111,7 +128,22 @@ export interface SearchEntry {
   notePath: string | null
   /** A rules note's catalog and id, so the preview can read its prose. */
   catalog?: { key: CatalogKey; id: string }
+  /** Lines the preview shows for an entry with no note: a component's DCs, a recipe's slots. */
+  details?: readonly string[]
 }
+
+/**
+ * What a row that follows the anchor does with it: links a condition
+ * (`LinkUse`), or, for a component, is made from it, cooked with it, or
+ * yields it (MYDND-353).
+ */
+export type Relation = LinkUse | 'madeFrom' | 'cookedWith' | 'yields'
+
+/** Every relation, in the order its rows follow the names. */
+export const RELATIONS: readonly Relation[] = ['applies', 'counters', 'mentions', 'madeFrom', 'cookedWith', 'yields']
+
+/** The rows that link the anchor, a list per relation, in the order they are shown. */
+export type LinkedGroups = readonly { use: Relation; entries: readonly SearchEntry[] }[]
 
 export interface ParsedQuery {
   /** The kind a `kind:` prefix narrows to, or `null`. */
@@ -149,10 +181,10 @@ export interface SearchResult {
    * names, then what applies the condition the query names (`anchor`).
    */
   matches: SearchEntry[]
-  /** The condition or disease the query names, whose links follow the names. */
+  /** The condition, disease or component the query names, whose links follow the names. */
   anchor: SearchEntry | null
   /** For a row there because it links `anchor`: what it does with it. */
-  relations: ReadonlyMap<string, LinkUse>
+  relations: ReadonlyMap<string, Relation>
   /** How many of each kind matched, in `SEARCH_KINDS` order, the empty left out. */
   counts: { kind: SearchKind; count: number }[]
   /** The chip in force: the one asked for if it has any, else `null` for All. */
@@ -171,10 +203,10 @@ export function searchEntries(
   query: string,
   kind: SearchKind | null = null,
   /** What links `anchorOf(entries, query)`, once read; `null` while it is not. */
-  linked: AppliedBy | null = null,
+  linked: LinkedGroups | null = null,
 ): SearchResult {
   const parsed = parseQuery(query)
-  const empty = { parsed, matches: [], anchor: null, relations: new Map<string, LinkUse>(), counts: [], active: null, results: [] }
+  const empty = { parsed, matches: [], anchor: null, relations: new Map<string, Relation>(), counts: [], active: null, results: [] }
   if (!query.trim()) return empty
   if (!parsed.prefix && !parsed.text) return empty
 
@@ -193,19 +225,15 @@ export function searchEntries(
   )
   const named = scored.map(s => s.entry)
 
-  // After the names, what links the condition the query names: applies, then
-  // counters, then mentions, each once, under the same prefix as the names.
+  // After the names, what links the anchor the query names, a group at a time
+  // (applies, counters, mentions for a condition), each row once, under the
+  // same prefix as the names.
   const anchor = anchorOf(entries, query)
-  const relations = new Map<string, LinkUse>()
+  const relations = new Map<string, Relation>()
   const related: SearchEntry[] = []
   if (anchor && linked) {
     const seen = new Set(named.map(e => e.key))
-    const lists: [LinkUse, SearchEntry[]][] = [
-      ['applies', linked.applies],
-      ['counters', linked.counters],
-      ['mentions', linked.mentions],
-    ]
-    for (const [use, list] of lists) {
+    for (const { use, entries: list } of linked) {
       for (const e of list) {
         if (seen.has(e.key) || (parsed.prefix && e.kind !== parsed.prefix)) continue
         seen.add(e.key)
@@ -223,14 +251,15 @@ export function searchEntries(
   return { parsed, matches, anchor, relations, counts, active, results: active ? matches.filter(e => e.kind === active) : matches }
 }
 
-/** The kinds a query can name to list what applies them. */
-const ANCHOR_KINDS: ReadonlySet<SearchKind> = new Set<SearchKind>(['condition', 'disease'])
+/** The kinds a query can name to list what links them. */
+const ANCHOR_KINDS: ReadonlySet<SearchKind> = new Set<SearchKind>(['condition', 'disease', 'component'])
 
 /**
- * The condition or disease a query names, so the results can go on to what
- * applies it: one whose name starts with the text, three letters at least
- * ("stun" is Stunned; "p" names nothing), the shortest if several do. The
- * `kind:` prefix is not applied: `spell: stunned` lists the spells that stun.
+ * The condition, disease or component a query names, so the results can go on
+ * to what links it: one whose name starts with the text, three letters at
+ * least ("stun" is Stunned; "p" names nothing), the shortest if several do. The
+ * `kind:` prefix is not applied: `spell: stunned` lists the spells that stun,
+ * and `magic: heart` the magic items a heart makes.
  */
 export function anchorOf(entries: readonly SearchEntry[], query: string): SearchEntry | null {
   const { text } = parseQuery(query)

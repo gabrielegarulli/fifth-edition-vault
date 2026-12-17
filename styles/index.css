@@ -21,6 +21,7 @@
 @import "./tokens.css";
 @import "./components.css";
 @import "./frame.css";
+@import "./nav.css";
 @import "./bst.css";
 @import "./catalog-shell.css";
 @import "./bestiary.css";
@@ -38,6 +39,8 @@
 @import "./home.css";
 @import "./search.css";
 @import "./homebrew.css";
+@import "./look.css";
+@import "./parchment.css";
 @import "./vault-look.css";
 
 @source "../src/**/*.{ts,tsx}";

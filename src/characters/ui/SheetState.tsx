@@ -4,10 +4,11 @@ import { activatableBenefits } from '@vault/derive/sheetBenefits.js'
 
 import { useCompendium } from '../../compendium/host'
 import { conditionsByName, STANDARD_CONDITIONS, type ResolvedEffect } from '../../compendium'
-import { catalogRowPath, nameKey } from '../../platform'
+import { artKey, catalogRowPath, nameKey } from '../../platform'
 import type { Sheet, Vitals } from '../../characterModel'
-import { useCatalogRows, useRouteLink, Icon, MenuButton, type MenuEntry } from '../../platform/host'
+import { useCatalogRows, useRouteLink, Icon, MenuButton, SetMark, type MenuEntry } from '../../platform/host'
 import { conditionLabel } from '../../dice'
+import { ExhaustionStepper } from './ExhaustionStepper'
 import { Block } from './CharacterSheet'
 
 /**
@@ -34,6 +35,7 @@ const PLAIN = 'h-auto border-none bg-transparent p-0 shadow-none'
 export interface SheetStateActions {
   toggleCondition(name: string): void
   setInspiration(on: boolean): void
+  setExhaustion(level: number): void
   toggle(key: string): void
   endConcentration: () => void
   revertShape: () => void
@@ -63,7 +65,10 @@ export function StateRow({
   const notes = useMemo(() => conditionsByName(rows), [rows])
 
   const active = new Set(vitals.conditions.map(c => c.trim().toLowerCase()))
-  const offered = [...new Set([...STANDARD_CONDITIONS, ...notes.keys()])].filter(name => !active.has(name)).sort()
+  // Exhaustion is a level with its own stepper (MYDND-310), never a chip.
+  const offered = [...new Set([...STANDARD_CONDITIONS, ...notes.keys()])]
+    .filter(name => !active.has(name) && name !== 'exhaustion')
+    .sort()
   const menu: MenuEntry[] = offered.map(name => ({
     label: conditionLabel(name),
     onSelect: () => actions.toggleCondition(name),
@@ -112,6 +117,7 @@ export function StateRow({
         const note = notes.get(nameKey(name))
         return (
           <span key={raw} className={`${CHIP} border-obs-yellow/40 bg-obs-yellow/15 text-obs-yellow`}>
+            <SetMark set="conditions" artKey={artKey('conditions', name)} className="bst-school--xs" />
             {note ? (
               <button
                 type="button"
@@ -158,6 +164,8 @@ export function StateRow({
           </button>
         </span>
       ))}
+
+      <ExhaustionStepper level={vitals.exhaustion} onChange={n => actions.setExhaustion(n)} disabled={busy} />
 
       <MenuButton label="Add a condition" items={menu} align="left" disabled={busy}>
         + Condition

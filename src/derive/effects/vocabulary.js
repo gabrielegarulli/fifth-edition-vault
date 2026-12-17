@@ -11,7 +11,7 @@
  * The `amount` grammar (Ruling 7): a literal number, or one of a closed set of
  * tagged objects. Authored, so anything else may arrive and is refused.
  *
- * @typedef {{ kind?: string, times?: unknown, ability?: string, min?: number, class?: string, notation?: string, of?: readonly unknown[] }} AmountObject
+ * @typedef {{ kind?: string, times?: unknown, ability?: string, min?: number, max?: number, class?: string, notation?: string, of?: readonly unknown[] }} AmountObject
  * @typedef {number | AmountObject | null | undefined} Amount
  */
 /**
@@ -252,6 +252,20 @@ const AC_BASE_TYPES = [
   'unarmored_defense',
 ]
 
+// MYDND-345. What armour asks of its wearer, eased: three rules the books state
+// about armour in general and no type could say.
+//
+// `armor_dex_cap` is the most Dexterity adds to AC in **Medium** armour, the only
+// category with a cap ("you can add 3, rather than 2"). `vaultAc` takes the
+// highest, so it never lowers the ordinary 2. The other two switch off the two
+// penalties armour brings: Disadvantage on Stealth, and 10 feet of Speed for
+// falling short of its Strength requirement.
+const ARMOR_RULE_TYPES = [
+  'armor_dex_cap',
+  'ignore_armor_stealth',
+  'ignore_armor_strength',
+]
+
 /**
  * Every effect type the app understands. Closed: an effect whose type is not in
  * here is not a thing the app does, and `isKnownEffectType` says so rather than
@@ -264,7 +278,7 @@ export const EFFECT_TYPES = Object.freeze(
   [
     ...FOUNDATION_TYPES, ...BONUS_TYPES, ...RULED_TYPES,
     ...PROFICIENCY_TYPES, ...OVERRIDE_TYPES, ...SPELLCASTING_TYPES,
-    ...SCORE_TYPES, ...AC_BASE_TYPES,
+    ...SCORE_TYPES, ...AC_BASE_TYPES, ...ARMOR_RULE_TYPES,
   ].sort(),
 )
 

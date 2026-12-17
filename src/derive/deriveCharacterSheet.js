@@ -248,6 +248,9 @@ export function hasClassResources(sheet) {
  * @param {boolean} [opts.loadoutSystem] the campaign's `loadout_system` toggle,
  *   which chooses whether a magic item is licensed by attunement or by the slot
  *   it is worn in. Defaults to false — the attunement path, unchanged.
+ * @param {readonly Effect[]} [opts.wornEffects] effects that hold because of what
+ *   is worn without being on any magic item's note (MYDND-345). The caller has
+ *   already decided they apply, and named each one's `source`.
  */
 export function deriveCharacterSheet(character, equippedItems = [], opts = {}) {
   if (!character) return null
@@ -283,6 +286,7 @@ export function deriveCharacterSheet(character, equippedItems = [], opts = {}) {
       (/** @type {{ effects?: readonly Effect[] | null } | null | undefined} */ (item.magic_item?.data)?.effects ?? [])
         .map(e => ({ ...e, source: item.magic_item?.name ?? 'item' }))
     )
+    const wornEffects = opts.wornEffects ?? []
     // Rage's damage bonus obeys the same toggle as its resistances but scales
     // with Barbarian level, so it cannot be a static Effect on the content row
     // and is synthesised from the level instead.
@@ -304,7 +308,7 @@ export function deriveCharacterSheet(character, equippedItems = [], opts = {}) {
     // the complete answer and no second pass is owed.
     const proficiency = resolveProficiencies({
       baseline: json.proficiencyBaseline,
-      effects: [...bakedEffects, ...itemEffects, ...rageEffects],
+      effects: [...bakedEffects, ...itemEffects, ...wornEffects, ...rageEffects],
       overrides: character.vault_state?.proficiencyOverrides,
     })
     const unproficientArmorItems = unproficientArmor(proficiency, equippedItems)
@@ -316,7 +320,7 @@ export function deriveCharacterSheet(character, equippedItems = [], opts = {}) {
       ? { active: true, source: armorPenaltyEffects[0].source }
       : null
 
-    const allEffects = [...bakedEffects, ...itemEffects, ...rageEffects, ...armorPenaltyEffects]
+    const allEffects = [...bakedEffects, ...itemEffects, ...wornEffects, ...rageEffects, ...armorPenaltyEffects]
 
     const abs = vaultAbilityScores(character, allEffects)
     const dexMod = abs.find(a => a.key === 'dex')?.mod ?? 0

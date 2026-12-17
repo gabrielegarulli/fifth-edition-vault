@@ -124,7 +124,7 @@
   @apply flex h-auto w-full cursor-pointer items-center justify-between gap-3 rounded-obs-s border-none bg-transparent px-2 py-1.5 text-left text-smaller text-normal shadow-none hover:bg-background-modifier-hover;
 }
 
-/* The narrow nav's tabs along the bottom (MYDND-122, `ui/NarrowNav.tsx`). The
+/* The phone's tabs along the bottom (MYDND-122, `ui/NarrowNav.tsx`). The
    active tab's icon sits in a filled pill, which is drawn on a span inside it. */
 .nav-tab {
   @apply flex h-full cursor-pointer flex-col items-center justify-center gap-0.5 rounded-none border-none bg-transparent p-0 text-ui-smaller text-muted shadow-none hover:text-normal;
@@ -134,14 +134,9 @@
   @apply flex h-full cursor-pointer flex-col items-center justify-center gap-0.5 rounded-none border-none bg-transparent p-0 text-ui-smaller font-semibold text-normal shadow-none;
 }
 
-/* The wide nav's More menu (`ui/MainNav.tsx`), under its button. */
-.nav-more-menu {
-  @apply absolute top-full right-0 z-40 mt-1 flex max-h-112 min-w-48 flex-col overflow-y-auto rounded-obs-m border border-background-modifier-border bg-background-primary p-1;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
-}
-
-/* What dims the page while the More sheet is open. Against `.my-dnd-vault`,
-   which is `relative`; the tab bar and the sheet sit above it at z-30. */
+/* What dims the page while a sheet or the rail's drawer is open (MYDND-337).
+   Against `.my-dnd-vault`, which is `relative`; the sheet, the tab bar and the
+   drawer sit above it. */
 .nav-scrim {
   position: absolute;
   inset: 0;

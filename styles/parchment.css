@@ -1,0 +1,108 @@
+/* parchment.css: the Parchment look (MYDND-357). Imported, in order, by index.css. */
+
+/*
+ * Opt-in, from Settings › Theme & colours: `my-dnd-vault--parchment` on the
+ * root (`LookScope`). Off, nothing below matches. Warm paper by day, a
+ * candle-lit desk by night. The surfaces are `GROUNDS.parchment` in
+ * `platform/model/look.ts`, which the custom-colour gate measures against, so
+ * a change here is a change there. Every pair was measured for AA: text at
+ * least 4.8:1 on every surface, the control line and the accent 3.4:1.
+ *
+ * Obsidian's own variables are restated on the root, so the bar and the
+ * native controls follow; Tailwind's tokens resolve on the root from them.
+ */
+.my-dnd-vault.my-dnd-vault--parchment {
+  background: #1c1712;
+  --background-primary: #1c1712;
+  --background-secondary: #241d16;
+  --background-modifier-border: #3d3226;
+  --background-modifier-hover: rgba(239, 228, 207, 0.08);
+  --text-normal: #efe4cf;
+  --text-muted: #b8a88f;
+  --icon-color: #b8a88f;
+  --interactive-accent: #d9a45b;
+  --interactive-accent-hover: #e6b878;
+  --text-accent: #f0cf9c;
+}
+
+.my-dnd-vault.my-dnd-vault--parchment:is(.theme-light *) {
+  background: #f3e9d2;
+  --background-primary: #f3e9d2;
+  --background-secondary: #fbf5e6;
+  --background-modifier-border: #dccfae;
+  --background-modifier-hover: rgba(43, 33, 24, 0.06);
+  --text-normal: #2b2118;
+  --text-muted: #5e4f3c;
+  --icon-color: #5e4f3c;
+  --interactive-accent: #8a4a12;
+  --interactive-accent-hover: #6b380c;
+  --text-accent: #6b380c;
+}
+
+/* The page's palette. A `.bst` token here outranks the canvas's by one class. */
+.my-dnd-vault.my-dnd-vault--parchment .bst {
+  --bst-bg: #1c1712;
+  --bst-surface: #241d16;
+  --bst-raised: #2e251c;
+  --bst-sunken: #19140f;
+  --bst-selected: #33291c;
+  --bst-line: #3d3226;
+  --bst-line-soft: #32291f;
+  --bst-line-strong: #54453a;
+  --bst-control-line: #8a7a66;
+  --bst-text: #efe4cf;
+  --bst-text-2: #d9ccb4;
+  --bst-muted: #b8a88f;
+  --bst-dim: #a49479;
+  --bst-faint: #a49479;
+  --bst-accent: var(--look-accent, #d9a45b);
+  --bst-accent-2: var(--look-accent, #e6b878);
+  --bst-on-accent: var(--look-on-accent, #1c1712);
+  --bst-accent-tint: var(--look-accent-tint, #3b2c19);
+  --bst-accent-text: var(--look-accent-ink, #f0cf9c);
+  --bst-link: var(--look-accent-ink, #e6b878);
+  --bst-link-hover: var(--look-accent-ink, #f0cf9c);
+  --bst-violet: #d9a45b;
+  /* The no-rarity grey is the faint text, as it is on the canvas. */
+  --bst-r-none: #a49479;
+}
+
+.my-dnd-vault.my-dnd-vault--parchment:is(.theme-light *) .bst {
+  --bst-bg: #f3e9d2;
+  --bst-surface: #fbf5e6;
+  --bst-raised: #efe3c6;
+  --bst-sunken: #ece0c2;
+  --bst-selected: #efe0bf;
+  --bst-line: #dccfae;
+  --bst-line-soft: #e6dabd;
+  --bst-line-strong: #c4b48f;
+  --bst-control-line: #85735a;
+  --bst-text: #2b2118;
+  --bst-text-2: #45382a;
+  --bst-muted: #5e4f3c;
+  --bst-dim: #6a5944;
+  --bst-faint: #6a5944;
+  --bst-accent: var(--look-accent, #8a4a12);
+  --bst-accent-2: var(--look-accent, #a35a1f);
+  --bst-on-accent: var(--look-on-accent, #ffffff);
+  --bst-accent-tint: var(--look-accent-tint, #f3dfc4);
+  --bst-accent-text: var(--look-accent-ink, #6b380c);
+  --bst-link: var(--look-accent-ink, #7a400f);
+  --bst-link-hover: var(--look-accent-ink, #6b380c);
+  --bst-violet: #8a4a12;
+  /* The canvas's hues, a step darker: on paper they fell to 4.3:1. Each
+     rarity twin moves with its hue (the AA test holds them together). */
+  --bst-teal: #146b5b;
+  --bst-orange: #8f4f17;
+  --bst-gold: #745b0f;
+  --bst-rose: #9c2a40;
+  --bst-r-uncommon: #146b5b;
+  --bst-r-legendary: #8f4f17;
+  --bst-r-artifact: #9c2a40;
+  --bst-r-none: #6a5944;
+}
+
+/* Titles in a book's serif, unless a font was chosen in the settings. */
+.my-dnd-vault.my-dnd-vault--parchment:not(.my-dnd-vault--font-theme) .bst-title {
+  font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+}

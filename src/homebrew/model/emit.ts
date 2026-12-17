@@ -22,6 +22,7 @@ import {
   type TraitForm,
 } from './forms'
 import type { BuilderKind } from './kinds'
+import { monsterNote } from './monster'
 
 /**
  * A builder's form as the note it writes (MYDND-233), in the shape of
@@ -443,5 +444,7 @@ export function buildNote(form: BuilderForm): BuiltNote {
       return backgroundNote(form)
     case 'subclass':
       return subclassNote(form)
+    case 'monster':
+      return monsterNote(form)
   }
 }

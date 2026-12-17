@@ -26,6 +26,9 @@ export function ObsidianProvider({ app, children }: { app: App; children: ReactN
   return <ObsidianContext.Provider value={app}>{children}</ObsidianContext.Provider>
 }
 
+/** The host's `App`, or `null` where none is provided: a page test, which mounts no `ObsidianProvider`. */
+export const useOptionalObsidian = (): App | null => useContext(ObsidianContext)
+
 export function useObsidian(): App {
   const app = useContext(ObsidianContext)
   if (!app) throw new Error('useObsidian must be used inside an ObsidianProvider')

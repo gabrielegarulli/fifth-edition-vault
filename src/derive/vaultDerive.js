@@ -40,6 +40,8 @@ export {
   backgroundAbilityBonus,
   vaultAbilityScores,
   calcVaultMaxHp,
+  HP_MAX_OVERRIDE_MAX,
+  hpMaxOverrideOf,
   vaultHp,
   calcMaxHp,
   pointsSpent,

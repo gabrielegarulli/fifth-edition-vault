@@ -28,11 +28,69 @@ export function rollInitiative(dexMod = 0, roll = D20) {
  * @returns {T[]}
  */
 export function sortCombatants(combatants) {
-  return [...(combatants ?? [])].sort((a, b) =>
-    (b.initiative ?? 0) - (a.initiative ?? 0)
+  return [...(combatants ?? [])].sort(compareCombatants)
+}
+
+/**
+ * Turn order as a comparator: negative when `a` acts before `b`.
+ *
+ * @param {{ initiative?: number | null, dexMod?: number | null, name?: unknown }} a
+ * @param {{ initiative?: number | null, dexMod?: number | null, name?: unknown }} b
+ * @returns {number}
+ */
+export function compareCombatants(a, b) {
+  return (b.initiative ?? 0) - (a.initiative ?? 0)
     || (b.dexMod ?? 0) - (a.dexMod ?? 0)
-    || String(a.name ?? '').localeCompare(String(b.name ?? '')),
-  )
+    || String(a.name ?? '').localeCompare(String(b.name ?? ''))
+}
+
+// Joining a fight already under way (MYDND-378). The list is sorted once, at
+// Start; after that a creature that joins, or one whose initiative is
+// corrected, takes its place by `compareCombatants` instead of going to the
+// bottom. Only that one row moves: the rest is not re-sorted, so a list the GM
+// has been living with does not reshuffle under them.
+//
+//   * it goes before the first row it sorts ahead of, or last; a full tie goes
+//     after the rows already there;
+//   * landing at or before the acting combatant moves the pointer down one, so
+//     the same combatant keeps the turn. A joiner who out-rolls the actor waits
+//     for the next round, which is what "joins mid-round" means.
+/**
+ * @template {{ initiative?: number | null, dexMod?: number | null, name?: unknown }} T
+ * @param {readonly T[]} combatants
+ * @param {T} combatant
+ * @param {number} turnIndex
+ * @returns {{ combatants: T[], turnIndex: number, index: number }}
+ */
+export function placeCombatant(combatants, combatant, turnIndex) {
+  const found = combatants.findIndex(other => compareCombatants(combatant, other) < 0)
+  const index = found === -1 ? combatants.length : found
+  const next = [...combatants.slice(0, index), combatant, ...combatants.slice(index)]
+  const nextTurnIndex = combatants.length > 0 && index <= turnIndex ? turnIndex + 1 : turnIndex
+  return { combatants: next, turnIndex: nextTurnIndex, index }
+}
+
+// A corrected initiative mid-fight: take the row out and place it again. The
+// acting combatant keeps the turn even when it is their own number that moved,
+// so the pointer follows them; whoever they jump past this round is skipped or
+// acts twice, which is the price of a correction and the GM's to adjust.
+/**
+ * @template {{ id?: unknown, initiative?: number | null, dexMod?: number | null, name?: unknown }} T
+ * @param {readonly T[]} combatants
+ * @param {unknown} id
+ * @param {number} turnIndex
+ * @returns {{ combatants: T[], turnIndex: number }}
+ */
+export function repositionCombatant(combatants, id, turnIndex) {
+  const at = combatants.findIndex(c => c.id === id)
+  if (at === -1) return { combatants: [...combatants], turnIndex }
+  const moved = combatants[at]
+  const rest = combatants.filter((_, i) => i !== at)
+  const restTurn = at < turnIndex ? turnIndex - 1 : turnIndex
+  const placed = placeCombatant(rest, moved, restTurn)
+  return at === turnIndex
+    ? { combatants: placed.combatants, turnIndex: placed.index }
+    : { combatants: placed.combatants, turnIndex: placed.turnIndex }
 }
 
 // Advancing the turn. Wrapping past the last combatant starts a new round,

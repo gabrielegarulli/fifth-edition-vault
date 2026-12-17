@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { useLocation } from 'react-router-dom'
 
-import { useRouteLink, Icon, focusFirstButton, usePopup } from '../../platform/host'
+import { useRouteLink, Icon, focusFirstButton, useOpenSettings, usePopup } from '../../platform/host'
 import { PLUGIN_TITLE } from '../../platform'
 import { HeaderSearch } from '../../search/host'
-import { MainNav } from './MainNav'
+import { RailToggle } from './NavRail'
 import { useBuilderKinds } from './context'
 import { VaultMark } from './VaultMark'
 import type { AccountHost } from '../../platform/host'
@@ -20,20 +20,21 @@ export type { AccountHost }
 
 /**
  * The plugin's bar (MYDND-131): the web build's (`web/WebBar.tsx`) brought into
- * the pane. The mark and the name are one link to Home, the nav sits between
- * them and the menu over `NARROW_NAV_WIDTH`, and the menu holds the plugin's
- * side of web sync — who is signed in, Sync, Settings, Sign out.
+ * the pane. ≡ folds the nav rail or opens it as a drawer (MYDND-337), the mark
+ * and the name are one link to Home, and the menu holds the plugin's side of
+ * web sync — who is signed in, Sync, Settings, Sign out. The pages are in the
+ * rail, not the bar, since MYDND-337 retired the bar's nav row.
  *
  * It is not `WebBar`, and the two share only the mark. `WebBar` lives outside
  * `.my-dnd-vault`, is styled by `theme.css` and counts the change log, which
  * the plugin does not have. This one is inside the root, so its look is
  * `styles/frame.css`'s `.app-bar` block, which copies `theme.css`'s numbers.
  *
- * The vault search sits between the nav and the menu on every page but Home
+ * The vault search sits between the name and the menu on every page but Home
  * (MYDND-334), a search button at 760px and under.
  *
- * `narrow` comes from the frame, which measures `<main>`: the bar spans the
- * same width, so the two agree on which side of the line they are.
+ * `narrow` comes from the frame, which measures the row under the bar: the
+ * bar spans the same width, so the two agree on which side of the line they are.
  */
 export function AppBar({
   narrow,
@@ -58,6 +59,7 @@ export function AppBar({
     toggle()
   }
 
+  const openSettings = useOpenSettings()
   const act = (run: () => void) => () => {
     close()
     run()
@@ -65,11 +67,13 @@ export function AppBar({
 
   return (
     <header className="app-bar">
+      <RailToggle className="app-bar__button" />
       <button type="button" className="app-bar__home" {...link('/')}>
         <VaultMark className="app-bar__mark" />
         <span className="app-bar__name">{PLUGIN_TITLE}</span>
       </button>
-      <div className="app-bar__nav">{!narrow && <MainNav withHome={false} />}</div>
+      {/* The space that pushes the search and the menu right. */}
+      <div className="app-bar__nav" />
       {/* Board B of the search canvas (MYDND-334), on every page but Home, which is the search. */}
       {pathname === '/' ? null : <HeaderSearch narrow={narrow} builderKinds={builderKinds} onOpenChange={onSearchOpen} />}
 
@@ -108,7 +112,12 @@ export function AppBar({
                   Sync with the web
                 </button>
               )}
-              <button type="button" className="app-menu__item" onClick={act(account.openSettings)}>
+              {/* Sync & web in the settings modal (MYDND-357): the same rows as Obsidian's tab. */}
+              <button
+                type="button"
+                className="app-menu__item"
+                onClick={act(openSettings ? () => openSettings('connections:sync') : account.openSettings)}
+              >
                 <Icon name="settings" className="app-bar__icon" />
                 Settings
               </button>

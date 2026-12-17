@@ -195,17 +195,6 @@ export function bonusCantrips(
   return vaultBonusCantrips(heldEffects(draft, source, subclass, level))
 }
 
-/**
- * The elements a class's affinity picks name, or null when its list is not
- * filtered (MYDND-124).
- *
- * Ryoko's Bender casts from the element lists it has chosen through Elemental
- * Affinity (at 1, 6, 10 and 14). Its note says which lists exist
- * (`data.affinitySpells`) and each spell note which it is on (`affinities`);
- * a pick is a `feature_option` answer owned by the class whose option is named
- * for one of them. Null — offer the whole list — for any class without lists,
- * and for a Bender with nothing picked yet, rather than an empty step.
- */
 export function affinityPicks(draft: BuilderDraft, classId: string | null, fence: ClassFence | null): Set<string> | null {
   const lists = fence?.data?.affinitySpells
   const elements = new Set(lists && typeof lists === 'object' ? Object.keys(lists) : [])

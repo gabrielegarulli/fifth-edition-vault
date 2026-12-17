@@ -50,9 +50,11 @@ function amountText(raw, ctx) {
       const ability = BACK_REFERENCE_NAMES[amount.ability ?? '']
         ?? ABILITY_FULL_NAMES[amount.ability ?? '']
       if (!ability) return null
-      return typeof amount.min === 'number'
-        ? `your ${ability} modifier (minimum ${amount.min >= 0 ? '+' : ''}${amount.min})`
-        : `your ${ability} modifier`
+      const limits = [
+        ...(typeof amount.min === 'number' ? [`minimum ${amount.min >= 0 ? '+' : ''}${amount.min}`] : []),
+        ...(typeof amount.max === 'number' ? [`maximum ${amount.max >= 0 ? '+' : ''}${amount.max}`] : []),
+      ]
+      return `your ${ability} modifier${limits.length > 0 ? ` (${limits.join(', ')})` : ''}`
     }
     case 'class_level':
       return amount.class ? `your ${amount.class} level` : 'your level'
@@ -241,6 +243,10 @@ const DESCRIBERS = {
     return `AC 10 + Dexterity + ${ability} with no armor${shield}`
   },
   ability_check_disadvantage: e => `Disadvantage on ${abilityName(e.ability) ?? 'ability'} checks`,
+  // MYDND-345. What armour asks of its wearer, eased.
+  armor_dex_cap: e => (typeof e.amount === 'number' ? `Up to +${e.amount} Dexterity to AC in Medium armor` : null),
+  ignore_armor_stealth: () => 'No Disadvantage on Stealth checks from armor',
+  ignore_armor_strength: () => 'No Speed penalty from the Strength armor requires',
 
   saving_throw_proficiency: e => {
     const ability = abilityName(e.ability)

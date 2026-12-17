@@ -131,6 +131,7 @@ export function CampaignSections({ narrow }: { narrow: boolean }) {
                       `magic at ${campaign.magicItemValuePercent}%`,
                       campaign.loadoutSystem ? 'loadout slots' : 'attunement',
                       campaign.quirkCosts ? 'quirk costs on' : null,
+                      null,
                       campaign.sourcesOff.length > 0
                         ? `${campaign.sourcesOff.length} ${campaign.sourcesOff.length === 1 ? 'book' : 'books'} off`
                         : null,
@@ -240,6 +241,9 @@ export function CampaignSections({ narrow }: { narrow: boolean }) {
           </SettingRow>
 
           {/* Prices crafted quirks, so the SRD edition, with no crafting, has no use for it (MYDND-129). */}
+          {null}
+
+          {/* Optional martial-level armour techniques (MYDND-344), full edition only. */}
           {null}
 
           <BooksInPlay
