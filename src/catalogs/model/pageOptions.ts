@@ -26,11 +26,11 @@ const SORTS: readonly PageOption[] = [
   { key: 'source', label: 'Book, then name' },
 ]
 
-const BOTH: readonly PageLayout[] = ['cards', 'compact']
+const LAYOUTS: readonly PageLayout[] = ['adaptive', 'cards', 'compact']
 
 export const PAGE_OPTIONS: Readonly<Record<string, PageOptions>> = {
   '/spells': {
-    layouts: BOTH,
+    layouts: LAYOUTS,
     show: [
       { key: 'school', label: 'School icon' },
       { key: 'kind', label: 'Level and school line' },
@@ -40,19 +40,23 @@ export const PAGE_OPTIONS: Readonly<Record<string, PageOptions>> = {
     ],
     sorts: SORTS,
   },
-  '/monsters': { layouts: BOTH, sorts: SORTS },
-  '/feats': { layouts: BOTH, sorts: SORTS },
-  '/items': { layouts: BOTH, sorts: SORTS },
-  '/magic-items': { layouts: BOTH, sorts: SORTS },
+  '/monsters': { layouts: LAYOUTS, sorts: SORTS },
+  '/feats': { layouts: LAYOUTS, sorts: SORTS },
+  '/items': { layouts: LAYOUTS, sorts: SORTS },
+  '/magic-items': { layouts: LAYOUTS, sorts: SORTS },
   '/classes': { sorts: SORTS },
-  '/species': { sorts: SORTS },
-  '/backgrounds': { sorts: SORTS },
-  '/conditions': { sorts: SORTS },
-  '/optional-features': { sorts: SORTS },
-  '/languages': { sorts: SORTS },
+  '/species': { layouts: LAYOUTS, sorts: SORTS },
+  '/backgrounds': { layouts: LAYOUTS, sorts: SORTS },
+  '/conditions': { layouts: LAYOUTS, sorts: SORTS },
+  '/optional-features': { layouts: LAYOUTS, sorts: SORTS },
+  '/languages': { layouts: LAYOUTS, sorts: SORTS },
 }
 
-export const LAYOUT_LABELS: Record<PageLayout, string> = { cards: 'Cards', compact: 'Compact rows' }
+export const LAYOUT_LABELS: Record<PageLayout, string> = {
+  adaptive: 'Adaptive',
+  cards: 'Cards',
+  compact: 'Compact rows',
+}
 
 /**
  * Rows in the page's chosen order, or as they came when it has none. Applied

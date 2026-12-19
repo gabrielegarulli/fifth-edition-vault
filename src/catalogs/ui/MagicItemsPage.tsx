@@ -28,7 +28,7 @@ import { useRoster, useCharacters } from '../../characters/host'
 import type { CharacterInventory } from '../../characterModel'
 import { MagicItemCatalogDetail } from './MagicItemCatalogDetail'
 import { MagicItemCard, MagicItemListRow } from './MagicItemCards'
-import { ActiveFilters, Check, facetFilters, FilterGroup, flagFilter } from './RailFilters'
+import { ActiveFilters, Check, facetFilters, FilterGroup, FilterMenu, flagFilter } from './RailFilters'
 import { SourcePicker } from './SourcePicker'
 import { useSourceFacet } from './hooks/useSourceFacet'
 import { HiddenNotes } from './HiddenNotes'
@@ -374,6 +374,58 @@ export default function MagicItemsPage() {
       </p>
     ) : null
 
+  const filterControls = (
+    <>
+      <SourcePicker options={sourceOptions} sources={sources} />
+
+      <FilterGroup title="Rarity" className="bst-group--tight bst-group--levels">
+        <nav aria-label="Rarity" className="bst-group bst-group--tight bst-group--levels">
+          {allShelves.map(({ shelf, rows: onShelf }) => {
+            if (shelf.tone === 'none' && onShelf.length === 0) return null
+            return (
+              <button
+                key={shelf.id}
+                type="button"
+                disabled={onShelf.length === 0}
+                onClick={() => jumpTo(shelf.id)}
+                className="bst-plain bst-tier bst-tier--level"
+              >
+                <Dot shelf={shelf} />
+                <span className="bst-spacer">{shelf.label}</span>
+                <span className="bst-tier-count">{onShelf.length}</span>
+              </button>
+            )
+          })}
+        </nav>
+      </FilterGroup>
+
+      <FilterGroup title="Attunement" className="bst-group--has" active={attunes.selected.size}>
+        {ATTUNE.map(a => (
+          <Check
+            key={a.id}
+            label={a.label}
+            count={rows.filter(i => attuneMatches(i, a.id)).length}
+            checked={attunes.selected.has(a.id)}
+            onChange={() => attunes.toggle(a.id)}
+          />
+        ))}
+      </FilterGroup>
+
+      <FilterGroup title="Has" className="bst-group--has" active={[chargesOnly, sentientOnly, cursedOnly, craftableOnly].filter(Boolean).length}>
+        <Check label="Charges" count={chargesCount} checked={chargesOnly} onChange={setChargesOnly} />
+        <Check label="Sentience" count={sentientCount} checked={sentientOnly} onChange={setSentientOnly} />
+        <Check label="A curse" count={cursedCount} checked={cursedOnly} onChange={setCursedOnly} />
+        <Check label="Craftable" count={craftableCount} checked={craftableOnly} onChange={setCraftableOnly} />
+      </FilterGroup>
+
+      <FilterGroup title="Type" className="bst-group--has" active={types.selected.size}>
+        {typeOptions.map(([value, count]) => (
+          <Check key={value} label={categoryLabel(value)} count={count} checked={types.selected.has(value)} onChange={() => types.toggle(value)} />
+        ))}
+      </FilterGroup>
+    </>
+  )
+
   return (
     <div ref={paneRef} className={view.layout === 'compact' ? 'bst bst--compact' : 'bst'}>
       {wide ? (
@@ -391,54 +443,7 @@ export default function MagicItemsPage() {
           <div className="bst-body">
             <aside aria-label="Filters" className="my-dnd-vault__scroll bst-rail bst-rail--filters">
               {search}
-
-              <SourcePicker options={sourceOptions} sources={sources} />
-
-              <FilterGroup title="Rarity" className="bst-group--tight bst-group--levels">
-                <nav aria-label="Rarity" className="bst-group bst-group--tight bst-group--levels">
-                  {allShelves.map(({ shelf, rows: onShelf }) => {
-                    if (shelf.tone === 'none' && onShelf.length === 0) return null
-                    return (
-                      <button
-                        key={shelf.id}
-                        type="button"
-                        disabled={onShelf.length === 0}
-                        onClick={() => jumpTo(shelf.id)}
-                        className="bst-plain bst-tier bst-tier--level"
-                      >
-                        <Dot shelf={shelf} />
-                        <span className="bst-spacer">{shelf.label}</span>
-                        <span className="bst-tier-count">{onShelf.length}</span>
-                      </button>
-                    )
-                  })}
-                </nav>
-              </FilterGroup>
-
-              <FilterGroup title="Attunement" className="bst-group--has" active={attunes.selected.size}>
-                {ATTUNE.map(a => (
-                  <Check
-                    key={a.id}
-                    label={a.label}
-                    count={rows.filter(i => attuneMatches(i, a.id)).length}
-                    checked={attunes.selected.has(a.id)}
-                    onChange={() => attunes.toggle(a.id)}
-                  />
-                ))}
-              </FilterGroup>
-
-              <FilterGroup title="Has" className="bst-group--has" active={[chargesOnly, sentientOnly, cursedOnly, craftableOnly].filter(Boolean).length}>
-                <Check label="Charges" count={chargesCount} checked={chargesOnly} onChange={setChargesOnly} />
-                <Check label="Sentience" count={sentientCount} checked={sentientOnly} onChange={setSentientOnly} />
-                <Check label="A curse" count={cursedCount} checked={cursedOnly} onChange={setCursedOnly} />
-                <Check label="Craftable" count={craftableCount} checked={craftableOnly} onChange={setCraftableOnly} />
-              </FilterGroup>
-
-              <FilterGroup title="Type" className="bst-group--has" active={types.selected.size}>
-                {typeOptions.map(([value, count]) => (
-                  <Check key={value} label={categoryLabel(value)} count={count} checked={types.selected.has(value)} onChange={() => types.toggle(value)} />
-                ))}
-              </FilterGroup>
+              {filterControls}
             </aside>
 
             <div ref={scrollerRef} className="my-dnd-vault__scroll bst-shelves bst-shelves--spells">
@@ -491,13 +496,14 @@ export default function MagicItemsPage() {
               <span className="bst-spacer" />
               {clear}
             </div>
-            {search}
-            <div role="group" aria-label="Narrow to" className="bst-toggle-grid bst-toggle-grid--4">
-              <Toggle label="ATTUNE" title="Needs attunement" on={attunes.selected.has('any')} onClick={() => attunes.toggle('any')} />
-              <Toggle label="NO ATT." title="Needs no attunement" on={attunes.selected.has('none')} onClick={() => attunes.toggle('none')} />
-              <Toggle label="CHARGES" title="Has charges" on={chargesOnly} onClick={() => setChargesOnly(c => !c)} />
-              <Toggle label="CURSED" title="Carries a curse" on={cursedOnly} onClick={() => setCursedOnly(c => !c)} />
-            </div>
+            <FilterMenu
+              search={search}
+              activeCount={activeFilters.length}
+              activeFilters={activeFilters}
+              onClear={catalog.hasActiveFilters ? catalog.clearFilters : null}
+            >
+              {filterControls}
+            </FilterMenu>
             <nav aria-label="Rarity" className="bst-chipnav">
               {shelves.map(({ shelf, rows: onShelf }) => (
                 <button
@@ -514,21 +520,38 @@ export default function MagicItemsPage() {
             </nav>
           </header>
 
-          <div ref={scrollerRef} className="my-dnd-vault__scroll">
+          <div ref={scrollerRef} className={view.layout === 'cards' ? 'my-dnd-vault__scroll bst-shelves bst-shelves--narrow' : 'my-dnd-vault__scroll'}>
             <HiddenNotes hidden={hidden} noun="magic item" />
             {body ??
-              shelves.map(({ shelf, rows: onShelf }) => (
-                <section key={shelf.id} data-shelf={shelf.id} aria-labelledby={`shelf-${shelf.id}`}>
-                  <h2 id={`shelf-${shelf.id}`} className="bst-group-head">
-                    <Dot shelf={shelf} />
-                    {shelf.label}
-                    <span className="bst-group-count">{onShelf.length}</span>
-                  </h2>
-                  {onShelf.map(i => (
-                    <MagicItemListRow key={i.id} item={i} selected={i.id === catalog.selectedId} onOpen={() => catalog.select(i.id)} />
-                  ))}
-                </section>
-              ))}
+              (view.layout === 'cards'
+                ? shelves.map(({ shelf, rows: onShelf }) => (
+                    <section key={shelf.id} data-shelf={shelf.id} aria-labelledby={`shelf-${shelf.id}`} className="bst-shelf">
+                      <div className="bst-shelf-head">
+                        <Dot shelf={shelf} large />
+                        <h2 id={`shelf-${shelf.id}`} className="bst-shelf-title">
+                          {shelf.label}
+                        </h2>
+                        <span className="bst-shelf-when">{itemShelfWhen(shelf, onShelf.length, band(shelf))}</span>
+                      </div>
+                      <div className="bst-cards" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+                        {onShelf.map(i => (
+                          <MagicItemCard key={i.id} item={i} selected={i.id === catalog.selectedId} onOpen={() => catalog.select(i.id)} />
+                        ))}
+                      </div>
+                    </section>
+                  ))
+                : shelves.map(({ shelf, rows: onShelf }) => (
+                    <section key={shelf.id} data-shelf={shelf.id} aria-labelledby={`shelf-${shelf.id}`}>
+                      <h2 id={`shelf-${shelf.id}`} className="bst-group-head">
+                        <Dot shelf={shelf} />
+                        {shelf.label}
+                        <span className="bst-group-count">{onShelf.length}</span>
+                      </h2>
+                      {onShelf.map(i => (
+                        <MagicItemListRow key={i.id} item={i} selected={i.id === catalog.selectedId} onOpen={() => catalog.select(i.id)} />
+                      ))}
+                    </section>
+                  )))}
           </div>
         </>
       )}
@@ -547,14 +570,6 @@ function attuneMatches(i: MagicItemRow, attune: string): boolean {
   if (attune === 'none') return !i.requiresAttunement
   if (attune === 'any') return i.requiresAttunement
   return i.requiresAttunement && !!i.attunementRestriction
-}
-
-function Toggle({ label, title, on, onClick }: { label: string; title: string; on: boolean; onClick: () => void }) {
-  return (
-    <button type="button" aria-pressed={on} title={title} className="bst-plain bst-toggle" onClick={onClick}>
-      {label}
-    </button>
-  )
 }
 
 function Dot({ shelf, large = false, small = false }: { shelf: RarityShelf; large?: boolean; small?: boolean }) {

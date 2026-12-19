@@ -11,7 +11,7 @@ import { ColourField, Icon, useLook, useOpenSettings, usePageSettings, usePopup 
  * a card shows a field, and its rows in the chosen order. Outside a scope (a
  * page mounted on its own in a test), the page's own defaults.
  */
-export function usePageView(fallback: PageLayout = 'cards') {
+export function usePageView(fallback: PageLayout = 'adaptive') {
   const settings = usePageSettings()
   const page = settings?.page
   const sort = page?.sort
@@ -47,8 +47,8 @@ export function PageSheetBody({ route, label }: { route: string; label: string }
                 <input
                   type="radio"
                   name={`${id}-layout`}
-                  checked={(page.layout ?? 'cards') === layout}
-                  onChange={() => set({ layout: layout === 'cards' ? undefined : layout })}
+                  checked={(page.layout ?? 'adaptive') === layout}
+                  onChange={() => set({ layout: layout === 'adaptive' ? undefined : layout })}
                 />
                 <span>{LAYOUT_LABELS[layout]}</span>
               </label>

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
-import { ActiveFilters, Check, facetFilters, FilterGroup, flagFilter } from './RailFilters'
+import { ActiveFilters, Check, facetFilters, FilterGroup, FilterMenu, flagFilter } from './RailFilters'
 
 const heading = (name: RegExp) => screen.getByRole('button', { name })
 
@@ -132,5 +132,91 @@ describe('ActiveFilters (MYDND-163)', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Remove filter/ }))
     rerender(<ActiveFilters filters={[]} onClear={null} />)
     expect(document.activeElement).toBe(screen.getByRole('group', { name: 'Selected filters' }))
+  })
+})
+
+describe('FilterMenu', () => {
+  it('starts closed and toggles the filter panel open and closed', () => {
+    render(
+      <FilterMenu search={<input aria-label="Search" />} activeCount={0} activeFilters={[]} onClear={null}>
+        <FilterGroup title="Type">
+          <Check label="Beast" count={5} checked={false} onChange={() => {}} />
+        </FilterGroup>
+      </FilterMenu>,
+    )
+
+    const trigger = screen.getByRole('button', { name: 'Filters' })
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+    expect(trigger.hasAttribute('aria-controls')).toBe(false)
+    expect(screen.queryByRole('region', { name: 'Filters' })).toBeNull()
+
+    fireEvent.click(trigger)
+    expect(trigger.getAttribute('aria-expanded')).toBe('true')
+    const panel = screen.getByRole('region', { name: 'Filters' })
+    expect(trigger.getAttribute('aria-controls')).toBe(panel.id)
+    expect(screen.getByRole('checkbox', { name: 'Beast 5' })).toBeDefined()
+
+    fireEvent.click(trigger)
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByRole('region', { name: 'Filters' })).toBeNull()
+  })
+
+  it('shows the active filter badge only when activeCount > 0', () => {
+    const { rerender } = render(
+      <FilterMenu search={<input aria-label="Search" />} activeCount={0} activeFilters={[]} onClear={null}>
+        <span>Body</span>
+      </FilterMenu>,
+    )
+    expect(screen.getByRole('button', { name: 'Filters' }).querySelector('.bst-filter-badge')).toBeNull()
+
+    rerender(
+      <FilterMenu
+        search={<input aria-label="Search" />}
+        activeCount={2}
+        activeFilters={flagFilter('Has: Ritual', true, () => {})}
+        onClear={() => {}}
+      >
+        <span>Body</span>
+      </FilterMenu>,
+    )
+    expect(screen.getByRole('button', { name: /Filters/ }).querySelector('.bst-filter-badge')?.textContent).toBe('2')
+  })
+
+  it('keeps the panel open when interacting with child controls and renders active chips inside', () => {
+    const onChange = vi.fn()
+    render(
+      <FilterMenu
+        search={<input aria-label="Search" />}
+        activeCount={1}
+        activeFilters={flagFilter('Has: Ritual', true, () => {})}
+        onClear={() => {}}
+      >
+        <Check label="Beast" count={5} checked={false} onChange={onChange} />
+      </FilterMenu>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /Filters/ }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Beast 5' }))
+    expect(onChange).toHaveBeenCalledWith(true)
+    expect(screen.getByRole('region', { name: 'Filters' })).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Remove filter Has: Ritual' })).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeDefined()
+  })
+
+  it('closes on Escape and returns focus to the trigger button', () => {
+    render(
+      <FilterMenu search={<input aria-label="Search" />} activeCount={0} activeFilters={[]} onClear={null}>
+        <Check label="Beast" count={5} checked={false} onChange={() => {}} />
+      </FilterMenu>,
+    )
+
+    const trigger = screen.getByRole('button', { name: 'Filters' })
+    fireEvent.click(trigger)
+    const checkbox = screen.getByRole('checkbox', { name: 'Beast 5' })
+    checkbox.focus()
+    fireEvent.keyDown(checkbox, { key: 'Escape' })
+
+    expect(screen.queryByRole('region', { name: 'Filters' })).toBeNull()
+    expect(document.activeElement).toBe(trigger)
   })
 })

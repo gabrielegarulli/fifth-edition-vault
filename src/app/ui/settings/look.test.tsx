@@ -215,14 +215,21 @@ describe("a page's sheet (MYDND-357)", () => {
   it("keeps the page's layout and sort, and the page reads them back", () => {
     const look = host()
     mount(<Names rows={ROWS} />, look)
+    const list = screen.getByRole('list', { name: 'Rows' })
+    expect(list.dataset.layout).toBe('adaptive')
     fireEvent.click(screen.getByRole('button', { name: 'Page settings' }))
     const sheet = screen.getByRole('group', { name: 'Spells page settings' })
+    fireEvent.click(within(sheet).getByRole('radio', { name: 'Cards' }))
+    expect(look.get().pages['/spells']).toMatchObject({ layout: 'cards' })
+    expect(list.dataset.layout).toBe('cards')
     fireEvent.click(within(sheet).getByRole('radio', { name: 'Compact rows' }))
     fireEvent.change(within(sheet).getByRole('combobox'), { target: { value: 'name-desc' } })
     expect(look.get().pages['/spells']).toMatchObject({ layout: 'compact', sort: 'name-desc' })
-    const list = screen.getByRole('list', { name: 'Rows' })
     expect(list.dataset.layout).toBe('compact')
     expect(within(list).getAllByRole('listitem').map(li => li.textContent)).toEqual(['Command', 'Bless', 'Aid'])
+    fireEvent.click(within(sheet).getByRole('radio', { name: 'Adaptive' }))
+    expect(look.get().pages['/spells']?.layout).toBeUndefined()
+    expect(list.dataset.layout).toBe('adaptive')
   })
 
   it('marks its button when the page has a setting of its own', () => {

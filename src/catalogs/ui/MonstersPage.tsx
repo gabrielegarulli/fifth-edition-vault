@@ -8,10 +8,10 @@ import { humanise, MOVE_MODES, type MonsterRow } from '../../compendium'
 import { useCompendium } from '../../compendium/host'
 import { useCatalogs } from './context'
 import { useCatalogPage } from './hooks/useCatalogPage'
-import { useElementWidth, useCatalogRows, useFacetSet, type FacetSet } from '../../platform/host'
+import { useElementWidth, useCatalogRows, useFacetSet } from '../../platform/host'
 import { MonsterCard, MonsterListRow } from './BestiaryCards'
 import { MonsterDetail } from './BestiaryDetail'
-import { ActiveFilters, Check, facetFilters, FilterGroup, flagFilter } from './RailFilters'
+import { ActiveFilters, Check, facetFilters, FilterGroup, FilterMenu, flagFilter } from './RailFilters'
 import { SourcePicker } from './SourcePicker'
 import { useSourceFacet } from './hooks/useSourceFacet'
 import { HiddenNotes } from './HiddenNotes'
@@ -187,6 +187,56 @@ export default function MonstersPage() {
       </p>
     ) : null
 
+  const filterControls = (
+    <>
+      <SourcePicker options={sourceOptions} sources={sources} />
+
+      <FilterGroup title="Challenge" className="bst-group--tight bst-group--levels">
+        <nav aria-label="Challenge" className="bst-group bst-group--tight bst-group--levels">
+          {allShelves.map(({ tier, rows: onShelf }) => {
+            if (tier.id === 'cr-none' && onShelf.length === 0) return null
+            return (
+              <button
+                key={tier.id}
+                type="button"
+                disabled={onShelf.length === 0}
+                onClick={() => jumpTo(tier.id)}
+                className={tier.id === 'cr-none' ? 'bst-plain bst-tier bst-tier--level bst-tier--none' : 'bst-plain bst-tier bst-tier--level'}
+              >
+                <Dot tier={tier} />
+                <span className="bst-spacer">{tier.label}</span>
+                <span className="bst-tier-count">{onShelf.length}</span>
+              </button>
+            )
+          })}
+        </nav>
+      </FilterGroup>
+
+      <FilterGroup title="Moves by" className="bst-group--has" active={moves.selected.size}>
+        {MOVE_MODES.map(mode => (
+          <Check
+            key={mode}
+            label={humanise(mode)}
+            count={rows.filter(m => m.moves.includes(mode)).length}
+            checked={moves.selected.has(mode)}
+            onChange={() => moves.toggle(mode)}
+          />
+        ))}
+      </FilterGroup>
+
+      <FilterGroup title="Has" className="bst-group--has" active={[legendaryOnly, castersOnly].filter(Boolean).length}>
+        <Check label="Legendary actions" count={legendaryCount} checked={legendaryOnly} onChange={setLegendaryOnly} />
+        <Check label="Spellcasting" count={casterCount} checked={castersOnly} onChange={setCastersOnly} />
+      </FilterGroup>
+
+      <FilterGroup title="Type" className="bst-group--has" active={types.selected.size}>
+        {typeOptions.map(([value, count]) => (
+          <Check key={value} label={humanise(value)} count={count} checked={types.selected.has(value)} onChange={() => types.toggle(value)} />
+        ))}
+      </FilterGroup>
+    </>
+  )
+
   return (
     <div ref={paneRef} className={view.layout === 'compact' ? 'bst bst--compact' : 'bst'}>
       {wide ? (
@@ -204,52 +254,7 @@ export default function MonstersPage() {
           <div className="bst-body">
             <aside aria-label="Filters" className="my-dnd-vault__scroll bst-rail bst-rail--filters">
               {search}
-
-              <SourcePicker options={sourceOptions} sources={sources} />
-
-              <FilterGroup title="Challenge" className="bst-group--tight bst-group--levels">
-                <nav aria-label="Challenge" className="bst-group bst-group--tight bst-group--levels">
-                  {allShelves.map(({ tier, rows: onShelf }) => {
-                    if (tier.id === 'cr-none' && onShelf.length === 0) return null
-                    return (
-                      <button
-                        key={tier.id}
-                        type="button"
-                        disabled={onShelf.length === 0}
-                        onClick={() => jumpTo(tier.id)}
-                        className={tier.id === 'cr-none' ? 'bst-plain bst-tier bst-tier--level bst-tier--none' : 'bst-plain bst-tier bst-tier--level'}
-                      >
-                        <Dot tier={tier} />
-                        <span className="bst-spacer">{tier.label}</span>
-                        <span className="bst-tier-count">{onShelf.length}</span>
-                      </button>
-                    )
-                  })}
-                </nav>
-              </FilterGroup>
-
-              <FilterGroup title="Moves by" className="bst-group--has" active={moves.selected.size}>
-                {MOVE_MODES.map(mode => (
-                  <Check
-                    key={mode}
-                    label={humanise(mode)}
-                    count={rows.filter(m => m.moves.includes(mode)).length}
-                    checked={moves.selected.has(mode)}
-                    onChange={() => moves.toggle(mode)}
-                  />
-                ))}
-              </FilterGroup>
-
-              <FilterGroup title="Has" className="bst-group--has" active={[legendaryOnly, castersOnly].filter(Boolean).length}>
-                <Check label="Legendary actions" count={legendaryCount} checked={legendaryOnly} onChange={setLegendaryOnly} />
-                <Check label="Spellcasting" count={casterCount} checked={castersOnly} onChange={setCastersOnly} />
-              </FilterGroup>
-
-              <FilterGroup title="Type" className="bst-group--has" active={types.selected.size}>
-                {typeOptions.map(([value, count]) => (
-                  <Check key={value} label={humanise(value)} count={count} checked={types.selected.has(value)} onChange={() => types.toggle(value)} />
-                ))}
-              </FilterGroup>
+              {filterControls}
             </aside>
 
             <div ref={scrollerRef} className="my-dnd-vault__scroll bst-shelves">
@@ -308,10 +313,14 @@ export default function MonstersPage() {
               <span className="bst-spacer" />
               {clear}
             </div>
-            {search}
-            <div role="group" aria-label="Moves by">
-              <MoveToggles moves={moves} />
-            </div>
+            <FilterMenu
+              search={search}
+              activeCount={activeFilters.length}
+              activeFilters={activeFilters}
+              onClear={catalog.hasActiveFilters ? catalog.clearFilters : null}
+            >
+              {filterControls}
+            </FilterMenu>
             <nav aria-label="Challenge" className="bst-chipnav">
               {shelves.map(({ tier, rows: onShelf }) => (
                 <button key={tier.id} type="button" className="bst-plain bst-navchip" onClick={() => jumpTo(tier.id)}>
@@ -323,27 +332,49 @@ export default function MonstersPage() {
             </nav>
           </header>
 
-          <div ref={scrollerRef} className="my-dnd-vault__scroll">
+          <div ref={scrollerRef} className={view.layout === 'cards' ? 'my-dnd-vault__scroll bst-shelves bst-shelves--narrow' : 'my-dnd-vault__scroll'}>
             <HiddenNotes hidden={hidden} noun="monster" />
             <ShelfTokenArt shown={catalog.filtered} />
             {body ??
-              shelves.map(({ tier, rows: onShelf }) => (
-                <section key={tier.id} data-shelf={tier.id} aria-labelledby={`shelf-${tier.id}`}>
-                  <h2 id={`shelf-${tier.id}`} className="bst-group-head">
-                    <Dot tier={tier} />
-                    {tier.label}
-                    <span className="bst-group-count">{onShelf.length}</span>
-                  </h2>
-                  {onShelf.map(m => (
-                    <MonsterListRow
-                      key={m.id}
-                      monster={m}
-                      selected={m.id === catalog.selectedId}
-                      onOpen={() => catalog.select(m.id)}
-                    />
-                  ))}
-                </section>
-              ))}
+              (view.layout === 'cards'
+                ? shelves.map(({ tier, rows: onShelf }) => (
+                    <section key={tier.id} data-shelf={tier.id} aria-labelledby={`shelf-${tier.id}`} className="bst-shelf">
+                      <div className="bst-shelf-head">
+                        <Dot tier={tier} large />
+                        <h2 id={`shelf-${tier.id}`} className="bst-shelf-title">
+                          {tier.label}
+                        </h2>
+                        <span className="bst-shelf-when">{tier.when}</span>
+                      </div>
+                      <div className="bst-cards" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+                        {onShelf.map(m => (
+                          <MonsterCard
+                            key={m.id}
+                            monster={m}
+                            selected={m.id === catalog.selectedId}
+                            onOpen={() => catalog.select(m.id)}
+                          />
+                        ))}
+                      </div>
+                    </section>
+                  ))
+                : shelves.map(({ tier, rows: onShelf }) => (
+                    <section key={tier.id} data-shelf={tier.id} aria-labelledby={`shelf-${tier.id}`}>
+                      <h2 id={`shelf-${tier.id}`} className="bst-group-head">
+                        <Dot tier={tier} />
+                        {tier.label}
+                        <span className="bst-group-count">{onShelf.length}</span>
+                      </h2>
+                      {onShelf.map(m => (
+                        <MonsterListRow
+                          key={m.id}
+                          monster={m}
+                          selected={m.id === catalog.selectedId}
+                          onOpen={() => catalog.select(m.id)}
+                        />
+                      ))}
+                    </section>
+                  )))}
           </div>
         </>
       )}
@@ -354,26 +385,6 @@ export default function MonstersPage() {
           <div className="bst-detail">{detail}</div>
         </div>
       )}
-    </div>
-  )
-}
-
-/** The narrow pane's Moves by: FLY → BURROW across, where the rail has checkboxes. Any of the pressed modes matches. */
-function MoveToggles({ moves }: { moves: FacetSet }) {
-  return (
-    <div className="bst-toggle-grid bst-toggle-grid--4">
-      {MOVE_MODES.map(mode => (
-        <button
-          key={mode}
-          type="button"
-          aria-pressed={moves.selected.has(mode)}
-          title={`Moves by ${mode}`}
-          onClick={() => moves.toggle(mode)}
-          className="bst-plain bst-toggle"
-        >
-          {mode.toUpperCase()}
-        </button>
-      ))}
     </div>
   )
 }

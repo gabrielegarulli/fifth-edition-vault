@@ -127,3 +127,75 @@ export function ActiveFilters({ filters, onClear }: { filters: readonly ActiveFi
     </div>
   )
 }
+
+/**
+ * Compact filter dropdown for narrow catalog headers. Pairs the search field
+ * with a `Filters` toggle button on one row and expands the exact same filter
+ * controls used in the wide rail directly beneath it, keeping full filter
+ * parity across pane widths.
+ */
+export function FilterMenu({
+  search,
+  activeCount,
+  activeFilters,
+  onClear,
+  children,
+}: {
+  /** The search input rendered beside the Filters trigger button. */
+  search: ReactNode
+  /** Number of active filter selections shown as a badge on the trigger. */
+  activeCount: number
+  /** Active filter chips rendered inside the expanded panel. */
+  activeFilters: readonly ActiveFilter[]
+  /** Clears all active filters (and search). */
+  onClear: (() => void) | null
+  /** The catalog's filter groups (shared with the wide rail). */
+  children: ReactNode
+}) {
+  const [open, setOpen] = useState(false)
+  const panelId = useId()
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
+
+  const close = () => {
+    setOpen(false)
+    triggerRef.current?.focus()
+  }
+
+  return (
+    <div
+      className="bst-filter-menu"
+      onKeyDown={e => {
+        if (e.key === 'Escape' && open) {
+          e.stopPropagation()
+          close()
+        }
+      }}
+    >
+      <div className="bst-narrow-bar">
+        {search}
+        <button
+          ref={triggerRef}
+          type="button"
+          aria-expanded={open}
+          aria-controls={open ? panelId : undefined}
+          onClick={() => setOpen(o => !o)}
+          className="bst-plain bst-filter-trigger"
+        >
+          <Icon name="sliders-horizontal" className="bst-filter-icon" />
+          <span>Filters</span>
+          {activeCount > 0 ? <span className="bst-filter-badge">{activeCount}</span> : null}
+          <Icon name="chevron-down" className="bst-fold-icon" />
+        </button>
+      </div>
+
+      {open ? (
+        <div id={panelId} role="region" aria-label="Filters" className="my-dnd-vault__scroll bst-filter-panel">
+          {activeFilters.length > 0 || onClear ? (
+            <ActiveFilters filters={activeFilters} onClear={onClear} />
+          ) : null}
+          {children}
+        </div>
+      ) : null}
+    </div>
+  )
+}

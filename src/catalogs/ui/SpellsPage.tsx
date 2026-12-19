@@ -15,8 +15,8 @@ import {
 import { useCompendium } from '../../compendium/host'
 import type { SpellRow } from '../../compendium'
 import { useCatalogPage } from './hooks/useCatalogPage'
-import { useElementWidth, useFacetSet, type FacetSet, useCatalogRows } from '../../platform/host'
-import { ActiveFilters, Check, facetFilters, FilterGroup, flagFilter } from './RailFilters'
+import { useElementWidth, useFacetSet, useCatalogRows } from '../../platform/host'
+import { ActiveFilters, Check, facetFilters, FilterGroup, FilterMenu, flagFilter } from './RailFilters'
 import { SourcePicker } from './SourcePicker'
 import { useSourceFacet } from './hooks/useSourceFacet'
 import { SpellCatalogDetail } from './SpellCatalogDetail'
@@ -209,6 +209,79 @@ export default function SpellsPage() {
       </p>
     ) : null
 
+  const filterControls = (
+    <>
+      <SourcePicker options={sourceOptions} sources={sources} />
+
+      <FilterGroup title="Level" className="bst-group--tight bst-group--levels">
+        <nav aria-label="Level" className="bst-group bst-group--tight bst-group--levels">
+          {allShelves.map(({ shelf, rows: onShelf }) => {
+            if (shelf.level < 0 && onShelf.length === 0) return null
+            return (
+              <button
+                key={shelf.id}
+                type="button"
+                disabled={onShelf.length === 0}
+                onClick={() => jumpTo(shelf.id)}
+                className="bst-plain bst-tier bst-tier--level"
+              >
+                <Dot shelf={shelf} />
+                <span className="bst-spacer">{shelf.railLabel}</span>
+                <span className="bst-tier-count">{onShelf.length}</span>
+              </button>
+            )
+          })}
+        </nav>
+      </FilterGroup>
+
+      <FilterGroup title="Cast as" className="bst-group--has" active={castAs.selected.size}>
+        {CAST_AS.map(c => (
+          <Check
+            key={c.id}
+            label={c.label}
+            count={rows.filter(s => castAsOf(s.castingTime) === c.id).length}
+            checked={castAs.selected.has(c.id)}
+            onChange={() => castAs.toggle(c.id)}
+          />
+        ))}
+      </FilterGroup>
+
+      <FilterGroup title="Has" className="bst-group--has" active={[concOnly, ritualOnly, damageOnly].filter(Boolean).length}>
+        <Check label="Concentration" count={concCount} checked={concOnly} onChange={setConcOnly} />
+        <Check label="Ritual" count={ritualCount} checked={ritualOnly} onChange={setRitualOnly} />
+        <Check label="Rolls damage" count={damageCount} checked={damageOnly} onChange={setDamageOnly} />
+      </FilterGroup>
+
+      <FilterGroup title="School" className="bst-group--levels" active={schools.selected.size}>
+        {schoolOptions.map(([value, count]) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={schools.selected.has(value)}
+            title={value}
+            onClick={() => schools.toggle(value)}
+            className="bst-plain bst-tier bst-tier--level bst-tier--school"
+          >
+            <SchoolIcon school={value} size="xs" />
+            <span className="bst-spacer bst-tier-name">{value}</span>
+            <span className="bst-tier-count">{count}</span>
+          </button>
+        ))}
+      </FilterGroup>
+
+      <FilterGroup title="Class" active={className ? 1 : 0}>
+        <select aria-label="Class" value={className} onChange={e => setClassName(e.target.value)} className="bst-select">
+          <option value="">All {classOptions.length} classes</option>
+          {classOptions.map(([value, count]) => (
+            <option key={value} value={value}>
+              {value} ({count})
+            </option>
+          ))}
+        </select>
+      </FilterGroup>
+    </>
+  )
+
   return (
     <div ref={paneRef} className={view.layout === 'compact' ? 'bst bst--compact' : 'bst'}>
       {wide ? (
@@ -226,75 +299,7 @@ export default function SpellsPage() {
           <div className="bst-body">
             <aside aria-label="Filters" className="my-dnd-vault__scroll bst-rail bst-rail--filters">
               {search}
-
-              <SourcePicker options={sourceOptions} sources={sources} />
-
-              <FilterGroup title="Level" className="bst-group--tight bst-group--levels">
-                <nav aria-label="Level" className="bst-group bst-group--tight bst-group--levels">
-                  {allShelves.map(({ shelf, rows: onShelf }) => {
-                    if (shelf.level < 0 && onShelf.length === 0) return null
-                    return (
-                      <button
-                        key={shelf.id}
-                        type="button"
-                        disabled={onShelf.length === 0}
-                        onClick={() => jumpTo(shelf.id)}
-                        className="bst-plain bst-tier bst-tier--level"
-                      >
-                        <Dot shelf={shelf} />
-                        <span className="bst-spacer">{shelf.railLabel}</span>
-                        <span className="bst-tier-count">{onShelf.length}</span>
-                      </button>
-                    )
-                  })}
-                </nav>
-              </FilterGroup>
-
-              <FilterGroup title="Cast as" className="bst-group--has" active={castAs.selected.size}>
-                {CAST_AS.map(c => (
-                  <Check
-                    key={c.id}
-                    label={c.label}
-                    count={rows.filter(s => castAsOf(s.castingTime) === c.id).length}
-                    checked={castAs.selected.has(c.id)}
-                    onChange={() => castAs.toggle(c.id)}
-                  />
-                ))}
-              </FilterGroup>
-
-              <FilterGroup title="Has" className="bst-group--has" active={[concOnly, ritualOnly, damageOnly].filter(Boolean).length}>
-                <Check label="Concentration" count={concCount} checked={concOnly} onChange={setConcOnly} />
-                <Check label="Ritual" count={ritualCount} checked={ritualOnly} onChange={setRitualOnly} />
-                <Check label="Rolls damage" count={damageCount} checked={damageOnly} onChange={setDamageOnly} />
-              </FilterGroup>
-
-              <FilterGroup title="School" className="bst-group--levels" active={schools.selected.size}>
-                {schoolOptions.map(([value, count]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    aria-pressed={schools.selected.has(value)}
-                    title={value}
-                    onClick={() => schools.toggle(value)}
-                    className="bst-plain bst-tier bst-tier--level bst-tier--school"
-                  >
-                    <SchoolIcon school={value} size="xs" />
-                    <span className="bst-spacer bst-tier-name">{value}</span>
-                    <span className="bst-tier-count">{count}</span>
-                  </button>
-                ))}
-              </FilterGroup>
-
-              <FilterGroup title="Class" active={className ? 1 : 0}>
-                <select aria-label="Class" value={className} onChange={e => setClassName(e.target.value)} className="bst-select">
-                  <option value="">All {classOptions.length} classes</option>
-                  {classOptions.map(([value, count]) => (
-                    <option key={value} value={value}>
-                      {value} ({count})
-                    </option>
-                  ))}
-                </select>
-              </FilterGroup>
+              {filterControls}
             </aside>
 
             <div ref={scrollerRef} className="my-dnd-vault__scroll bst-shelves bst-shelves--spells">
@@ -347,10 +352,14 @@ export default function SpellsPage() {
               <span className="bst-spacer" />
               {clear}
             </div>
-            {search}
-            <div role="group" aria-label="Cast as">
-              <CastAsToggles castAs={castAs} />
-            </div>
+            <FilterMenu
+              search={search}
+              activeCount={activeFilters.length}
+              activeFilters={activeFilters}
+              onClear={catalog.hasActiveFilters ? catalog.clearFilters : null}
+            >
+              {filterControls}
+            </FilterMenu>
             <nav aria-label="Level" className="bst-chipnav">
               {shelves.map(({ shelf, rows: onShelf }) => (
                 <button
@@ -367,21 +376,38 @@ export default function SpellsPage() {
             </nav>
           </header>
 
-          <div ref={scrollerRef} className="my-dnd-vault__scroll">
+          <div ref={scrollerRef} className={view.layout === 'cards' ? 'my-dnd-vault__scroll bst-shelves bst-shelves--narrow' : 'my-dnd-vault__scroll'}>
             <HiddenNotes hidden={hidden} noun="spell" />
             {body ??
-              shelves.map(({ shelf, rows: onShelf }) => (
-                <section key={shelf.id} data-shelf={shelf.id} aria-labelledby={`shelf-${shelf.id}`}>
-                  <h2 id={`shelf-${shelf.id}`} className="bst-group-head">
-                    <Dot shelf={shelf} />
-                    {shelf.label}
-                    <span className="bst-group-count">{onShelf.length}</span>
-                  </h2>
-                  {onShelf.map(s => (
-                    <SpellListRow key={s.id} spell={s} selected={s.id === catalog.selectedId} onOpen={() => catalog.select(s.id)} />
-                  ))}
-                </section>
-              ))}
+              (view.layout === 'cards'
+                ? shelves.map(({ shelf, rows: onShelf }) => (
+                    <section key={shelf.id} data-shelf={shelf.id} aria-labelledby={`shelf-${shelf.id}`} className="bst-shelf">
+                      <div className="bst-shelf-head">
+                        <Dot shelf={shelf} large />
+                        <h2 id={`shelf-${shelf.id}`} className="bst-shelf-title">
+                          {shelf.label}
+                        </h2>
+                        <span className="bst-shelf-when">{spellShelfWhen(shelf, onShelf.length)}</span>
+                      </div>
+                      <div className="bst-cards" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+                        {onShelf.map(s => (
+                          <SpellCard key={s.id} spell={s} selected={s.id === catalog.selectedId} onOpen={() => catalog.select(s.id)} />
+                        ))}
+                      </div>
+                    </section>
+                  ))
+                : shelves.map(({ shelf, rows: onShelf }) => (
+                    <section key={shelf.id} data-shelf={shelf.id} aria-labelledby={`shelf-${shelf.id}`}>
+                      <h2 id={`shelf-${shelf.id}`} className="bst-group-head">
+                        <Dot shelf={shelf} />
+                        {shelf.label}
+                        <span className="bst-group-count">{onShelf.length}</span>
+                      </h2>
+                      {onShelf.map(s => (
+                        <SpellListRow key={s.id} spell={s} selected={s.id === catalog.selectedId} onOpen={() => catalog.select(s.id)} />
+                      ))}
+                    </section>
+                  )))}
           </div>
         </>
       )}
@@ -398,26 +424,6 @@ export default function SpellsPage() {
 
 /** A spell that rolls damage: dice in its note, or a damage type when the dice are prose. */
 const rollsDamage = (s: SpellRow): boolean => !!s.damageDice || s.damageTypes.length > 0
-
-/** The narrow pane's Cast as: four toggles across, where the rail has checkboxes. Any of the pressed ways matches. */
-function CastAsToggles({ castAs }: { castAs: FacetSet }) {
-  return (
-    <div className="bst-toggle-grid bst-toggle-grid--4">
-      {CAST_AS.map(c => (
-        <button
-          key={c.id}
-          type="button"
-          aria-pressed={castAs.selected.has(c.id)}
-          title={`Cast as ${c.label.toLowerCase()}`}
-          onClick={() => castAs.toggle(c.id)}
-          className="bst-plain bst-toggle"
-        >
-          {c.short}
-        </button>
-      ))}
-    </div>
-  )
-}
 
 function Dot({ shelf, large = false, small = false }: { shelf: LevelShelf; large?: boolean; small?: boolean }) {
   const size = large ? ' bst-dot--lg' : small ? ' bst-dot--sm' : ''

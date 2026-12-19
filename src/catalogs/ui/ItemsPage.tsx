@@ -12,7 +12,7 @@ import { useCatalogPage } from './hooks/useCatalogPage'
 import { useElementWidth, useFacetSet, useCatalogRows } from '../../platform/host'
 import { ItemCatalogDetail } from './ItemCatalogDetail'
 import { KindDot, MundaneCard, MundaneListRow, WeaponTable } from './ItemCards'
-import { ActiveFilters, Check, facetFilters, FilterGroup } from './RailFilters'
+import { ActiveFilters, Check, facetFilters, FilterGroup, FilterMenu } from './RailFilters'
 import { SourcePicker } from './SourcePicker'
 import { useSourceFacet } from './hooks/useSourceFacet'
 import { HiddenNotes } from './HiddenNotes'
@@ -184,6 +184,60 @@ export default function ItemsPage() {
     )
   }
 
+  const filterControls = (
+    <>
+      <SourcePicker options={sourceOptions} sources={sources} />
+
+      <FilterGroup title="Kind" className="bst-group--tight bst-group--levels" active={kinds.selected.size}>
+        {everyKind.map(({ shelf, rows: ofKind }) => {
+          if (ofKind.length === 0) return null
+          const shown = allShelves.find(s => s.shelf.id === shelf.id)?.rows.length ?? 0
+          return (
+            <button
+              key={shelf.id}
+              type="button"
+              aria-pressed={kinds.selected.has(shelf.id)}
+              onClick={() => kinds.toggle(shelf.id)}
+              className="bst-plain bst-tier bst-tier--level"
+            >
+              <KindDot shelf={shelf} />
+              <span className="bst-spacer" title={shelf.label}>
+                {shelf.chipLabel}
+              </span>
+              <span className="bst-tier-count">{shown}</span>
+            </button>
+          )
+        })}
+      </FilterGroup>
+
+      <FilterGroup title="Weapon" className="bst-group--has" active={categories.selected.size}>
+        {(['simple', 'martial'] as const).map(cat => (
+          <Check
+            key={cat}
+            label={humanise(cat)}
+            count={weaponCount(cat)}
+            checked={categories.selected.has(cat)}
+            onChange={() => categories.toggle(cat)}
+          />
+        ))}
+      </FilterGroup>
+
+      {masteryOptions.length > 0 && (
+        <FilterGroup title="Mastery" className="bst-group--has" active={masteries.selected.size}>
+          {masteryOptions.map(([value, count]) => (
+            <Check key={value} label={value} count={count} checked={masteries.selected.has(value)} onChange={() => masteries.toggle(value)} />
+          ))}
+        </FilterGroup>
+      )}
+
+      <FilterGroup title="Property" className="bst-group--has" active={properties.selected.size}>
+        {PROPERTY_FILTERS.filter(p => propertyCount(p) > 0).map(p => (
+          <Check key={p} label={p} count={propertyCount(p)} checked={properties.selected.has(p)} onChange={() => properties.toggle(p)} />
+        ))}
+      </FilterGroup>
+    </>
+  )
+
   return (
     <div ref={paneRef} className={view.layout === 'compact' ? 'bst bst--compact' : 'bst'}>
       {wide ? (
@@ -201,56 +255,7 @@ export default function ItemsPage() {
           <div className="bst-body">
             <aside aria-label="Filters" className="my-dnd-vault__scroll bst-rail bst-rail--filters">
               {search}
-
-              <SourcePicker options={sourceOptions} sources={sources} />
-
-              <FilterGroup title="Kind" className="bst-group--tight bst-group--levels" active={kinds.selected.size}>
-                {everyKind.map(({ shelf, rows: ofKind }) => {
-                  if (ofKind.length === 0) return null
-                  const shown = allShelves.find(s => s.shelf.id === shelf.id)?.rows.length ?? 0
-                  return (
-                    <button
-                      key={shelf.id}
-                      type="button"
-                      aria-pressed={kinds.selected.has(shelf.id)}
-                      onClick={() => kinds.toggle(shelf.id)}
-                      className="bst-plain bst-tier bst-tier--level"
-                    >
-                      <KindDot shelf={shelf} />
-                      <span className="bst-spacer" title={shelf.label}>
-                        {shelf.chipLabel}
-                      </span>
-                      <span className="bst-tier-count">{shown}</span>
-                    </button>
-                  )
-                })}
-              </FilterGroup>
-
-              <FilterGroup title="Weapon" className="bst-group--has" active={categories.selected.size}>
-                {(['simple', 'martial'] as const).map(cat => (
-                  <Check
-                    key={cat}
-                    label={humanise(cat)}
-                    count={weaponCount(cat)}
-                    checked={categories.selected.has(cat)}
-                    onChange={() => categories.toggle(cat)}
-                  />
-                ))}
-              </FilterGroup>
-
-              {masteryOptions.length > 0 && (
-                <FilterGroup title="Mastery" className="bst-group--has" active={masteries.selected.size}>
-                  {masteryOptions.map(([value, count]) => (
-                    <Check key={value} label={value} count={count} checked={masteries.selected.has(value)} onChange={() => masteries.toggle(value)} />
-                  ))}
-                </FilterGroup>
-              )}
-
-              <FilterGroup title="Property" className="bst-group--has" active={properties.selected.size}>
-                {PROPERTY_FILTERS.filter(p => propertyCount(p) > 0).map(p => (
-                  <Check key={p} label={p} count={propertyCount(p)} checked={properties.selected.has(p)} onChange={() => properties.toggle(p)} />
-                ))}
-              </FilterGroup>
+              {filterControls}
             </aside>
 
             <div ref={scrollerRef} className="my-dnd-vault__scroll bst-shelves bst-shelves--spells">
@@ -298,13 +303,14 @@ export default function ItemsPage() {
               <span className="bst-spacer" />
               {clear}
             </div>
-            {search}
-            <div role="group" aria-label="Narrow to" className="bst-toggle-grid bst-toggle-grid--4">
-              <Toggle label="SIMPLE" on={categories.selected.has('simple')} onClick={() => categories.toggle('simple')} />
-              <Toggle label="MARTIAL" on={categories.selected.has('martial')} onClick={() => categories.toggle('martial')} />
-              <Toggle label="ARMOR" on={kinds.selected.has('armor')} onClick={() => kinds.toggle('armor')} />
-              <Toggle label="TOOLS" on={kinds.selected.has('tools')} onClick={() => kinds.toggle('tools')} />
-            </div>
+            <FilterMenu
+              search={search}
+              activeCount={activeFilters.length}
+              activeFilters={activeFilters}
+              onClear={catalog.hasActiveFilters ? catalog.clearFilters : null}
+            >
+              {filterControls}
+            </FilterMenu>
             <nav aria-label="Kind" className="bst-chipnav">
               {shelves.map(({ shelf, rows: onShelf }) => (
                 <button
@@ -321,21 +327,38 @@ export default function ItemsPage() {
             </nav>
           </header>
 
-          <div ref={scrollerRef} className="my-dnd-vault__scroll">
+          <div ref={scrollerRef} className={view.layout === 'cards' ? 'my-dnd-vault__scroll bst-shelves bst-shelves--narrow' : 'my-dnd-vault__scroll'}>
             <HiddenNotes hidden={hidden} noun="item" />
             {body ??
-              shelves.map(({ shelf, rows: onShelf }) => (
-                <section key={shelf.id} data-shelf={shelf.id} aria-labelledby={`shelf-${shelf.id}`}>
-                  <h2 id={`shelf-${shelf.id}`} className="bst-group-head">
-                    <KindDot shelf={shelf} />
-                    {shelf.label}
-                    <span className="bst-group-count">{onShelf.length}</span>
-                  </h2>
-                  {onShelf.map(i => (
-                    <MundaneListRow key={i.id} item={i} selected={i.id === catalog.selectedId} onOpen={() => catalog.select(i.id)} />
-                  ))}
-                </section>
-              ))}
+              (view.layout === 'cards'
+                ? shelves.map(({ shelf, rows: onShelf }) => (
+                    <section key={shelf.id} data-shelf={shelf.id} aria-labelledby={`shelf-${shelf.id}`} className="bst-shelf">
+                      <div className="bst-shelf-head">
+                        <KindDot shelf={shelf} large />
+                        <h2 id={`shelf-${shelf.id}`} className="bst-shelf-title">
+                          {shelf.label}
+                        </h2>
+                        <span className="bst-shelf-when">{shelf.when}</span>
+                      </div>
+                      <div className="bst-cards" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+                        {onShelf.map(i => (
+                          <MundaneCard key={i.id} item={i} selected={i.id === catalog.selectedId} onOpen={() => catalog.select(i.id)} />
+                        ))}
+                      </div>
+                    </section>
+                  ))
+                : shelves.map(({ shelf, rows: onShelf }) => (
+                    <section key={shelf.id} data-shelf={shelf.id} aria-labelledby={`shelf-${shelf.id}`}>
+                      <h2 id={`shelf-${shelf.id}`} className="bst-group-head">
+                        <KindDot shelf={shelf} />
+                        {shelf.label}
+                        <span className="bst-group-count">{onShelf.length}</span>
+                      </h2>
+                      {onShelf.map(i => (
+                        <MundaneListRow key={i.id} item={i} selected={i.id === catalog.selectedId} onOpen={() => catalog.select(i.id)} />
+                      ))}
+                    </section>
+                  )))}
           </div>
         </>
       )}
@@ -346,14 +369,6 @@ export default function ItemsPage() {
         </div>
       )}
     </div>
-  )
-}
-
-function Toggle({ label, on, onClick }: { label: string; on: boolean; onClick: () => void }) {
-  return (
-    <button type="button" aria-pressed={on} className="bst-plain bst-toggle" onClick={onClick}>
-      {label}
-    </button>
   )
 }
 

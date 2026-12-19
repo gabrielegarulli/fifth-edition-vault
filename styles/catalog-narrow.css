@@ -2,6 +2,101 @@
 
 /* --- the narrow pane ------------------------------------------------------ */
 
+.my-dnd-vault .bst-shelves--narrow {
+  gap: 20px;
+  padding: 14px 16px;
+}
+
+.my-dnd-vault .bst-filter-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.my-dnd-vault .bst-narrow-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.my-dnd-vault .bst-narrow-bar .bst-search {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+.my-dnd-vault .bst-filter-trigger {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--bst-control-line);
+  background: var(--bst-surface);
+  color: var(--bst-text);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.my-dnd-vault .bst-filter-trigger:hover {
+  border-color: var(--bst-line-strong);
+}
+.my-dnd-vault .bst-filter-trigger[aria-expanded='true'] {
+  border-color: var(--bst-accent);
+  background: var(--bst-accent-tint);
+  color: var(--bst-accent-text);
+}
+.my-dnd-vault .bst-filter-trigger[aria-expanded='true'] .bst-fold-icon {
+  transform: rotate(180deg);
+}
+.my-dnd-vault .bst-filter-icon {
+  display: flex;
+  flex: none;
+}
+.my-dnd-vault .bst-filter-icon .svg-icon {
+  width: 15px;
+  height: 15px;
+}
+.my-dnd-vault .bst-filter-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--bst-accent);
+  color: var(--bst-on-accent);
+  font-family: var(--bst-mono);
+  font-size: 11px;
+  font-weight: 600;
+}
+.my-dnd-vault .bst-filter-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: min(60vh, 420px);
+  padding: 12px;
+  overflow-y: auto;
+  border-radius: 8px;
+  border: 1px solid var(--bst-line);
+  background: var(--bst-sunken);
+}
+.my-dnd-vault .bst-filter-panel .bst-group {
+  gap: 6px;
+}
+.my-dnd-vault .bst-filter-panel .bst-tier {
+  min-height: 32px;
+}
+.my-dnd-vault .bst-filter-panel .bst-check {
+  min-height: 28px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .my-dnd-vault .bst-filter-trigger .bst-fold-icon {
+    transition: none;
+  }
+}
+
 .my-dnd-vault .bst-chipnav {
   display: flex;
   gap: 6px;

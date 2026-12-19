@@ -57,7 +57,7 @@ export const DEFAULT_LOOK: LookSettings = {
 }
 
 /** How a catalog lays its rows out. A page offers only the layouts it draws. */
-export type PageLayout = 'cards' | 'compact'
+export type PageLayout = 'adaptive' | 'cards' | 'compact'
 
 /** One page's own settings, opened from the button in its header. */
 export interface PageSettings {
@@ -166,7 +166,7 @@ export function mergePages(stored: unknown): PagesSettings {
 
 function cleanPage(raw: Record<string, unknown>): PageSettings {
   const page: PageSettings = {}
-  if (raw.layout === 'cards' || raw.layout === 'compact') page.layout = raw.layout
+  if (raw.layout === 'adaptive' || raw.layout === 'cards' || raw.layout === 'compact') page.layout = raw.layout
   if (Array.isArray(raw.show)) page.show = raw.show.filter((v): v is string => typeof v === 'string')
   if (typeof raw.sort === 'string' && raw.sort) page.sort = raw.sort
   if (raw.rememberFilters === true) {

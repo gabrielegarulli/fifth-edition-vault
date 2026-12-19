@@ -8,10 +8,10 @@ import { ABILITY_LABELS } from '../../compendium'
 import { useCompendium } from '../../compendium/host'
 import type { FeatRow } from '../../compendium'
 import { useCatalogPage } from './hooks/useCatalogPage'
-import { useElementWidth, useCatalogRows, useFacetSet, type FacetSet } from '../../platform/host'
+import { useElementWidth, useCatalogRows, useFacetSet } from '../../platform/host'
 import { FeatCard, FeatListRow } from './FeatCards'
 import { FeatDetail } from './FeatDetail'
-import { ActiveFilters, Check, facetFilters, FilterGroup, flagFilter } from './RailFilters'
+import { ActiveFilters, Check, facetFilters, FilterGroup, FilterMenu, flagFilter } from './RailFilters'
 import { SourcePicker } from './SourcePicker'
 import { useSourceFacet } from './hooks/useSourceFacet'
 import { HiddenNotes } from './HiddenNotes'
@@ -164,6 +164,58 @@ export default function FeatsPage() {
 
   const detail = selected ? <FeatDetail feat={selected} onClose={() => catalog.select(null)} /> : null
 
+  const filterControls = (
+    <>
+      <SourcePicker options={sourceOptions} sources={sources} />
+
+      <FilterGroup title="Raises" className="bst-group--has" active={raises.selected.size}>
+        {ABILITY_LABELS.map(a => (
+          <Check
+            key={a.key}
+            label={a.label}
+            count={rows.filter(f => f.abilities.includes(a.key)).length}
+            checked={raises.selected.has(a.key)}
+            onChange={() => raises.toggle(a.key)}
+          />
+        ))}
+      </FilterGroup>
+
+      <FilterGroup title="Kind" className="bst-group--tight bst-group--levels">
+        <nav aria-label="Kind" className="bst-group bst-group--tight bst-group--levels">
+          {SHELVES.map(shelf => {
+            const count = shelves.find(s => s.shelf.id === shelf.id)?.rows.length ?? 0
+            if (shelf.id === 'other' && count === 0) return null
+            return (
+              <button
+                key={shelf.id}
+                type="button"
+                disabled={count === 0}
+                onClick={() => jumpTo(shelf.id)}
+                className="bst-plain bst-tier bst-tier--level"
+              >
+                <Dot shelf={shelf} />
+                <span className="bst-spacer">{shelf.label}</span>
+                <span className="bst-tier-count">{count}</span>
+              </button>
+            )
+          })}
+        </nav>
+      </FilterGroup>
+
+      <FilterGroup title="On the sheet" active={fullOnly ? 1 : 0}>
+        <label className="bst-check bst-check--top">
+          <input
+            type="checkbox"
+            className="bst-checkbox"
+            checked={fullOnly}
+            onChange={e => setFullOnly(e.target.checked)}
+          />
+          Only feats the sheet fully applies
+        </label>
+      </FilterGroup>
+    </>
+  )
+
   return (
     <div ref={paneRef} className={view.layout === 'compact' ? 'bst bst--compact' : 'bst'}>
       {wide ? (
@@ -181,54 +233,7 @@ export default function FeatsPage() {
           <div className="bst-body">
             <aside aria-label="Filters" className="my-dnd-vault__scroll bst-rail bst-rail--filters">
               {search}
-
-              <SourcePicker options={sourceOptions} sources={sources} />
-
-              <FilterGroup title="Raises" className="bst-group--has" active={raises.selected.size}>
-                {ABILITY_LABELS.map(a => (
-                  <Check
-                    key={a.key}
-                    label={a.label}
-                    count={rows.filter(f => f.abilities.includes(a.key)).length}
-                    checked={raises.selected.has(a.key)}
-                    onChange={() => raises.toggle(a.key)}
-                  />
-                ))}
-              </FilterGroup>
-
-              <FilterGroup title="Kind" className="bst-group--tight bst-group--levels">
-                <nav aria-label="Kind" className="bst-group bst-group--tight bst-group--levels">
-                  {SHELVES.map(shelf => {
-                    const count = shelves.find(s => s.shelf.id === shelf.id)?.rows.length ?? 0
-                    if (shelf.id === 'other' && count === 0) return null
-                    return (
-                      <button
-                        key={shelf.id}
-                        type="button"
-                        disabled={count === 0}
-                        onClick={() => jumpTo(shelf.id)}
-                        className="bst-plain bst-tier bst-tier--level"
-                      >
-                        <Dot shelf={shelf} />
-                        <span className="bst-spacer">{shelf.label}</span>
-                        <span className="bst-tier-count">{count}</span>
-                      </button>
-                    )
-                  })}
-                </nav>
-              </FilterGroup>
-
-              <FilterGroup title="On the sheet" active={fullOnly ? 1 : 0}>
-                <label className="bst-check bst-check--top">
-                  <input
-                    type="checkbox"
-                    className="bst-checkbox"
-                    checked={fullOnly}
-                    onChange={e => setFullOnly(e.target.checked)}
-                  />
-                  Only feats the sheet fully applies
-                </label>
-              </FilterGroup>
+              {filterControls}
             </aside>
 
             <div ref={scrollerRef} className="my-dnd-vault__scroll bst-shelves">
@@ -286,10 +291,14 @@ export default function FeatsPage() {
               <span className="bst-spacer" />
               {clear}
             </div>
-            {search}
-            <div role="group" aria-label="Raises">
-              <RaisesToggles raises={raises} />
-            </div>
+            <FilterMenu
+              search={search}
+              activeCount={activeFilters.length}
+              activeFilters={activeFilters}
+              onClear={catalog.hasActiveFilters ? catalog.clearFilters : null}
+            >
+              {filterControls}
+            </FilterMenu>
             <nav aria-label="Kind" className="bst-chipnav">
               {shelves.map(({ shelf }) => (
                 <button key={shelf.id} type="button" className="bst-plain bst-navchip" onClick={() => jumpTo(shelf.id)}>
@@ -300,26 +309,48 @@ export default function FeatsPage() {
             </nav>
           </header>
 
-          <div ref={scrollerRef} className="my-dnd-vault__scroll">
+          <div ref={scrollerRef} className={view.layout === 'cards' ? 'my-dnd-vault__scroll bst-shelves bst-shelves--narrow' : 'my-dnd-vault__scroll'}>
             <HiddenNotes hidden={hidden} noun="feat" />
             {body ??
-              shelves.map(({ shelf, rows: onShelf }) => (
-                <section key={shelf.id} data-shelf={shelf.id} aria-labelledby={`shelf-${shelf.id}`}>
-                  <h2 id={`shelf-${shelf.id}`} className="bst-group-head">
-                    <Dot shelf={shelf} />
-                    {shelf.label}
-                    <span className="bst-group-count">{onShelf.length}</span>
-                  </h2>
-                  {onShelf.map(feat => (
-                    <FeatListRow
-                      key={feat.id}
-                      feat={feat}
-                      selected={feat.id === catalog.selectedId}
-                      onOpen={() => catalog.select(feat.id)}
-                    />
-                  ))}
-                </section>
-              ))}
+              (view.layout === 'cards'
+                ? shelves.map(({ shelf, rows: onShelf }) => (
+                    <section key={shelf.id} data-shelf={shelf.id} aria-labelledby={`shelf-${shelf.id}`} className="bst-shelf">
+                      <div className="bst-shelf-head">
+                        <Dot shelf={shelf} large />
+                        <h2 id={`shelf-${shelf.id}`} className="bst-shelf-title">
+                          {shelf.label}
+                        </h2>
+                        <span className="bst-shelf-when">{shelf.when}</span>
+                      </div>
+                      <div className="bst-cards" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+                        {onShelf.map(feat => (
+                          <FeatCard
+                            key={feat.id}
+                            feat={feat}
+                            selected={feat.id === catalog.selectedId}
+                            onOpen={() => catalog.select(feat.id)}
+                          />
+                        ))}
+                      </div>
+                    </section>
+                  ))
+                : shelves.map(({ shelf, rows: onShelf }) => (
+                    <section key={shelf.id} data-shelf={shelf.id} aria-labelledby={`shelf-${shelf.id}`}>
+                      <h2 id={`shelf-${shelf.id}`} className="bst-group-head">
+                        <Dot shelf={shelf} />
+                        {shelf.label}
+                        <span className="bst-group-count">{onShelf.length}</span>
+                      </h2>
+                      {onShelf.map(feat => (
+                        <FeatListRow
+                          key={feat.id}
+                          feat={feat}
+                          selected={feat.id === catalog.selectedId}
+                          onOpen={() => catalog.select(feat.id)}
+                        />
+                      ))}
+                    </section>
+                  )))}
           </div>
         </>
       )}
@@ -330,26 +361,6 @@ export default function FeatsPage() {
           <div className="bst-detail">{detail}</div>
         </div>
       )}
-    </div>
-  )
-}
-
-/** The narrow pane's Raises: STR → CHA across, where the rail has checkboxes. Any of the pressed scores matches. */
-function RaisesToggles({ raises }: { raises: FacetSet }) {
-  return (
-    <div className="bst-toggle-grid bst-toggle-grid--6">
-      {ABILITY_LABELS.map(a => (
-        <button
-          key={a.key}
-          type="button"
-          aria-pressed={raises.selected.has(a.key)}
-          title={`Raises ${a.label}`}
-          onClick={() => raises.toggle(a.key)}
-          className="bst-plain bst-toggle"
-        >
-          {a.short}
-        </button>
-      ))}
     </div>
   )
 }
