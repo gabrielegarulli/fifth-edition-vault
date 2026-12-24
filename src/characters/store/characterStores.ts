@@ -3,7 +3,18 @@ import { createCharacterStore } from './characters'
 import { createInventory } from './inventory'
 import { fromYaml, type StateVault } from '../../platform'
 import { createVitals } from './vitals'
-import { readSheetFromNote, type SheetRules } from '../../characterModel'
+import { DEFAULT_CAMPAIGN_RULES } from '../../campaign'
+import { type InventoryCatalogs, prepareOverlay, readSheetFromNote, type SheetRules } from '../../characterModel'
+
+/**
+ * What the stores read about items: the names the Atlas mirror writes
+ * (MYDND-388), and `source`, the item notes' fences, which is where a worn
+ * item's effects are (MYDND-449). Without `source` a vitals write counts hit
+ * points as if nothing were worn, and an inventory write that takes worn gear
+ * out of the bag counts the armour still on at no AC (MYDND-455), so a host
+ * that writes either gives it.
+ */
+export type StoreCatalogs = MirrorCatalogs & Pick<InventoryCatalogs, 'source'>
 
 /**
  * The three stores that write a character note: the sheet, the inventory and
@@ -28,16 +39,21 @@ export function createCharacterStores(
   // The item catalogs, so the Atlas mirror can name what the bag holds only by
   // id (MYDND-388). A host without them still writes the mirror, with each
   // catalog pick under its slug.
-  itemCatalogs?: MirrorCatalogs,
+  itemCatalogs?: StoreCatalogs,
 ) {
   const characterVault = mirroringVault(vault, itemCatalogs)
   return {
     characters: createCharacterStore(characterVault, undefined, characterFolder),
-    inventory: createInventory(characterVault, campaignRules),
+    inventory: createInventory(characterVault, campaignRules, itemCatalogs?.source),
     // The sheet reader is injected rather than imported inside `vitals.ts`,
     // which keeps that module's only YAML dependency the `yaml` package — the
     // state layer parses and serialises with one library in both directions.
-    vitals: createVitals(characterVault, markdown => readSheetFromNote(markdown, fromYaml)),
+    vitals: createVitals(
+      characterVault,
+      markdown => readSheetFromNote(markdown, fromYaml),
+      undefined,
+      markdown => prepareOverlay(markdown, itemCatalogs?.source, undefined, campaignRules?.() ?? DEFAULT_CAMPAIGN_RULES),
+    ),
   }
 }
 

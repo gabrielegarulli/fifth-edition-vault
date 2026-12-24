@@ -69,18 +69,25 @@ export function abilityBonusSources(effects: readonly Record<string, unknown>[])
   ]
 }
 
-/** The effects a bake hands the projection: for a converted character, without the bonuses already inside its scores. */
+/**
+ * The effects a bake hands the projection: for a converted character, without the bonuses already inside its scores.
+ *
+ * A bonus with a `copyKey` is always kept (MYDND-397). It is a repeatable feat's
+ * second or later copy, and a conversion writes one copy of a feat, so it was
+ * taken after the scores were read, though it shares the first one's id.
+ */
 export function effectsToStore(
   json: VaultCharacterJson | null | undefined,
   effects: readonly Record<string, unknown>[],
 ): Array<Record<string, unknown>> {
   if (!scoresAreFinal(json)) return [...effects]
   const ids = finalizedBonusSources(json)
-  if (ids === null) return effects.filter(e => e?.type !== 'ability_score_bonus')
+  const earnedLater = (e: Record<string, unknown>) => e?.type !== 'ability_score_bonus' || Boolean(e.copyKey)
+  if (ids === null) return effects.filter(earnedLater)
   const inFinals = new Set(ids)
   return effects.filter(
     e =>
-      e?.type !== 'ability_score_bonus' ||
+      earnedLater(e) ||
       !inFinals.has(typeof e.sourceFeatureId === 'string' ? e.sourceFeatureId : null),
   )
 }

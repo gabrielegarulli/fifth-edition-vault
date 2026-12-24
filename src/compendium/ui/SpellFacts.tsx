@@ -11,7 +11,7 @@ import {
 import type { SpellFence, SpellRow } from '../model/spells'
 import type { Detail } from '../../platform'
 import { stripPreamble } from '../../platform'
-import { Markdown } from '../../platform/host'
+import { Markdown, ReadFailed } from '../../platform/host'
 
 /**
  * What a spell rolls, who casts it, its three tiles and its components. Apart
@@ -67,17 +67,21 @@ export function SpellText({
   spell,
   detail,
   loading,
+  error,
 }: {
   spell: SpellRow
   detail: Detail<SpellFence> | null
   loading: boolean
+  error: string | null
 }) {
   const prose = detail ? stripPreamble(detail.prose) : ''
   const upcast = upcastLadder(spell)
   const tiers = upcast ? null : cantripLadder(spell)
   return (
     <>
-      {loading ? (
+      {error ? (
+        <ReadFailed error={error} canvas />
+      ) : loading ? (
         <p className="bst-prose">Reading the note…</p>
       ) : prose ? (
         <Markdown markdown={prose} sourcePath={spell.path} className="bst-prose bst-entry-desc bst-spell-prose" />

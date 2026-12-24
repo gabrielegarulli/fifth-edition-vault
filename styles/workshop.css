@@ -253,6 +253,10 @@
   cursor: pointer;
 }
 .my-dnd-vault .bst-hv-move:disabled { opacity: 0.4; cursor: default; }
+/* The page is locked while a harvest is half saved (MYDND-456). */
+.my-dnd-vault .bst-hv-part:disabled,
+.my-dnd-vault .bst-hv-quarry :is(input, select):disabled,
+.my-dnd-vault .bst-hv-seat :is(input, select):disabled { opacity: 0.5; cursor: default; }
 .my-dnd-vault .bst-hv-move--x { color: var(--bst-muted); }
 .my-dnd-vault .bst-hv-line--narrow .bst-hv-move { width: 36px; height: 36px; }
 .my-dnd-vault .bst-hv-before {

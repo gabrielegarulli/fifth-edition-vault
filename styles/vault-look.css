@@ -39,6 +39,7 @@
 }
 
 /* The sheet. It paints the page colour itself, as the root does in the frame. */
+/* The right margin is `VAULT_LOOK_GUTTER` in `app/ui/railState.tsx`: change both. */
 .my-dnd-vault.my-dnd-vault--vault-look .my-dnd-vault__main {
   margin: 0 16px 16px;
   border-radius: 4px;

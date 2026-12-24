@@ -86,9 +86,26 @@ export interface DdbItem {
 }
 
 export interface DdbClass {
+  /** The character's own row for the class, which `classSpells` names. */
+  id?: number | null
   name?: string | null
   level?: number | null
-  definition?: { name?: string | null; hitDice?: number | null; canCastSpells?: boolean | null } | null
+  definition?: {
+    name?: string | null
+    hitDice?: number | null
+    canCastSpells?: boolean | null
+    /**
+     * The class's own slot rules (MYDND-394). `multiClassSpellSlotDivisor` is
+     * measured (MYDND-139); `multiClassSpellSlotRounding` (2 = up) and
+     * `levelSpellSlots` (index = class level) are read as D&D Beyond is
+     * understood to write them, not yet seen in a saved payload.
+     */
+    spellRules?: {
+      multiClassSpellSlotDivisor?: number | null
+      multiClassSpellSlotRounding?: number | null
+      levelSpellSlots?: (readonly (number | null)[] | null)[] | null
+    } | null
+  } | null
   /**
    * An Eldritch Knight's or Arcane Trickster's subclass says `canCastSpells:
    * true` and names its ability, where its class row says `false` (MYDND-139).
@@ -291,7 +308,13 @@ export interface DdbPayload {
   actions?: Record<string, (DdbAction | null)[] | null> | null
   customActions?: (DdbAction | null)[] | null
 
-  classSpells?: ({ spells?: (DdbSpellEntry | null)[] | null } | null)[] | null
+  /**
+   * One bucket per class. `characterClassId` is the `classes[].id` it belongs
+   * to, read as D&D Beyond is understood to write it (MYDND-401): no saved
+   * payload was on disk to measure. Without it a spell's class is worked out
+   * from the lists.
+   */
+  classSpells?: ({ characterClassId?: number | null; spells?: (DdbSpellEntry | null)[] | null } | null)[] | null
   spells?: Record<string, (DdbSpellEntry | null)[] | null> | null
 
   /** Flat, unlike `modifiers` and `spells`. See `DdbFeat` — names only. */

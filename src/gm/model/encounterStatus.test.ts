@@ -45,6 +45,13 @@ const entry: RosterEntry = {
 }
 
 describe('resolveCombatantStatus', () => {
+  it('gives no hit points for a PC whose note could not be read, whatever the encounter copied (MYDND-459)', () => {
+    const pc = makeCombatant({ id: 'pc1', name: 'Gibbs', kind: 'pc', characterId: 'characters/Gibbs.md', hp: 40, maxHp: 40, ac: 17 }) as Combatant
+    const res = resolveCombatantStatus(pc, entry, null, 'EBUSY')
+    expect(res).toMatchObject({ hp: 0, maxHp: 0, down: false, dead: false, synced: false, unread: 'EBUSY' })
+    expect(resolveCombatantStatus(pc, entry, null).unread).toBeNull()
+  })
+
   it('uses live vault-vitals for a PC when entry and vitals are available', () => {
     const pc = makeCombatant({
       id: 'pc1',

@@ -368,6 +368,35 @@ describe('feat mapper: grants', () => {
     expect(benefits.find(b => b.key === 'fey_speech')?.effects).toEqual([{ type: 'language_proficiency', language: 'Sylvan' }])
   })
 
+  it("writes Resilient's save as the ability its increase raised, and Confidence's as nothing (MYDND-397)", async () => {
+    const all = ['str', 'dex', 'con', 'int', 'wis', 'cha']
+    const choose = (from: string[]) => [{ choose: { from, amount: 1 } }]
+    const benefitsFor = async (record: { name: string } & Record<string, unknown>) =>
+      fenceOf((await mapFeat({ source: 'XPHB', category: 'G', ...record })).markdown).benefits
+    const save = { type: 'saving_throw_proficiency', ability: 'feat_choice' }
+
+    const resilient = await benefitsFor({
+      name: 'Resilient',
+      ability: choose(all),
+      savingThrowProficiencies: choose(all),
+      entries: [
+        'You gain the following benefits.',
+        { type: 'entries', name: 'Saving Throw Proficiency', entries: ['You gain saving throw proficiency with the chosen ability.'] },
+      ],
+    })
+    expect(resilient.find(b => b.key === 'saving_throw_proficiency')?.effects).toEqual([save])
+
+    // The same three scores on both lists, and still two questions.
+    const confidence = await benefitsFor({
+      name: 'Confidence',
+      source: 'TLotRR',
+      ability: choose(['int', 'wis', 'cha']),
+      savingThrowProficiencies: choose(['int', 'wis', 'cha']),
+      entries: [{ type: 'list', items: ['You gain proficiency in saving throws using Intelligence, Wisdom, or Charisma (your choice).'] }],
+    })
+    expect(JSON.stringify(confidence)).not.toContain('saving_throw_proficiency')
+  })
+
   it('writes nothing for a spell block with alternatives, as Magic Initiate', async () => {
     const markdown = (await mapFeat({
       name: 'Magic Initiate',

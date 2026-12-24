@@ -1,13 +1,19 @@
 // Rolling at a token: to hit against its AC, the damage, its defences, and
 // what a volley adds up to. Pure; the rolls and the scene are injected.
 
-import { cantripTier } from '../../compendium'
+import { type Defence, type Defences, type DealtPart, type Strike } from '../../characterModel'
+import { cantripTier, statblockAc } from '../../compendium'
 import { extractFence } from '../../platform'
 import type { SaveAbility } from './area'
 import { compact } from './beam'
 import { formatConditionOutcomes, type ConditionOutcome, type OnHitCondition } from './condition'
+import { coverBonus, coverName, type CoverKind } from './cover'
 import { pushLine, type Pushed } from './push'
+import type { TargetSave } from './targetSave'
 import type { AttackKind } from './reaction'
+
+// Moved down to `characterModel` (MYDND-412): a character's note meets a hit as a token does.
+export { afterDefences, type DamageRoll, type DealtPart, type Defence, type Defences, type Strike } from '../../characterModel'
 
 /**
  * A spell that attacks, one roll per beam (MYDND-172).
@@ -21,7 +27,8 @@ import type { AttackKind } from './reaction'
  * prose, and the prose differs per spell. Only spells with a bolt reach this at
  * all (`boltOf` in `beam.ts`, or an effect a player assigned, MYDND-319), so the
  * ones that attack are written out. Magic Missile
- * never rolls to hit; Chain Lightning and Disintegrate are saving throws.
+ * never rolls to hit; Chain Lightning and Disintegrate are saving throws, and
+ * so are Inflict Wounds and Ray of Enfeeblement since 2024 (`parseSpellSave`).
  */
 
 const ONE = (): number => 1
@@ -40,7 +47,6 @@ const ATTACK_SPELLS: Record<string, (rank: number, characterLevel: number) => nu
   // spells a player is likely to pick are here too. Still a table: the prose
   // says "make a ranged spell attack" in a dozen ways.
   chilltouch: ONE,
-  inflictwounds: ONE,
   produceflame: ONE,
   shockinggrasp: ONE,
   sorcerousburst: ONE,
@@ -49,7 +55,6 @@ const ATTACK_SPELLS: Record<string, (rank: number, characterLevel: number) => nu
   primalsavagery: ONE,
   vampirictouch: ONE,
   rayofsickness: ONE,
-  rayofenfeeblement: ONE,
   spiritualweapon: ONE,
   chromaticorb: ONE,
 }
@@ -75,15 +80,12 @@ export function acFrom(value: unknown): number | null {
 /**
  * The AC in a note's ` ```statblock ` fence, for a note whose frontmatter has
  * none (MYDND-328). Atlas' own SRD statblocks keep it only there, so every
- * token linked to one came out unjudged: no hit points taken, no push. A bare
- * number, or one with its armour after it (`15 (natural armor)`); an AC that
- * depends on something (`13 + the spell's level`) is no number to judge by.
+ * token linked to one came out unjudged: no hit points taken, no push. Which
+ * spellings are an AC is `statblockAc`'s, the rule the encounter reads by too.
  */
 export function acFromStatblock(note: string): number | null {
   const fence = extractFence(note, 'statblock')
-  const value = fence ? /^ac:[ \t]*["']?([^"'\r\n]*)/m.exec(fence)?.[1]?.trim() : null
-  const armour = value ? /^(\d+)(?:\s*\(.*\))?$/.exec(value) : null
-  return armour ? Number(armour[1]) : null
+  return fence ? statblockAc(/^ac:[ \t]*["']?([^"'\r\n]*)/m.exec(fence)?.[1]) : null
 }
 
 export type Verdict = 'critical' | 'hit' | 'miss' | 'unjudged'
@@ -116,16 +118,9 @@ export interface Shot {
   label: string
   /** Its AC, or null where none can be read; a promise where it is read from the note (MYDND-328). */
   ac: number | null | Promise<number | null>
+  /** The cover it has from this attack, which `ac` does not count (MYDND-409). */
+  cover?: CoverKind | null
 }
-
-/** A creature's damage defences, lower-cased. */
-export interface Defences {
-  immune: string[]
-  resistant: string[]
-  vulnerable: string[]
-}
-
-const NO_DEFENCES: Defences = { immune: [], resistant: [], vulnerable: [] }
 
 const listOf = (text: string, key: string): string[] => {
   const line = new RegExp(`^${key}: *(.*)$`, 'im').exec(text)?.[1] ?? ''
@@ -150,22 +145,6 @@ export function defencesFrom(note: string): Defences {
   }
 }
 
-export type Defence = 'immune' | 'resistant' | 'vulnerable'
-
-/** Immunity takes it all, resistance halves rounding down, vulnerability doubles. */
-export function afterDefences(
-  amount: number,
-  damageType: string | null | undefined,
-  defences: Defences = NO_DEFENCES,
-): { dealt: number; defence: Defence | null } {
-  const type = damageType?.trim().toLowerCase()
-  if (!type) return { dealt: amount, defence: null }
-  if (defences.immune.includes(type)) return { dealt: 0, defence: 'immune' }
-  if (defences.resistant.includes(type)) return { dealt: Math.floor(amount / 2), defence: 'resistant' }
-  if (defences.vulnerable.includes(type)) return { dealt: amount * 2, defence: 'vulnerable' }
-  return { dealt: amount, defence: null }
-}
-
 /** What a hit did to a token's hit points. */
 export interface Hurt {
   /** After defences, before stopping at 0. */
@@ -173,6 +152,42 @@ export interface Hurt {
   defence: Defence | null
   current: number
   max: number
+}
+
+/** What a target's strikes did: every part after its defences, in order, and the hit points after. */
+export interface Wounds {
+  parts: DealtPart[]
+  current: number
+  max: number
+}
+
+/**
+ * Deals one target's strikes from a volley, all of them in one call (MYDND-412),
+ * so a character's note takes them in one write. Null where the target has no
+ * hit points to take.
+ */
+export type HurtStrikes = (targetId: string, strikes: readonly Strike[]) => Promise<Wounds | null>
+
+/**
+ * A one-part `hurt` dealt part by part, in order: a monster's token, as before
+ * MYDND-412. A part that found no hit points counts in full; null only where
+ * none did.
+ */
+export function perPart(
+  hurt: (targetId: string, amount: number, type: string | null) => Promise<Hurt | null>,
+): HurtStrikes {
+  return async (targetId, strikes) => {
+    const parts: DealtPart[] = []
+    let last: Hurt | null = null
+    for (const strike of strikes) {
+      for (const part of strike.parts) {
+        const wound = await hurt(targetId, part.amount, part.type)
+        parts.push(wound ? { dealt: wound.dealt, defence: wound.defence } : { dealt: part.amount, defence: null })
+        if (wound) last = wound
+      }
+    }
+    return last ? { parts, current: last.current, max: last.max } : null
+  }
 }
 
 /** One part of an attack's damage: a weapon's own, or a Flame Tongue's fire beside it. */
@@ -208,7 +223,7 @@ export interface Volley {
   damage: number
   /** Where each target's hit points ended, by label. */
   wounds: Record<string, { current: number; max: number }>
-  /** `Fire Elemental is immune`, once each. */
+  /** `Fire Elemental is immune`, once each, and `Damage to Brunhild reduced by 4` (MYDND-438). */
   defended: string[]
   /** How far each target was pushed, by label, and what stopped the last push. */
   pushes: Record<string, Pushed>
@@ -218,6 +233,8 @@ export interface Volley {
   conditions?: Record<string, ConditionOutcome[]>
   /** Readable notes for condition saves (saved, or unjudged when no save mod/DC). */
   conditionNotes?: string[]
+  /** The cover each target's AC was judged with, once each (MYDND-409). */
+  covered?: string[]
   /** Hits turned into misses by an accepted AC reaction (e.g. `'Archmage blocked with Shield'`, MYDND-324). */
   blocked?: string[]
 }
@@ -244,6 +261,7 @@ const settledOf = (effect: Promise<void> | void): Promise<void> =>
 interface PendingHit {
   shot: Shot
   rolledParts: { total: number; type: string | null }[]
+  critical: boolean
 }
 
 /**
@@ -278,7 +296,7 @@ export async function fireShots({
   push,
   pull = false,
   condition = null,
-  saveModOf,
+  saveOf,
   rollSave,
   inflict,
   react,
@@ -302,18 +320,18 @@ export async function fireShots({
   rollDamage: (formula: string, label: string, type: string | null) => Promise<{ total: number } | null>
   /** Draws the bolt or clip. What it returns settles once it has cleared off the map. */
   play: (targetId: string, miss: boolean) => Promise<void> | void
-  /** Takes the damage off the token, or null where it has no hit points to take. */
-  hurt: (targetId: string, amount: number, type: string | null) => Promise<Hurt | null>
+  /** Takes one target's strikes off it, or null where it has no hit points to take (MYDND-412). */
+  hurt: HurtStrikes
   /** Repelling Blast's rider, or a pull's: moves the token, or null where it cannot be moved. */
   push?: (targetId: string) => Pushed | null
   /** Whether `push` pulls, for the summary's words. */
   pull?: boolean
   /** On-hit condition rider (Topple mastery or an attack spell like Ray of Sickness, MYDND-323). */
   condition?: OnHitCondition | null
-  /** Reads a target's saving throw modifier when `condition.save` is set. */
-  saveModOf?: (targetId: string, ability: SaveAbility) => Promise<number | null>
+  /** Reads what a target brings to the save when `condition.save` is set. */
+  saveOf?: (targetId: string, ability: SaveAbility) => Promise<TargetSave>
   /** Rolls a target's saving throw when `condition.save` is set. */
-  rollSave?: (target: { id: string; label: string; saveMod: number }, ability: SaveAbility, dc: number) => Promise<{ total: number } | null>
+  rollSave?: (target: { id: string; label: string } & TargetSave, ability: SaveAbility, dc: number) => Promise<{ total: number } | null>
   /** Applies condition(s) to a target token (checking immunities and syncing PC vitals). */
   inflict?: (targetId: string, conditions: readonly string[]) => Promise<ConditionOutcome[]>
   /**
@@ -366,7 +384,11 @@ export async function fireShots({
     if (!rolled) continue
 
     const ac = await shot.ac
-    const effectiveAc = ac === null ? null : ac + (acBoost.get(shot.id) ?? 0)
+    const effectiveAc = ac === null ? null : ac + coverBonus(shot.cover) + (acBoost.get(shot.id) ?? 0)
+    if (effectiveAc !== null && shot.cover) {
+      const note = `${shot.label} had ${coverName(shot.cover)} (AC ${effectiveAc})`
+      if (!volley.covered?.includes(note)) volley.covered = [...(volley.covered ?? []), note]
+    }
     const initial = verdict(rolled.total - rolled.modifier, rolled.total, effectiveAc, critFrom)
 
     let blockedBy: string | null = null
@@ -425,7 +447,7 @@ export async function fireShots({
     if (result === 'unjudged') {
       for (const part of rolledParts) volley.damage += part.total
     } else {
-      pendingHits.push({ shot, rolledParts })
+      pendingHits.push({ shot, rolledParts, critical })
     }
   }
 
@@ -438,17 +460,33 @@ export async function fireShots({
   await Promise.all(inFlight)
 
   // 1. Hit points: each part meets the defences on its own (a Flame Tongue's
-  // fire is resisted by a creature its slashing is not).
-  for (const { shot, rolledParts } of pendingHits) {
-    for (const part of rolledParts) {
-      const wound = await hurt(shot.id, part.total, part.type)
-      volley.damage += wound?.dealt ?? part.total
-      if (wound) {
-        volley.wounds[shot.label] = { current: wound.current, max: wound.max }
-        const note = wound.defence ? `${shot.label} is ${wound.defence}` : null
+  // fire is resisted by a creature its slashing is not), and every hit on one
+  // target goes in one call, each shot a strike with its own critical, so a
+  // character's note takes the volley in one write (MYDND-412).
+  const byTarget = new Map<string, { label: string; hits: PendingHit[] }>()
+  for (const hit of pendingHits) {
+    const group = byTarget.get(hit.shot.id) ?? { label: hit.shot.label, hits: [] }
+    group.hits.push(hit)
+    byTarget.set(hit.shot.id, group)
+  }
+  for (const [id, { label, hits }] of byTarget) {
+    const strikes: Strike[] = hits.map(h => ({
+      parts: h.rolledParts.map(p => ({ amount: p.total, type: p.type })),
+      critical: h.critical,
+      attack: true,
+    }))
+    const wounds = await hurt(id, strikes)
+    const reduced = (wounds?.parts ?? []).reduce((sum, part) => sum + (part.reduced ?? 0), 0)
+    if (reduced > 0) volley.defended.push(`Damage to ${label} reduced by ${reduced}`)
+    strikes
+      .flatMap(s => s.parts)
+      .forEach((part, i) => {
+        const outcome = wounds?.parts[i]
+        volley.damage += outcome?.dealt ?? part.amount
+        const note = outcome?.defence ? `${label} is ${outcome.defence}` : null
         if (note && !volley.defended.includes(note)) volley.defended.push(note)
-      }
-    }
+      })
+    if (wounds) volley.wounds[label] = { current: wounds.current, max: wounds.max }
   }
 
   // 2. Pushes in shot order.
@@ -471,8 +509,13 @@ export async function fireShots({
       if (condition.save) {
         const { ability, dc } = condition.save
         const riderName = condition.source ?? spell
-        const mod = saveModOf ? await saveModOf(shot.id, ability) : null
-        if (dc === null || mod === null || !rollSave) {
+        const save = saveOf ? await saveOf(shot.id, ability) : null
+        if (save?.fails) {
+          volley.conditionNotes = [
+            ...(volley.conditionNotes ?? []),
+            `${shot.label} failed vs ${riderName} (${save.fails})`,
+          ]
+        } else if (dc === null || save === null || save.saveMod === null || !rollSave) {
           volley.conditionNotes = [
             ...(volley.conditionNotes ?? []),
             dc === null
@@ -481,7 +524,7 @@ export async function fireShots({
           ]
           shouldApply = false
         } else {
-          const saveRoll = await rollSave({ id: shot.id, label: shot.label, saveMod: mod }, ability, dc)
+          const saveRoll = await rollSave({ id: shot.id, label: shot.label, ...save }, ability, dc)
           if (!saveRoll) {
             shouldApply = false
           } else if (saveRoll.total >= dc) {
@@ -517,12 +560,12 @@ export async function fireShots({
 
 /** The line a volley ends on, since the rolls alone leave the GM to add it up. */
 export function volleySummary(spell: string, volley: Volley): string {
-  const { shots, hits, criticals, unjudged, damage, wounds, defended, pushes, conditions, conditionNotes, blocked } = volley
+  const { shots, hits, criticals, unjudged, damage, wounds, defended, pushes, conditions, conditionNotes, covered, blocked } = volley
   const parts = [shots > 1 ? `${hits} of ${shots} hit` : hits > 0 ? 'hit' : unjudged > 0 ? 'rolled' : 'missed']
   if (criticals > 0) parts.push(criticals > 1 ? `${criticals} critical` : 'critical')
   if (damage > 0) parts.push(`${damage} damage`)
   const sentences = [`${spell}: ${parts.join(', ')}`, ...defended]
-  for (const note of blocked ?? []) sentences.push(note)
+  for (const note of [...(covered ?? []), ...(blocked ?? [])]) sentences.push(note)
   for (const [label, { current, max }] of Object.entries(wounds)) {
     sentences.push(current > 0 ? `${label} ${current} of ${max} HP` : `${label} is at 0 HP`)
   }

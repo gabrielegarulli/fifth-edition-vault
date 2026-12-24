@@ -7,10 +7,11 @@ import { createMonsters } from './monsters'
 import { createLanguages } from './languages'
 import { createOptionalFeatures } from './optionalFeatures'
 import { createSpells } from './spells'
+import { createVariantRules } from './variantRules'
 import type { RuleFolderKey, ParseYaml, VaultChanges, VaultSource } from '../../platform'
 
 /**
- * The compendium: the thirteen rules readers and nothing else (MYDND-199).
+ * The compendium: the fourteen rules readers and nothing else (MYDND-199).
  *
  * Split out of `createContent` so the domain that reads rules has a factory of
  * its own, below everything that uses one. `createContent` (in `./index`, the
@@ -45,6 +46,8 @@ export function createCompendium(source: VaultSource, parseYaml: ParseYaml) {
     optionalFeatures: createOptionalFeatures(source, parseYaml),
     // MYDND-332: exported, imported and built; the builder's pickers read it.
     languages: createLanguages(source, parseYaml),
+    // MYDND-421: exported and in the SRD notes; only the search reads it.
+    variantRules: createVariantRules(source, parseYaml),
 
     /**
      * Where a rules folder is in this vault, for a sentence that names it — an
@@ -93,6 +96,7 @@ export const CATALOG_KEYS = [
   'diseases',
   'optionalFeatures',
   'languages',
+  'variantRules',
 ] as const satisfies ReadonlyArray<keyof Compendium>
 
 export type CatalogKey = (typeof CATALOG_KEYS)[number]

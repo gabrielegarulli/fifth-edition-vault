@@ -1,17 +1,13 @@
 import { Notice, type Plugin } from 'obsidian'
 
-import type { NoteFoldersSettings } from '../../platform'
+import { reported } from '../../platform'
 import { ObsidianStateVault } from '../../platform/host'
-import { createVaultCompendium } from '../../compendium/host'
-import { isCharacterNote, itemDataSource, type SheetRules } from '../../characterModel'
-import { createCharacterStores } from '../store/characterStores'
+import { isCharacterNote } from '../../characterModel'
 import { createSheetRulesWatch, resyncEach, sheetRulesKey, type SheetRulesWatch } from '../model/sheetRulesWatch'
+import { characterNoteStores, type NoteStoresHost } from './noteStores'
 
-export interface SheetRulesResyncHost {
-  campaignRules: () => SheetRules
-  characterFolder: () => string
+export interface SheetRulesResyncHost extends NoteStoresHost {
   campaignsFolder: () => string
-  noteFolders: () => NoteFoldersSettings
 }
 
 /**
@@ -32,24 +28,23 @@ export function registerSheetRulesResync(plugin: Plugin, host: SheetRulesResyncH
   let watch: SheetRulesWatch | null = null
 
   const resync = async (): Promise<void> => {
-    const vault = new ObsidianStateVault(plugin.app)
-    const compendium = createVaultCompendium(plugin.app, host.noteFolders)
-    // `source` reads each worn item's fence, where an armour's AC is (MYDND-57).
-    const content = { items: compendium.items, magicItems: compendium.magicItems, source: itemDataSource(compendium) }
-    const { inventory } = createCharacterStores(vault, host.characterFolder, host.campaignRules, compendium)
-    const paths = vault
+    const { syncSheet } = characterNoteStores(plugin.app, host)
+    const paths = new ObsidianStateVault(plugin.app)
       .notesUnder(host.characterFolder())
       .filter(n => isCharacterNote(n.frontmatter))
       .map(n => n.path)
     const failed = await resyncEach(
       paths,
-      path => inventory.syncSheet(path, content),
+      syncSheet,
       (path, cause) => console.error(`[my-dnd-vault] updating the AC of ${path} failed`, cause),
     )
     if (failed.length > 0) {
       new Notice(
-        `The campaign's rules changed, but the AC property of ${failed.length} character note(s) could not be updated: ` +
-          `${failed.join(', ')}. Their sheets are right; Atlas reads the old AC until their next inventory change.`,
+        reported(
+          'Y3NK8E',
+          `The campaign's rules changed, but the AC property of ${failed.length} character note(s) could not be updated: ` +
+            `${failed.join(', ')}. Their sheets are right; Atlas reads the old AC until their next inventory change.`,
+        ),
         20000,
       )
     }

@@ -1,4 +1,8 @@
+// Everything the Features step and its feat lists read from the vault for a draft:
+// one hook, shared by the Character Builder and the level-up panel.
+
 import { useMemo } from 'react'
+import { Notice } from 'obsidian'
 import { familiarFromMonster, skillSourceMap } from '@vault/derive/builderDraft.js'
 import { speciesProficiencies } from '@vault/derive/speciesChoices.js'
 
@@ -8,13 +12,14 @@ import {
   casters as castersOf,
   classLanguageGrants,
   featLanguageGrantsOf,
+  featOffers as featOffersOf,
+  heldFeats,
   languagesHeldBesides,
   uncappedScores,
   featureRows,
   invocationCountAt,
   levelItems,
   masteryCountFor,
-  masteryOf,
   neededOptionalFeatureIds,
   offeredByAffinity,
   type ClassContext,
@@ -32,12 +37,14 @@ import {
   type ClassSource,
 } from '../model/draft'
 import { baseClassName, booksInPlay, type ClassFence, type SubclassFence, backgroundToolsOf, languagesByName } from '../../compendium'
-import type { MonsterRow } from '../../compendium'
+import type { MonsterRow, StatblockFence } from '../../compendium'
 import { useCompendium } from '../../compendium/host'
-import { useDetail, useDetails, useCatalogRows, useSourcesOff } from '../../platform/host'
+import { reasonOf, reported } from '../../platform'
+import { useDetail, useDetails, useCatalogRows } from '../../platform/host'
 import { useCompanions } from './useCompanions'
-import type { MasteryWeapon } from './FeaturesStep'
+import { useMasteryWeapons } from './useMasteryWeapons'
 import type { SetDraft } from './fields'
+import { useSourcesOff } from '../../campaign/host'
 
 /**
  * Everything the builder reads for a draft — its catalogs, its classes' and
@@ -133,22 +140,24 @@ export function useBuilderSources(draft: BuilderDraft, setDraft: SetDraft) {
     const row = allFeats.find(f => f.id === id)
     return row ? [{ ...row, data: (featDetails.details.get(id)?.fence ?? {}) }] : []
   })
+  // Every held feat, the origin feat and an invocation's included, with its
+  // fence: whether it may be taken twice, and the armour it trains (MYDND-402).
+  const heldFeatIds = heldFeats(draft).map(f => f.id)
+  const heldFeatDetails = useDetails(compendium.feats, heldFeatIds)
+  const heldFeatData: FeatData[] = [...new Set(heldFeatIds)].flatMap(id => {
+    const row = allFeats.find(f => f.id === id)
+    return row ? [{ ...row, data: (heldFeatDetails.details.get(id)?.fence ?? {}) }] : []
+  })
+  const featOffers = featOffersOf(
+    draft,
+    { contexts, race, feats: heldFeatData },
+    { species: species.map(s => s.name), feats: allFeats.map(f => f.name) },
+  )
   // What the increase pickers test their cap against, so uncapped (VAULT-262).
   const scores = uncappedScores(draft, featData)
 
-  // Weapon masteries: the mastery is in each weapon's fence, so the weapon
-  // notes are read — only once a feature actually asks for a mastery.
   const masteryCount = masteryCountFor(draft, contexts)
-  const wantsMastery = featureItems.some(i => i.kind === 'mastery')
-  const weaponRows = items.filter(i => WEAPON_ITEM_TYPES.includes(i.itemType ?? ''))
-  const weaponDetails = useDetails(compendium.items, wantsMastery ? weaponRows.map(w => w.id) : [])
-  const masteryWeapons: MasteryWeapon[] | null =
-    wantsMastery && weaponDetails.loading
-      ? null
-      : weaponRows.flatMap(w => {
-          const mastery = masteryOf(weaponDetails.details.get(w.id)?.fence)
-          return mastery ? [{ id: w.id, name: w.name, mastery }] : []
-        })
+  const masteries = useMasteryWeapons(items, featureItems.some(i => i.kind === 'mastery'))
 
   const casterList = castersOf(draft, classSources, contexts.map(c => c.subclassFence))
   const spellsFor = (className: string) => {
@@ -181,7 +190,7 @@ export function useBuilderSources(draft: BuilderDraft, setDraft: SetDraft) {
     return f?.type === 'familiar' && f.monsterId ? [f.monsterId] : []
   })
   const companionTrees = useCompanions(compendium.monsters, familiarIds)
-  const weaponNames = weaponRows.map(w => w.name).sort((a, b) => a.localeCompare(b))
+  const weaponNames = items.filter(i => WEAPON_ITEM_TYPES.includes(i.itemType ?? '')).map(w => w.name).sort((a, b) => a.localeCompare(b))
 
   // Languages (MYDND-332). The pickers offer the vault's notes beside the
   // SRD's tables; every grant is listed once here, so a picker can refuse
@@ -209,9 +218,21 @@ export function useBuilderSources(draft: BuilderDraft, setDraft: SetDraft) {
     // The familiar entry carries the creature's statblock, which is on its
     // fence — read now, as the web builder fetches the monster row on pick. Its
     // free improvements (MYDND-126) are granted with it: they cost no slot.
+    // A pick whose note cannot be read is taken back: kept, it would be saved
+    // as a companion with no statblock.
     async function run() {
-      const fence = (await compendium.monsters.detail(monster!.id))?.fence ?? {}
-      const defs = improvementDefs(await compendium.monsters.companion(monster!.id))
+      let fence: StatblockFence
+      let defs: ReturnType<typeof improvementDefs>
+      try {
+        fence = (await compendium.monsters.detail(monster!.id))?.fence ?? {}
+        defs = improvementDefs(await compendium.monsters.companion(monster!.id))
+      } catch (err) {
+        new Notice(reported('XDU8KZ', `Could not read ${monster!.name}, so it was not chosen: ${reasonOf(err)}`, err))
+        setDraft(d =>
+          (d.featureChoices[featureId] as { monsterId?: string } | undefined)?.monsterId === monster!.id ? withFamiliarChoiceCleared(d, featureId) : d,
+        )
+        return
+      }
       const choice = { ...picked, improvements: freePicks(defs) }
       const entry = familiarFromMonster(featureId, choice, {
         cr: monster!.cr,
@@ -223,6 +244,20 @@ export function useBuilderSources(draft: BuilderDraft, setDraft: SetDraft) {
     }
     void run()
   }
+
+  // Any note an answer rests on that could not be read. Save waits for it: a
+  // class or feat read as "says nothing" would be written into the sheet as that.
+  const error =
+    classDetails.error ??
+    subDetails.error ??
+    speciesDetail.error ??
+    backgroundDetail.error ??
+    featDetails.error ??
+    heldFeatDetails.error ??
+    originFeatDetail.error ??
+    optionalFeatureDetails.error ??
+    masteries.error ??
+    companionTrees.error
 
   return {
     species,
@@ -243,9 +278,11 @@ export function useBuilderSources(draft: BuilderDraft, setDraft: SetDraft) {
     contexts,
     featureItems,
     featData,
+    /** What each feat question may offer, and the prerequisites not met (MYDND-402). */
+    featOffers,
     scores,
     masteryCount,
-    masteryWeapons,
+    masteryWeapons: masteries.weapons,
     casterList,
     spellsFor,
     invocationCount,
@@ -262,7 +299,10 @@ export function useBuilderSources(draft: BuilderDraft, setDraft: SetDraft) {
     languagesHeld,
     /** Matching `optional-features` notes for the active class pickers (MYDND-331). */
     optionalFeatures,
+    /** Why a note could not be read; `loading` stays true with it. */
+    error,
     loading:
+      error !== null ||
       classDetails.loading ||
       subDetails.loading ||
       speciesDetail.loading ||

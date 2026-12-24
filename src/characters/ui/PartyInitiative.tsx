@@ -1,7 +1,10 @@
 import { Notice } from 'obsidian'
 
-import { initiativeOrder, type RosterEntry, fmtMod } from '../../characterModel'
+import { initiativeOrder, type RosterEntry } from '../../characterModel'
+import { rollWithMode } from '../../dice'
 import { useRoll } from '../../dice/host'
+import { useCharacterRollModes } from './characterRollModes'
+import { reasonOf, reported } from '../../platform'
 
 /**
  * Rolls initiative for everyone into the scene and reports the turn order.
@@ -19,9 +22,13 @@ import { useRoll } from '../../dice/host'
  * refusal, and the log marks every local roll.
  *
  * Shared by the roster and the party board since MYDND-90.
+ *
+ * Each roll has the modes its sheet shows, and Exhaustion's penalty
+ * (MYDND-404), as the encounter's does.
  */
 export function PartyInitiativeButton({ entries }: { entries: RosterEntry[] }) {
   const roll = useRoll()
+  const modesOf = useCharacterRollModes()
 
   const run = async (): Promise<void> => {
     const withInitiative = entries.filter(e => typeof e.sheet?.initiative === 'number')
@@ -35,11 +42,13 @@ export function PartyInitiativeButton({ entries }: { entries: RosterEntry[] }) {
     // once is one unreadable pile.
     for (const entry of withInitiative) {
       const modifier = entry.sheet?.initiative as number
+      const modes = await modesOf(entry.path, entry.sheet)
+      const { expr, modifiers } = rollWithMode(modifier, modes({ kind: 'check', ability: 'DEX', initiative: true }))
       const outcome = await roll(
-        fmtMod(modifier),
+        expr,
         `${entry.name} — Initiative`,
         { name: entry.name, notePath: entry.path },
-        undefined,
+        modifiers,
         'initiative',
       )
       if (outcome) results.push({ name: entry.name, total: outcome.total, modifier })
@@ -56,7 +65,15 @@ export function PartyInitiativeButton({ entries }: { entries: RosterEntry[] }) {
   }
 
   return (
-    <button type="button" className="bst-plain bst-btn-primary bst-btn-primary--orange" onClick={() => void run()}>
+    <button
+      type="button"
+      className="bst-plain bst-btn-primary bst-btn-primary--orange"
+      onClick={() => {
+        run().catch((error: unknown) => {
+          new Notice(reported('SHK2X7', `Could not roll the party's initiative: ${reasonOf(error)}`, error))
+        })
+      }}
+    >
       Roll party initiative
     </button>
   )

@@ -105,23 +105,63 @@ export function druidLevelOf(json) {
   return (json?.classes ?? []).find(c => c?.name === 'Druid')?.level ?? 0
 }
 
-// A monster row is a legal form when it is a Beast within the CR cap.
+// The Beast Shapes table's Known Forms column: how many Beast forms the Druid
+// has learned, and Wild Shape takes no other (MYDND-408). Circle Forms raise the
+// CR those forms may have, never how many there are.
+/**
+ * @param {number | null | undefined} druidLevel
+ * @returns {number}
+ */
+export function knownFormsCount(druidLevel) {
+  const level = druidLevel ?? 0
+  if (level < 2) return 0
+  if (level < 4) return 4
+  return level < 8 ? 6 : 8
+}
+
+// Whether a Druid of this level may take a form that has a Fly Speed.
 //
-// Movement restrictions are not applied, and that is now a settled ruling rather
-// than an open question: 2014 gated flying forms behind Druid 8 and swimming
-// forms behind Druid 4, and PHB 2024 replaced both with the Max CR column alone.
-// This table follows 2024, so the CR cap is the whole restriction. Do not add
-// fly/swim gates back without changing this comment first.
+// PHB 2024 dropped 2014's swimming gate and kept the flying one. Known Forms asks
+// for Beasts that "lack a Fly Speed", and the Beast Shapes table's Fly Speed
+// column reads No at Druid 2 and 4, and Yes at 8. Until MYDND-400 this file said
+// both gates were gone, so a Druid 2 was offered an Eagle. Circle Forms change
+// the CR, the AC and the temporary hit points, never this, so a Circle of the
+// Moon Druid waits for level 8 too.
+/**
+ * @param {number | null | undefined} druidLevel
+ * @returns {boolean}
+ */
+export function wildShapeCanFly(druidLevel) {
+  return (druidLevel ?? 0) >= 8
+}
+
+// A `speed` as 5e.tools writes it: a mode is a number or `{ number, condition }`,
+// and `choose.from` names the modes a creature picks between.
+/**
+ * @param {MonsterData | null | undefined} data
+ * @returns {boolean}
+ */
+function hasFlySpeed(data) {
+  const speed = /** @type {Record<string, unknown>} */ (data?.speed ?? {})
+  const choose = /** @type {{ from?: unknown } | null | undefined} */ (speed.choose)
+  if (Array.isArray(choose?.from) && choose.from.includes('fly')) return true
+  return monsterSpeeds({ speed: { fly: speed.fly } }).speeds.some(s => s !== 'fly 0 ft.')
+}
+
+// A monster row is a legal form when it is a Beast within the CR cap and, before
+// Druid 8, has no Fly Speed (`wildShapeCanFly`). A swimming form has no gate.
 /**
  * @param {MonsterForm | null | undefined} monster
  * @param {number | null | undefined} crCap
+ * @param {boolean} canFly
  * @returns {boolean}
  */
-export function isWildShapeForm(monster, crCap) {
+export function isWildShapeForm(monster, crCap, canFly) {
   if (crCap == null) return false
   if ((monster?.creature_type ?? '').toLowerCase() !== 'beast') return false
   const cr = monster?.cr
   if (cr == null) return false
+  if (!canFly && hasFlySpeed(monster?.data)) return false
   return Number(cr) <= crCap
 }
 
@@ -129,11 +169,12 @@ export function isWildShapeForm(monster, crCap) {
  * @template {MonsterForm & { name: string }} T
  * @param {readonly T[] | null | undefined} monsters
  * @param {number | null | undefined} crCap
+ * @param {boolean} canFly
  * @returns {T[]}
  */
-export function wildShapeForms(monsters, crCap) {
+export function wildShapeForms(monsters, crCap, canFly) {
   return (monsters ?? [])
-    .filter(m => isWildShapeForm(m, crCap))
+    .filter(m => isWildShapeForm(m, crCap, canFly))
     .sort((a, b) => (Number(a.cr) - Number(b.cr)) || a.name.localeCompare(b.name))
 }
 

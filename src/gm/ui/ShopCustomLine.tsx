@@ -1,6 +1,6 @@
 // Collapsible custom-line form for ad-hoc goods and services at the shop till (MYDND-313).
 
-import { useId, useState } from 'react'
+import { useId, type Dispatch, type SetStateAction } from 'react'
 
 import { COIN_UNITS, parsePriceToCp, shelfPriceLabel, type CoinUnit } from '../model/shopShelf'
 
@@ -11,7 +11,28 @@ export interface CustomLineDraft {
   addToInventory: boolean
 }
 
+/** What is typed in the form, and whether its fold is open. */
+export interface CustomLineForm {
+  open: boolean
+  name: string
+  amount: string
+  unit: CoinUnit
+  qtyText: string
+  addToInventory: boolean
+}
+
+export const EMPTY_CUSTOM_LINE: CustomLineForm = {
+  open: false,
+  name: '',
+  amount: '',
+  unit: 'gp',
+  qtyText: '1',
+  addToInventory: false,
+}
+
 interface ShopCustomLineProps {
+  form: CustomLineForm
+  onForm: Dispatch<SetStateAction<CustomLineForm>>
   disabled: boolean
   onAdd: (draft: CustomLineDraft) => void
 }
@@ -23,14 +44,15 @@ interface ShopCustomLineProps {
  * `Add to pack` defaults off so services deduct coin and write the activity log
  * without cluttering `vault-inventory`; ticking it adds an ad-hoc item row on
  * settle before taking the coin.
+ *
+ * **The page holds the form**, not this component: the narrow board unmounts it
+ * on Sell, and a resize between narrow and wide moves it, and either lost a
+ * half-typed line (MYDND-462).
  */
-export function ShopCustomLine({ disabled, onAdd }: ShopCustomLineProps) {
+export function ShopCustomLine({ form, onForm, disabled, onAdd }: ShopCustomLineProps) {
   const idPrefix = useId()
-  const [name, setName] = useState('')
-  const [amount, setAmount] = useState('')
-  const [unit, setUnit] = useState<CoinUnit>('gp')
-  const [qtyText, setQtyText] = useState('1')
-  const [addToInventory, setAddToInventory] = useState(false)
+  const { name, amount, unit, qtyText, addToInventory } = form
+  const change = (part: Partial<CustomLineForm>): void => onForm(prev => ({ ...prev, ...part }))
 
   const trimmedName = name.trim()
   const unitCp = parsePriceToCp(amount, unit)
@@ -60,13 +82,12 @@ export function ShopCustomLine({ disabled, onAdd }: ShopCustomLineProps) {
       quantity: parsedQty,
       addToInventory,
     })
-    setName('')
-    setAmount('')
-    setQtyText('1')
+    // The coin and Add to pack stay, for the next line.
+    change({ name: '', amount: '', qtyText: '1' })
   }
 
   return (
-    <details className="bst-sh-custom">
+    <details className="bst-sh-custom" open={form.open} onToggle={e => change({ open: e.currentTarget.open })}>
       <summary className="bst-sh-custom-sum">
         <span className="bst-sh-custom-title">Custom item or service</span>
         <span className="bst-note">ring up ad-hoc goods, lodging, repairs, or fees</span>
@@ -90,7 +111,7 @@ export function ShopCustomLine({ disabled, onAdd }: ShopCustomLineProps) {
               className="bst-input bst-sh-custom-input"
               placeholder="e.g. Inn stay, Silvered dagger…"
               value={name}
-              onChange={e => setName(e.target.value)}
+              onChange={e => change({ name: e.target.value })}
             />
           </div>
           <div className="bst-sh-custom-field bst-sh-custom-field--price">
@@ -106,13 +127,13 @@ export function ShopCustomLine({ disabled, onAdd }: ShopCustomLineProps) {
                 className="bst-input bst-sh-custom-input bst-sh-custom-num"
                 placeholder="0"
                 value={amount}
-                onChange={e => setAmount(e.target.value)}
+                onChange={e => change({ amount: e.target.value })}
               />
               <select
                 aria-label="Coin unit"
                 className="bst-select bst-select--compact bst-sh-custom-unit"
                 value={unit}
-                onChange={e => setUnit(e.target.value as CoinUnit)}
+                onChange={e => change({ unit: e.target.value as CoinUnit })}
               >
                 {COIN_UNITS.map(c => (
                   <option key={c} value={c}>
@@ -134,7 +155,7 @@ export function ShopCustomLine({ disabled, onAdd }: ShopCustomLineProps) {
               step={1}
               className="bst-input bst-sh-custom-input bst-sh-custom-qty"
               value={qtyText}
-              onChange={e => setQtyText(e.target.value)}
+              onChange={e => change({ qtyText: e.target.value })}
             />
           </div>
         </div>
@@ -143,7 +164,7 @@ export function ShopCustomLine({ disabled, onAdd }: ShopCustomLineProps) {
             <input
               type="checkbox"
               checked={addToInventory}
-              onChange={e => setAddToInventory(e.target.checked)}
+              onChange={e => change({ addToInventory: e.target.checked })}
             />
             <span>Add to pack</span>
           </label>

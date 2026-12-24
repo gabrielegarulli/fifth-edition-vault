@@ -15,7 +15,7 @@ tags:
   - hit-die/d6
 aliases:
   - Wizard
-export_hash: sha256-a6105f0047f7
+export_hash: sha256-cfc7b5c9f5df
 ---
 
 # Wizard
@@ -144,7 +144,7 @@ You gain a feature from your Wizard Subclass.
 
 ### Level 8: Ability Score Improvement
 
-You gain the Ability Score Improvement Feat or another feat of your choice for which you qualify.
+You gain the Ability Score Improvement feat or another feat of your choice for which you qualify.
 
 ### Level 10: Subclass Feature
 
@@ -152,7 +152,7 @@ You gain a feature from your Wizard Subclass.
 
 ### Level 12: Ability Score Improvement
 
-You gain the Ability Score Improvement Feat or another feat of your choice for which you qualify.
+You gain the Ability Score Improvement feat or another feat of your choice for which you qualify.
 
 ### Level 14: Subclass Feature
 
@@ -160,7 +160,7 @@ You gain a feature from your Wizard Subclass.
 
 ### Level 16: Ability Score Improvement
 
-You gain the Ability Score Improvement Feat or another feat of your choice for which you qualify.
+You gain the Ability Score Improvement feat or another feat of your choice for which you qualify.
 
 ### Level 18: Spell Mastery
 
@@ -616,7 +616,7 @@ features:
     description: You gain a feature from your Wizard Subclass.
   - name: Ability Score Improvement
     level: 8
-    description: You gain the Ability Score Improvement Feat or another feat of your choice for which you qualify.
+    description: You gain the Ability Score Improvement feat or another feat of your choice for which you qualify.
     choices:
       type: asi
   - name: Subclass Feature
@@ -624,7 +624,7 @@ features:
     description: You gain a feature from your Wizard Subclass.
   - name: Ability Score Improvement
     level: 12
-    description: You gain the Ability Score Improvement Feat or another feat of your choice for which you qualify.
+    description: You gain the Ability Score Improvement feat or another feat of your choice for which you qualify.
     choices:
       type: asi
   - name: Subclass Feature
@@ -632,7 +632,7 @@ features:
     description: You gain a feature from your Wizard Subclass.
   - name: Ability Score Improvement
     level: 16
-    description: You gain the Ability Score Improvement Feat or another feat of your choice for which you qualify.
+    description: You gain the Ability Score Improvement feat or another feat of your choice for which you qualify.
     choices:
       type: asi
   - name: Spell Mastery

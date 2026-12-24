@@ -259,6 +259,33 @@ describe('remembered filters (MYDND-357)', () => {
     expect(screen.getByRole('button', { name: 'Evocation' }).getAttribute('aria-pressed')).toBe('true')
   })
 
+  // MYDND-460: "Clear filters" clears every facet in one click, with no render
+  // between the saves, and each save used to put the others back.
+  it('forgets every facet cleared in one click', () => {
+    function TwoFacets() {
+      const schools = useFacetSet('schools')
+      const levels = useFacetSet('levels')
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            schools.clear()
+            levels.clear()
+          }}
+        >
+          Clear filters {schools.selected.size + levels.selected.size}
+        </button>
+      )
+    }
+    const look = host({}, { '/spells': { rememberFilters: true, filters: { schools: ['evocation'], levels: ['3'], kept: ['x'] } } })
+    const first = mount(<TwoFacets />, look)
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters 2' }))
+    expect(look.get().pages['/spells']?.filters).toEqual({ schools: [], levels: [], kept: ['x'] })
+    first.unmount()
+    mount(<TwoFacets />, look)
+    expect(screen.getByRole('button', { name: 'Clear filters 0' })).toBeDefined()
+  })
+
   it('writes nothing, and starts empty, while remembering is off', () => {
     const look = host({}, { '/spells': { filters: { schools: ['evocation'] } } })
     mount(<Schools />, look)

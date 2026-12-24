@@ -2,7 +2,9 @@
 // concentration, defences, Wild Shape, familiars, inspiration, and conditions.
 
 import { clampExhaustion, exhaustionInCondition } from './exhaustion'
+import type { RestRecovery } from '../restRecovery'
 import { nonNegative, type DefenseType, type Vitals, type WildShapeForm } from './fence'
+import { settlePact, spendPact, type PactSlots } from './pactSlots'
 
 /** One fewer, and the key gone at zero, so the fence does not carry `3: 0`. */
 function decrement(counts: Record<string, number>, key: string): Record<string, number> {
@@ -68,9 +70,11 @@ export function restoreUses(vitals: Vitals, key: string): Vitals {
  * the sheet by `characterModel/model/spells/slots.ts`'s `shortRestPlan`, and passed in so this module
  * stays free of the slot rules.
  */
-export interface ShortRestRecovery {
-  /** Spell slot ranks to refill — a pact-only caster's. */
+export interface ShortRestRecovery extends RestRecovery {
+  /** Spell slot ranks to refill — a pact-only caster's, on a note with no `pact_slots`. */
   slotRanks?: readonly number[]
+  /** The character's Pact Magic slots, all of which come back (MYDND-401). */
+  pact?: PactSlots | null
   /** Free casts and class resources that recover on a short rest. */
   useKeys?: readonly string[]
   /** Uses handed back on a pool that otherwise waits for a long rest (MYDND-47). */
@@ -86,11 +90,15 @@ export interface ShortRestRecovery {
  * because each one is a roll the player wants to see. So all this does is clear
  * what a short rest clears.
  *
- * Temporary hit points go: they last "until a long or short rest" in nearly
- * every source that grants them, and the exceptions say so explicitly.
+ * **Temporary hit points stay** (MYDND-392). They last until they are spent or
+ * you finish a *long* rest, unless the feature that grants them says otherwise,
+ * in both editions; clearing them here cost Armor of Agathys, False Life and
+ * Dark One's Blessing their pools early.
  */
 export function shortRest(vitals: Vitals, recovery: ShortRestRecovery = {}): Vitals {
-  const spellSlotsUsed = { ...vitals.spellSlotsUsed }
+  const settled = settlePact(vitals, recovery.pact)
+  const spellSlotsUsed = { ...settled.spellSlotsUsed }
+  const pactSlotsUsed = recovery.pact ? 0 : settled.pactSlotsUsed
   for (const rank of recovery.slotRanks ?? []) delete spellSlotsUsed[String(rank)]
   const featureUsesUsed = { ...vitals.featureUsesUsed }
   for (const key of recovery.useKeys ?? []) delete featureUsesUsed[key]
@@ -99,17 +107,28 @@ export function shortRest(vitals: Vitals, recovery: ShortRestRecovery = {}): Vit
     if (left > 0) featureUsesUsed[key] = left
     else delete featureUsesUsed[key]
   }
-  return { ...vitals, temp: 0, activeEffects: [], spellSlotsUsed, featureUsesUsed }
+  return recovered({ ...vitals, activeEffects: [], spellSlotsUsed, pactSlotsUsed, featureUsesUsed }, recovery)
+}
+
+/** The features' share of a rest. Inspiration is held or not, so a second is no more. */
+function recovered(vitals: Vitals, { inspiration, exhaustion = 0 }: RestRecovery): Vitals {
+  if (!inspiration && exhaustion <= 0) return vitals
+  return {
+    ...vitals,
+    heroicInspiration: vitals.heroicInspiration || inspiration === true,
+    exhaustion: Math.max(0, clampExhaustion(vitals.exhaustion) - exhaustion),
+  }
 }
 
 /**
  * A long rest: full hit points, temp gone, death saves cleared, every spell slot
  * back, **every spent hit die back** ("all spent Hit Point Dice", XPHB), and
  * **one level of Exhaustion off** (MYDND-310) — one, not all: a character on 3
- * needs three nights.
+ * needs three nights. `recovery` is what the character's own features add
+ * (MYDND-405), Human's Heroic Inspiration among them.
  */
-export function longRest(vitals: Vitals): Vitals {
-  return {
+export function longRest(vitals: Vitals, recovery: RestRecovery = {}): Vitals {
+  const rested: Vitals = {
     ...vitals,
     exhaustion: Math.max(0, clampExhaustion(vitals.exhaustion) - 1),
     damage: 0,
@@ -118,8 +137,10 @@ export function longRest(vitals: Vitals): Vitals {
     // Every slot and every free cast: a long rest is the reset the rest are
     // measured against.
     spellSlotsUsed: {},
+    pactSlotsUsed: 0,
     featureUsesUsed: {},
     deathSaves: { successes: 0, failures: 0 },
+    instantDeath: false,
     activeEffects: [],
     // Eight hours outlasts nearly every concentration spell, and nobody
     // concentrates through sleep.
@@ -129,6 +150,7 @@ export function longRest(vitals: Vitals): Vitals {
     // A familiar rests with its master.
     familiarDamage: {},
   }
+  return recovered(rested, recovery)
 }
 
 /** Switch an activated effect on or off. The gate `effectApplies` consumes. */
@@ -140,8 +162,11 @@ export function toggleEffect(vitals: Vitals, key: string, on?: boolean): Vitals 
 
 /** What a cast costs (MYDND-46). Each part optional: a cantrip costs nothing. */
 export interface CastCost {
-  /** A spell slot of this rank, against the sheet's maximum for it. */
-  slot?: { rank: number; max: number }
+  /**
+   * A spell slot of this rank, against the sheet's maximum for it. With `pact`
+   * it is a Pact Magic slot (MYDND-401), and `max` is how many of those there are.
+   */
+  slot?: { rank: number; max: number; pact?: PactSlots }
   /** A free cast — Mystic Arcanum and the like — by its `feature_uses_used` key. */
   use?: { key: string; max: number }
   /** The spell's name when it is a concentration spell. */
@@ -160,7 +185,7 @@ export interface CastCost {
 export function castSpell(vitals: Vitals, cost: CastCost): Vitals {
   let next = vitals
   if (cost.slot) {
-    next = spendSlot(next, cost.slot.rank, cost.slot.max)
+    next = cost.slot.pact ? spendPact(next, cost.slot.pact) : spendSlot(next, cost.slot.rank, cost.slot.max)
     if (next === vitals) return vitals
   }
   if (cost.use) {
@@ -264,6 +289,12 @@ export function setExhaustion(vitals: Vitals, level: number): Vitals {
  * the string names — so a spell that imposes Exhaustion through
  * `applyVitalsCondition` lands, and never lowers a level already worse — and
  * off clears it, which is what clearing a condition chip always meant.
+ *
+ * **Incapacitated ends Concentration** (2024; MYDND-393), and so do the four
+ * conditions that include it. Turning one on clears `concentration` in the
+ * same returned vitals, so the sheet chip, the encounter tracker and a spell's
+ * `applyVitalsCondition` all drop it in their one write, as `takeDamage` does
+ * at 0 hit points. Turning it off never brings Concentration back: it ended.
  */
 export function toggleCondition(vitals: Vitals, condition: string, on?: boolean): Vitals {
   const name = String(condition ?? '').trim()
@@ -275,5 +306,14 @@ export function toggleCondition(vitals: Vitals, condition: string, on?: boolean)
   }
   const want = on ?? !vitals.conditions.includes(name)
   const without = vitals.conditions.filter(c => c !== name)
-  return { ...vitals, conditions: want ? [...without, name] : without }
+  const next = { ...vitals, conditions: want ? [...without, name] : without }
+  return want && endsConcentration(name) ? { ...next, concentration: null } : next
+}
+
+/** Incapacitated and the conditions that include it (2024), lowercased. */
+const INCAPACITATING = new Set(['incapacitated', 'paralyzed', 'petrified', 'stunned', 'unconscious'])
+
+/** Whether being under `condition` ends Concentration: Incapacitated, or one that includes it. */
+export function endsConcentration(condition: string): boolean {
+  return INCAPACITATING.has(condition.trim().toLowerCase())
 }

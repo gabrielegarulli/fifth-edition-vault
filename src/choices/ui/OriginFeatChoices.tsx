@@ -15,15 +15,19 @@ import type {
   ProficienciesSpec as ProficiencySpec,
   SkillsSpec,
   SpellsSpec,
+  WeaponMasterySpec,
 } from '@vault/derive/originFeatChoices.js'
 import { ABILITY_FULL } from '@vault/derive/speciesChoices.js'
 import { TOOLS } from '@vault/derive/tools.js'
 
-import { ALL_SKILLS, SKILL_NAME } from '../model/choices'
+import { ALL_SKILLS, canMaster, SKILL_NAME, type FeatOffer } from '../model/choices'
 import type { BuilderDraft } from '../model/draft'
 import type { SpellRow } from '../../compendium'
+import { useCompendium } from '../../compendium/host'
+import { ReadFailed, useCatalogRows } from '../../platform/host'
 import { OptionSelect, Section, type Option } from './fields'
 import { SpellPreview } from './Previews'
+import { useMasteryWeapons } from './useMasteryWeapons'
 
 /**
  * The origin feat's own questions — Magic Initiate's list, ability and spells;
@@ -35,13 +39,14 @@ import { SpellPreview } from './Previews'
  * Shadow Touched's spell and Ritual Caster's rituals (`chosen_spells`),
  * Elemental Adept's damage type, Skill Expert's, Keen Mind's and Observant's
  * skills, and the two cantrips of Blessed and Druidic Warrior, whose list and
- * ability are fixed and so not asked.
+ * ability are fixed and so not asked. And Weapon Master's weapon (MYDND-408).
  *
  * The spec and its shape are `@vault/derive/originFeatChoices.js`, so what is
  * saved here is exactly what `originFeatEffects` bakes.
  */
 
 type SpellPick = { spellId: string; spellName: string } | null
+type WeaponPick = { id: string; name: string } | null
 interface SpellChoices {
   spellList: string | null
   ability: string | null
@@ -61,6 +66,8 @@ export function OriginFeatChoices({
   spells = [],
   context = {},
   takenLists = [],
+  training = null,
+  mastered = [],
   onChange,
 }: {
   feat: BuilderDraft['originFeat']
@@ -71,6 +78,10 @@ export function OriginFeatChoices({
   context?: { proficiencyBonus?: number }
   /** Spell lists another copy of the feat holds; it must choose a different one. */
   takenLists?: readonly string[]
+  /** What the character is trained in: Weapon Master offers only those weapons. */
+  training?: FeatOffer['training']
+  /** The weapons already mastered from elsewhere, which Weapon Master refuses. */
+  mastered?: ReadonlyArray<{ id: string }>
   onChange: (choices: unknown) => void
 }) {
   const spec: Spec | null = originFeatSpec(feat?.name)
@@ -105,6 +116,14 @@ export function OriginFeatChoices({
         />
       ) : spec.kind === 'skills' ? (
         <SkillSlots spec={spec} picked={(choices.skills as Array<string | null> | undefined) ?? []} onChange={skills => onChange({ ...choices, skills })} />
+      ) : spec.kind === 'weapon_mastery' ? (
+        <WeaponMasteryPicker
+          spec={spec}
+          picks={Array.isArray(choices.weapons) ? (choices.weapons as WeaponPick[]) : []}
+          training={training}
+          mastered={mastered}
+          onChange={weapons => onChange({ ...choices, weapons })}
+        />
       ) : (
         <ProficiencyPicker spec={spec} choices={choices as unknown as ProficiencyChoices} onChange={onChange} />
       )}
@@ -278,6 +297,61 @@ function SkillSlots({
           }}
         />
       ))}
+    </>
+  )
+}
+
+/**
+ * Weapon Master (MYDND-408): one Simple or Martial weapon the character is
+ * proficient with. It reads the weapon notes itself, so every place a feat is
+ * taken asks the same question without handing them down.
+ */
+function WeaponMasteryPicker({
+  spec,
+  picks,
+  training,
+  mastered,
+  onChange,
+}: {
+  spec: WeaponMasterySpec
+  picks: WeaponPick[]
+  training: FeatOffer['training']
+  mastered: ReadonlyArray<{ id: string }>
+  onChange: (weapons: WeaponPick[]) => void
+}) {
+  const compendium = useCompendium()
+  const { weapons, error } = useMasteryWeapons(useCatalogRows(() => compendium.items.list()), true)
+  if (error) return <ReadFailed error={error} canvas />
+  if (weapons === null) return <p className="bst-note">Reading the weapon notes…</p>
+  const offered = weapons.filter(w => w.weapon?.category !== 'advanced' && canMaster(training, w))
+  const elsewhere = new Set(mastered.map(w => w.id))
+  return (
+    <>
+      {Array.from({ length: spec.count }, (_, i) => {
+        const current = picks[i] ?? null
+        const options: Option[] = offered.map(w => ({
+          value: w.id,
+          label: elsewhere.has(w.id) ? `${w.name} (already mastered)` : `${w.name} (${w.mastery})`,
+          disabled: w.id !== current?.id && elsewhere.has(w.id),
+        }))
+        // A saved pick no longer offered stays listed, never a blank select still holding it.
+        if (current && !offered.some(w => w.id === current.id)) options.push({ value: current.id, label: current.name })
+        return (
+          <OptionSelect
+            key={i}
+            label="Mastered weapon"
+            value={current?.id ?? ''}
+            placeholder={offered.length === 0 ? 'No weapon note names a mastery' : '— Choose a weapon'}
+            options={options}
+            onChange={v => {
+              const next = Array.from({ length: spec.count }, (_, j) => picks[j] ?? null)
+              const weapon = offered.find(w => w.id === v)
+              next[i] = weapon ? { id: weapon.id, name: weapon.name } : null
+              onChange(next)
+            }}
+          />
+        )
+      })}
     </>
   )
 }

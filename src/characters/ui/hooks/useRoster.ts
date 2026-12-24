@@ -3,8 +3,9 @@ import { useEffect, useState } from 'react'
 import type { RosterEntry } from '../../../characterModel'
 import { useCompendium } from '../../../compendium/host'
 import { useCharacters } from '../context'
-import { normaliseFolder, touchesFolder } from '../../../platform'
-import { useCatalogRows, useOptionalPlatform, useVaultGeneration } from '../../../platform/host'
+import { normaliseFolder, reasonOf, reported, touchesFolder } from '../../../platform'
+import { useCatalogRows, useVaultGeneration } from '../../../platform/host'
+import { useOptionalCampaignHost } from '../../../campaign/host'
 
 /**
  * The party — every character note in the vault, with its sheet read.
@@ -25,24 +26,35 @@ import { useCatalogRows, useOptionalPlatform, useVaultGeneration } from '../../.
  * Re-reads on every vault change, which is the signal for an import, a re-sync
  * and a hand-edit alike — and is already coalesced over 250ms, so a re-sync of
  * six characters does not re-read six times.
+ *
+ * A note that cannot be read is an entry with an `error`, so the rest of the
+ * party still loads. `error` here is the roster itself failing, and `loading`
+ * stays true with it, as `useDetail`'s does (MYDND-459).
  */
 export interface RosterState {
   entries: RosterEntry[]
   loading: boolean
+  error: string | null
 }
 
 export function useRoster(): RosterState {
   const { roster } = useCharacters()
   const generation = useVaultGeneration()
-  const [loaded, setLoaded] = useState<{ key: number; value: RosterEntry[] } | null>(null)
+  const [loaded, setLoaded] = useState<{ key: number; value: RosterEntry[]; error: string | null } | null>(null)
 
   useEffect(() => {
     let cancelled = false
     // A local async function rather than an async effect: an effect must return
     // its cleanup, and an async one returns a promise React cannot call.
     async function run() {
-      const value = await roster.entries()
-      if (!cancelled) setLoaded({ key: generation, value })
+      try {
+        const value = await roster.entries()
+        if (!cancelled) setLoaded({ key: generation, value, error: null })
+      } catch (err) {
+        if (cancelled) return
+        const error = reported('SX23HU', `Could not read the characters: ${reasonOf(err)}`, err)
+        setLoaded(prev => ({ key: generation, value: prev?.value ?? [], error }))
+      }
     }
     void run()
     return () => {
@@ -50,19 +62,22 @@ export function useRoster(): RosterState {
     }
   }, [roster, generation])
 
-  const ready = loaded?.key === generation
+  const answered = loaded?.key === generation
+  const error = answered ? loaded.error : null
   return {
     // The previous generation's roster is kept on screen while the next one
     // loads. Blanking it would flash the whole party away on every keystroke in
     // an unrelated note.
     entries: loaded?.value ?? [],
-    loading: !ready,
+    loading: !answered || error !== null,
+    error,
   }
 }
 
 export interface CharacterEntryState {
   entry: RosterEntry | null
   loading: boolean
+  error: string | null
 }
 
 /**
@@ -77,7 +92,7 @@ export interface CharacterEntryState {
 export function useCharacterEntry(notePath: string | null): CharacterEntryState {
   const { roster } = useCharacters()
   const compendium = useCompendium()
-  const platform = useOptionalPlatform()
+  const platform = useOptionalCampaignHost()
   const generation = useVaultGeneration({
     match: path => {
       if (notePath && path === notePath) return true
@@ -87,7 +102,7 @@ export function useCharacterEntry(notePath: string | null): CharacterEntryState 
       return normaliseFolder(campaigns) !== '' && touchesFolder(campaigns, path)
     },
   })
-  const [loaded, setLoaded] = useState<{ key: string; value: RosterEntry | null } | null>(null)
+  const [loaded, setLoaded] = useState<{ key: string; value: RosterEntry | null; error: string | null } | null>(null)
   const key = `${notePath ?? ''}:${generation}`
 
   useEffect(() => {
@@ -95,10 +110,14 @@ export function useCharacterEntry(notePath: string | null): CharacterEntryState 
     const path = notePath
     let cancelled = false
     async function run() {
-      const value = roster.entry
-        ? await roster.entry(path)
-        : ((await roster.entries()).find(e => e.path === path) ?? null)
-      if (!cancelled) setLoaded({ key, value })
+      try {
+        const value = roster.entry
+          ? await roster.entry(path)
+          : ((await roster.entries()).find(e => e.path === path) ?? null)
+        if (!cancelled) setLoaded({ key, value, error: null })
+      } catch (err) {
+        if (!cancelled) setLoaded({ key, value: null, error: reported('N6EHYM', `Could not read ${path}: ${reasonOf(err)}`, err) })
+      }
     }
     void run()
     return () => {
@@ -106,10 +125,12 @@ export function useCharacterEntry(notePath: string | null): CharacterEntryState 
     }
   }, [roster, notePath, key])
 
-  const ready = notePath === null || loaded?.key === key
+  const answered = notePath === null || loaded?.key === key
+  const error = notePath !== null && loaded?.key === key ? loaded.error : null
   return {
     entry: notePath === null ? null : (loaded?.value ?? null),
-    loading: !ready,
+    loading: !answered || error !== null,
+    error,
   }
 }
 

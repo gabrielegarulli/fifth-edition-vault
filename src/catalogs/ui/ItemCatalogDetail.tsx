@@ -2,7 +2,7 @@ import { kindOf, kindShelf, proficiencyFor, type Proficiency } from '../../compe
 import { ItemFacts, ItemNotes, useCompendium } from '../../compendium/host'
 import { stripPreamble } from '../../platform'
 import type { ItemRow } from '../../compendium'
-import { useDetail, openNote, useObsidian, Markdown } from '../../platform/host'
+import { useDetail, openNote, useObsidian, Markdown, ReadFailed } from '../../platform/host'
 import { useRoster } from '../../characters/host'
 import { KindTile } from './ItemCards'
 import { EditNoteButton } from './EditNoteButton'
@@ -24,7 +24,7 @@ export function ItemCatalogDetail({ item, onClose }: { item: ItemRow; onClose: (
   const app = useObsidian()
   const compendium = useCompendium()
   const { entries } = useRoster()
-  const { detail, loading } = useDetail(compendium.items, item.id)
+  const { detail, loading, error } = useDetail(compendium.items, item.id)
   const kind = kindOf(item)
   const shelf = kindShelf(kind)
   const prose = detail ? stripPreamble(detail.prose) : ''
@@ -78,7 +78,9 @@ export function ItemCatalogDetail({ item, onClose }: { item: ItemRow; onClose: (
           </section>
         )}
 
-        {loading ? (
+        {error ? (
+          <ReadFailed error={error} canvas />
+        ) : loading ? (
           <p className="bst-prose">Reading the note…</p>
         ) : prose ? (
           <Markdown markdown={prose} sourcePath={item.path} className="bst-prose bst-entry-desc bst-spell-prose" />

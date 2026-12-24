@@ -5,9 +5,12 @@ import {
   readSheetFromNote,
   extractInventoryFromNote,
   type CharacterInventory,
-  type InventoryItem,
+  catalogEntryOf,
+  type WeighedCatalogs,
   extractVitalsFromNote,
   rowName,
+  slotCounts,
+  slotTable,
   type Vitals,
 } from '../../characterModel'
 import type { Sheet } from '../../characterModel'
@@ -94,37 +97,13 @@ const SKILLS = [
 const ABILITIES = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'] as const
 const ABILITY_KEYS = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'] as const
 
-/** What the mirror reads of a catalog row: its name and its weight in pounds. */
-export interface MirrorCatalogRow {
-  name?: string | null
-  weight?: number | null
-}
-
 /**
  * The item catalogs, for the rows of a bag that store only an id (MYDND-388).
  * An item picked from the catalog keeps `content_item_id` or `magic_item_id`
  * and `name: null`, so without these the card has no name to show for it.
- * `byId` must be synchronous: the mirror runs inside a write's transform.
  * The compendium's `items` and `magicItems` fit as they are.
  */
-export interface MirrorCatalogs {
-  items?: { byId(id: string): MirrorCatalogRow | null | undefined }
-  magicItems?: { byId(id: string): MirrorCatalogRow | null | undefined }
-}
-
-/**
- * A bag row's catalog name and weight. A magic item with no weight of its own
- * weighs what its base item does (a +1 longsword, a longsword).
- */
-function catalogRow(item: InventoryItem, catalogs: MirrorCatalogs | undefined): { name: string | null; weight: number | null } {
-  const magic = item.magic_item_id ? catalogs?.magicItems?.byId(item.magic_item_id) : null
-  const mundane = item.content_item_id ? catalogs?.items?.byId(item.content_item_id) : null
-  const base = item.base_content_item_id ? catalogs?.items?.byId(item.base_content_item_id) : null
-  const weight = [magic?.weight, mundane?.weight, base?.weight].find(
-    (w): w is number => typeof w === 'number' && Number.isFinite(w) && w > 0,
-  )
-  return { name: magic?.name || mundane?.name || null, weight: weight ?? null }
-}
+export type MirrorCatalogs = WeighedCatalogs
 
 /** The template's proficiency marks: none, half, proficient, expertise. */
 export const PROFICIENCY_MARKS = ['◇', '⬖', '◆', '❖'] as const
@@ -316,7 +295,13 @@ export function atlasMirrorFields(
   }
   for (const a of sheet.attacks ?? []) byCost[costOf(a.activation)].push(attackEntry(a))
   for (const f of sheet.feature_dice ?? []) {
-    if (f.formula) byCost[costOf(f.activation)].push({ name: f.name, damage: f.formula })
+    // A row with nothing to roll is still worth its line when it says what it does (MYDND-406).
+    if (!f.formula && !f.detail) continue
+    byCost[costOf(f.activation)].push({
+      name: f.name,
+      ...(f.detail ? { desc: f.detail } : {}),
+      ...(f.formula ? { damage: f.formula } : {}),
+    })
   }
   for (const key of Object.keys(byCost) as (keyof typeof byCost)[]) set(key, byCost[key])
 
@@ -328,8 +313,10 @@ export function atlasMirrorFields(
     set('spell_attack_bonus', casting.attack)
   }
   const slotMax = sheet.spell_slots ?? {}
-  const ranks = Object.keys(slotMax).map(Number).filter(r => r > 0 && nonNegative(slotMax[String(r)]) > 0).sort((a, b) => a - b)
-  set('slots', ranks.map(r => counter(`${ordinal(r)} level`, nonNegative(slotMax[String(r)]), vitals.spellSlotsUsed[String(r)] ?? 0)))
+  // Only what the fence states, as before: a note from before slots mirrors none.
+  const slots = sheet.spell_slots ? slotCounts(slotTable(sheet), vitals) : []
+  const mixed = slots.some(s => !s.pact)
+  set('slots', slots.map(s => counter(`${ordinal(s.rank)} level${s.pact && mixed ? ' (Pact)' : ''}`, s.max, s.max - s.left)))
   const levels = (sheet.spells ?? []).filter(l => (l.spells ?? []).length > 0).sort((a, b) => a.level - b.level)
   if (levels.length > 0) {
     const lines: unknown[] = []
@@ -353,7 +340,7 @@ export function atlasMirrorFields(
     return { name, ...(desc ? { desc } : {}), qty, ...(weight !== null ? { weight } : {}) }
   }
   for (const item of inventory.items ?? []) {
-    const row = catalogRow(item, catalogs)
+    const row = catalogEntryOf(item, catalogs)
     const name = String(rowName(item, row.name) ?? '').trim()
     if (!name) continue
     equipment.push(entry(name, nonNegative(item.quantity), row.weight, item.equipped, item.attuned))
@@ -450,5 +437,7 @@ export function mirroringVault(vault: StateVault, catalogs?: MirrorCatalogs): St
     notesUnder: folder => vault.notesUnder(folder),
     read: path => vault.read(path),
     write: (path, transform) => vault.write(path, markdown => withAtlasMirror(transform(markdown), undefined, catalogs)),
+    // A move changes no contents, so there is no mirror to refresh (MYDND-384).
+    move: (from, to) => vault.move(from, to),
   }
 }

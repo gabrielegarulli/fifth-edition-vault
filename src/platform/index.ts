@@ -15,11 +15,13 @@ export {
   strList,
 } from './model/catalog'
 export {
+  ARMOUR_MASTERIES_NOTE_LINE,
+  BOOK_EVASION_CLASSES,
+  BOOK_SAVE_SPELLS,
+  COVER_FEATS,
   CORE_CLASS_SOURCES,
-  DEFAULT_RULES_ROOT,
   OFFICIAL_CLASS_SOURCES,
   OFFICIAL_SOURCE_TITLES,
-  OMITTED_PAGES,
   PLUGIN_TITLE,
   PREFERRED_ITEM_SOURCES,
   PUBLIC_REPO,
@@ -31,11 +33,13 @@ export { extractFence } from './model/fence'
 export { applyFacets, countValues, type Facet, matchAnyField, type Page, paginate } from './model/filter'
 export {
   campaignsFolder,
-  DEFAULT_HOMEBREW_FOLDER,
+  DEFAULT_CAMPAIGNS_FOLDER,
   DEFAULT_NOTE_FOLDERS,
+  DEFAULT_SESSIONS_FOLDER,
   homebrewFolder,
   isRuleFolderKey,
   isUnderFolder,
+  LOG_FOLDER,
   mergeNoteFolders,
   normaliseFolder,
   type NoteFoldersSettings,
@@ -48,16 +52,11 @@ export {
 export type { RequestUrlFn, RequestUrlOptions, RequestUrlResult } from './model/http'
 export {
   ART_STYLES,
-  type ArtEntry,
   type ArtOverride,
   type ArtSet,
   type ArtStyle,
   artKey,
-  checkColour,
-  type ColorScheme,
-  type ColourVerdict,
   CONDITION_ART,
-  contrastRatio,
   DAMAGE_ART,
   DEFAULT_LOOK,
   DISPLAY_FONTS,
@@ -65,22 +64,16 @@ export {
   failingColours,
   GAME_ART,
   GAME_COLOURS,
-  type GameColour,
-  GROUNDS,
   type IconRef,
-  type LookFile,
   type LookSettings,
   mergeLook,
   mergePages,
-  normaliseHex,
   type PageLayout,
   pageChanged,
   type PageSettings,
   type PagesSettings,
   parseLookFile,
-  patchPage,
   RARITY_ART,
-  resolveArt,
   serialiseLook,
   SET_LABELS,
   THEME_BASES,
@@ -88,10 +81,7 @@ export {
 } from './model/look'
 export {
   addSection,
-  defaultMenu,
-  type MenuSection,
   type MenuSettings,
-  MENU_ICONS,
   MENU_NAME_MAX,
   mergeMenu,
   movePage,
@@ -104,17 +94,14 @@ export {
   type ResolvedSection,
   resolveMenu,
   sectionOf,
-  SETTINGS_PATH,
   shiftPage,
   toMenuSettings,
-  UNPLACED_ID,
   updateSection,
 } from './model/menu'
 export { exporterSlug, nameKey, noteSlugs } from './model/names'
 export { stripPreamble } from './model/preamble'
 export {
   backLabel,
-  type BackState,
   BUILDER_EDIT_PREFIX,
   BUILDER_NEW_PATH,
   builderEditPath,
@@ -125,8 +112,6 @@ export {
   convertPath,
   destinationFor,
   DESTINATIONS,
-  NAV_GROUP_LABELS,
-  type NavGroup,
   NOTE_BUILDER_PREFIX,
   NOTE_EDIT_PREFIX,
   noteEditPath,
@@ -139,28 +124,11 @@ export {
   SPELLS_STEP_HASH,
   tabFor,
 } from './model/routes'
+export { reasonOf, reported } from './model/reported'
 export { rulesSource } from './model/rulesFolder'
 export type { ParseYaml, VaultChanges, VaultSource } from './model/source'
 export { type Changes, memoOnChanges } from './model/changes'
-export {
-  ACTIVITY_KINDS,
-  type ActivityEntry,
-  type ActivityKind,
-  createActivity,
-  dayKey,
-  LOG_FOLDER,
-  type SessionNoteRow,
-} from './store/activity'
-export {
-  type ActiveCampaignRules,
-  type Campaign,
-  CAMPAIGNS_FOLDER,
-  DEFAULT_CAMPAIGN_RULES,
-  activeCampaignRules,
-  createCampaigns,
-  resolveCampaignId,
-} from './store/campaigns'
 export { FenceUnreadableError, mappingForWrite, mappingListForWrite, readFenceForWrite } from './store/fenceForWrite'
-export { fromYaml, noteName, parseNote, serialiseNote, setFence, toYaml, uniqueName } from './store/note'
+export { fromYaml, noteName, parseNote, serialiseNote, setFence, setFenceText, toYaml, uniqueName } from './store/note'
 export type { NoteRef, StateVault } from './store/vault'
 export { createOnly } from './store/vault'

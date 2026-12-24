@@ -1,8 +1,10 @@
 // Area-of-effect spell parsing, Atlas template geometry, and token containment (MYDND-322).
 
-import { compact, distanceFeet, standsOnMap, tokenName, type Bolt, type BoltLook, type Point, type RawToken, type SceneScale, type SceneTarget } from './beam'
-import { parseSpellConditions } from './condition'
+import { laterSave, placesNothing, type LaterSave } from './areaTiming'
+import { distanceFeet, standsOnMap, tokenName, type Bolt, type BoltLook, type Point, type RawToken, type SceneScale, type SceneTarget } from './beam'
+import { halvesOnSave, isPhantasm, parseSpellConditions } from './condition'
 import { onFloor, widthOf } from './push'
+import { parseSpellRays, type SpellRay } from './rays'
 import { effectKey, type FxLook, type SceneEffect, type SceneLook } from './sceneEffect'
 
 /** What an area draws: a look (or `none`, the template alone), its colour, and a clip to fill it. */
@@ -54,7 +56,7 @@ export interface SpellArea {
   /** Line width in feet, present when `shape === 'line'`. */
   widthFeet?: number
   origin: AreaOrigin
-  /** Saving throw ability parsed from the note, or null if the spell names none. */
+  /** The saving throw the cast asks for, or null if the spell names none or asks for it later (`later`). */
   save: SaveAbility | null
   /** Whether a creature that succeeds on its save takes half damage. */
   halfOnSave: boolean
@@ -62,10 +64,18 @@ export interface SpellArea {
   pushFeet: number | null
   /** True when the spell has no "Large or smaller" cap (e.g. Thunderwave). */
   pushIgnoresSize: boolean
-  /** Canonical lowercase 5e conditions imposed on a failed save (MYDND-323). */
+  /** Canonical lowercase 5e conditions the cast imposes: on a failed save (MYDND-323), or outright where `unsaved`. */
   conditions: string[]
   /** When the spell offers a choice of condition (`Blinded or Deafened`), all options. */
   conditionChoices?: string[]
+  /** An Emanation its spell holds in place: Tiny Hut "remains stationary", Globe of Invulnerability is "immobile" (MYDND-409). */
+  stationary?: true
+  /** Its conditions are what being in the area does, and no save is asked for them (MYDND-418). */
+  unsaved?: true
+  /** Its save and its damage are not the cast's: `save`, `halfOnSave` and `pushFeet` then say nothing (Web, MYDND-418; Spike Growth, MYDND-440). */
+  later?: LaterSave
+  /** Each target rolls for its own ray (Prismatic Spray, MYDND-418). */
+  rays?: SpellRay[]
 }
 
 /** The geometry of a placed area, in Atlas' `MeasureInput` world-pixel shape. */
@@ -82,6 +92,10 @@ export interface AreaMeasure extends PlacedArea {
   walls?: false
   level?: string
   hidden?: true
+  /** The token whose moves and turns Atlas carries this area along with (MYDND-409). It reads the two together or not at all. */
+  follows?: string
+  /** Where that token stood, and how it was turned, when the area was placed. */
+  anchor?: Point & { rotation: number }
 }
 
 const SAVE_MAP: Record<string, SaveAbility> = {
@@ -91,13 +105,6 @@ const SAVE_MAP: Record<string, SaveAbility> = {
   intelligence: 'INT',
   wisdom: 'WIS',
   charisma: 'CHA',
-}
-
-/** Spells whose failed save pushes creatures away from the caster. */
-const AREA_PUSHES: Record<string, { feet: number; ignoresSize: boolean }> = {
-  thunderwave: { feet: 10, ignoresSize: true },
-  gustofwind: { feet: 15, ignoresSize: false },
-  pulsewave: { feet: 15, ignoresSize: false },
 }
 
 const stripFrontmatter = (note: string): string => note.replace(/^---[\s\S]*?---\r?\n?/, '')
@@ -111,21 +118,35 @@ const originatesFromCaster = (body: string, range?: string | null): boolean =>
 /**
  * Parses a spell's area template, saving throw and area push from its note body.
  * Returns null for single-target or non-area spells.
+ *
+ * The push is read and not tabled (MYDND-398): a table of three names had
+ * capped Gust of Wind and Pulse Wave at Large, which neither note says.
+ *
+ * What it answers is what the **cast** does (MYDND-418). A save that comes on a
+ * creature's turn, or once a glyph is triggered, is `later`, and everything that
+ * hangs on it is left out; a condition the area simply gives stays (`unsaved`).
+ * So is damage that waits with no save (Spike Growth, MYDND-440).
  */
-export function parseSpellArea(note: string, spellName = '', range?: string | null): SpellArea | null {
+export function parseSpellArea(note: string, range?: string | null): SpellArea | null {
   const body = stripFrontmatter(note)
+  // The Cube is how big the illusion may be, in one creature's mind, and holds nobody (MYDND-440).
+  if (isPhantasm(body)) return null
   const parsed = matchShape(body, range)
   if (!parsed) return null
 
   const saveMatch = /\b(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)\s+saving\s+throw\b/i.exec(body)
-  const save = saveMatch ? (SAVE_MAP[saveMatch[1].toLowerCase()] ?? null) : null
-  const halfOnSave = /\bhalf as much damage\b/i.test(body)
+  const named = saveMatch ? (SAVE_MAP[saveMatch[1].toLowerCase()] ?? null) : null
+  const later = laterSave(body, named)
+  const save = later ? null : named
+  const halfOnSave = !later && halvesOnSave(body)
 
-  const tablePush = AREA_PUSHES[compact(spellName)]
-  const prosePush = /\bpushed\s+(\d+)\s+feet\s+away\b/i.exec(body)
-  const pushFeet = tablePush ? tablePush.feet : prosePush ? Number(prosePush[1]) : null
-  const pushIgnoresSize = tablePush ? tablePush.ignoresSize : !/\bLarge or smaller\b/i.test(body)
+  const prosePush = later ? null : /\bpushed\s+(\d+)\s+feet\s+away\b/i.exec(body)
+  const pushFeet = prosePush ? Number(prosePush[1]) : null
+  const pushIgnoresSize = !/\bLarge or smaller\b/i.test(body)
   const condSpec = parseSpellConditions(note)
+  const unsaved = condSpec?.trigger === 'cast'
+  const rays = save ? parseSpellRays(body) : null
+  const imposed = later && (!unsaved || placesNothing(later)) ? null : condSpec
 
   return {
     ...parsed,
@@ -133,8 +154,13 @@ export function parseSpellArea(note: string, spellName = '', range?: string | nu
     halfOnSave,
     pushFeet,
     pushIgnoresSize,
-    conditions: condSpec?.conditions ?? [],
-    ...(condSpec?.choices ? { conditionChoices: condSpec.choices } : {}),
+    conditions: imposed?.conditions ?? [],
+    // A die chooses among a table's rays, not the caster.
+    ...(imposed?.choices && !rays ? { conditionChoices: imposed.choices } : {}),
+    ...(imposed && unsaved ? { unsaved } : {}),
+    ...(later ? { later } : {}),
+    ...(rays ? { rays } : {}),
+    ...(parsed.kind === 'Emanation' && /\b(?:stationary|immobile)\b/i.test(body) ? { stationary: true as const } : {}),
   }
 }
 
@@ -203,6 +229,14 @@ export function isPersistentDuration(duration: string | null | undefined): boole
   const text = (duration ?? '').trim().toLowerCase()
   return text !== '' && !text.startsWith('instantaneous')
 }
+
+/**
+ * Whether a kept area moves with its caster (MYDND-409). An Emanation "moves
+ * with the creature or object that is its origin unless it is an instantaneous
+ * or a stationary effect" (2024); every other shape stays where it was put.
+ */
+export const followsCaster = (area: SpellArea, duration: string | null | undefined): boolean =>
+  area.kind === 'Emanation' && area.stationary !== true && isPersistentDuration(duration)
 
 /** Default Atlas shader look & colour derived from a spell's damage types. */
 const DAMAGE_LOOKS: Record<string, Bolt> = {

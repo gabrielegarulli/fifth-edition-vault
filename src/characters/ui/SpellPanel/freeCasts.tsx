@@ -1,11 +1,11 @@
 import { useSpellIndex } from '../../../compendium/host'
-import { type SheetFreeCast, spellRoll } from '../../../characterModel'
+import { classCasting, type SheetFreeCast, spellRoll } from '../../../characterModel'
 import { CastButton, type CastOption } from '../../../spellEffects/host'
 
 import type { SpellPanelProps } from './types'
 import { LevelCard, groupBy } from './shared'
 import { Pips } from './slots'
-import { SpellLine } from './spellLine'
+import { SpellAgainst, SpellLine } from './spellLine'
 
 // Casts a feature gives without a slot, and when they come back.
 // One file of the sheet's spell panel (MYDND-197); index.ts says what the panel is.
@@ -33,6 +33,8 @@ export function FreeCasts({ free, vitals, actions, busy, sheet, notePath }: { fr
         >
           {rows.map(f => {
             const row = index?.find(f.name, f.id) ?? null
+            // Its own class's line: a Cleric / Warlock's Mystic Arcanum is Charisma's (MYDND-401).
+            const line = classCasting(sheet, f.class_id)
             const left = f.uses === null ? Infinity : f.uses - (vitals.featureUsesUsed[f.key] ?? 0)
             // A free cast spends its own use, never a slot, and is cast at the
             // spell's own level (Mystic Arcanum does not upcast).
@@ -47,7 +49,7 @@ export function FreeCasts({ free, vitals, actions, busy, sheet, notePath }: { fr
               roll: row
                 ? spellRoll(
                     { ...row, level: f.level },
-                    { rank: f.level, characterLevel: sheet.level ?? 1, spellMod: sheet.spellcasting?.mod ?? 0 },
+                    { rank: f.level, characterLevel: sheet.level ?? 1, spellMod: line?.mod ?? 0 },
                   )
                 : null,
             }
@@ -64,13 +66,18 @@ export function FreeCasts({ free, vitals, actions, busy, sheet, notePath }: { fr
                     onCast={actions.cast}
                     character={{ name: sheet.name, notePath }}
                     range={row?.range}
-                    attack={sheet.spellcasting ? { bonus: sheet.spellcasting.attack, characterLevel: sheet.level ?? 1 } : null}
+                    attack={line ? { bonus: line.attack, characterLevel: sheet.level ?? 1, class: line.class } : null}
                     spellPath={row?.path}
                     damageTypes={row?.damageTypes}
                     duration={row?.duration}
-                    saveDc={sheet.spellcasting?.dc ?? null}
+                    saveDc={line?.dc ?? null}
                     noneLeft={`No free casts of ${f.name} left`}
                   />
+                }
+                against={
+                  row && line ? (
+                    <SpellAgainst name={f.name} row={row} casting={line} character={{ name: sheet.name, notePath }} />
+                  ) : null
                 }
                 concentrating={vitals.concentration === f.name}
               >

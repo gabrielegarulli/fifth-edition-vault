@@ -2,6 +2,7 @@
 // species, and the json it writes.
 
 import { subclassCasting } from '@vault/derive/builderSpellCaps.js'
+import type { SourcedLanguageGrant } from '@vault/derive/languages.js'
 import { atLevelCap, levelUpJson, totalLevelOf, withClassAdvanced } from '@vault/derive/levelUp.js'
 import {
   levelChoicesDue,
@@ -16,10 +17,14 @@ import {
 
 import {
   casters,
+  featLanguageGrantsOf,
   invocationCountAt,
+  invocationFeats,
   itemComplete,
+  languagePicksToJson,
   levelItems,
   masteryCountFor,
+  type PickLists,
   spellsComplete,
   type ClassContext,
   type FeatData,
@@ -191,9 +196,47 @@ export function spellsShort(
   sources: ReadonlyArray<ClassSource | null>,
   index: number,
   subclassFences: ReadonlyArray<SubclassFence | null> = [],
+  /** Which lists hold a spell picked before picks named their class (MYDND-401). */
+  pickLists?: PickLists,
 ): boolean {
-  const caster = casters(after, sources, subclassFences).find(c => c.index === index)
-  return caster !== undefined && !spellsComplete(before, caster.caps)
+  const all = casters(after, sources, subclassFences)
+  const caster = all.find(c => c.index === index)
+  return caster !== undefined && !spellsComplete(before, caster, all, pickLists)
+}
+
+/** A `featureChoices` answer's feat id, when the answer is a feat (an ASI's, an Epic Boon's). */
+function answeredFeatId(answer: unknown): string | null {
+  const a = answer as { type?: unknown; featId?: unknown } | null
+  return (a?.type === 'feat' || a?.type === 'boon') && typeof a.featId === 'string' && a.featId ? a.featId : null
+}
+
+/**
+ * The language choices of the feats picked **at this level** (MYDND-411): a
+ * feat a due item's answer names that the character did not hold before
+ * (`before`'s answers and origin feat). The builder asks a feat's languages on
+ * the Background step, which the panel does not render, so the panel asks
+ * these itself, keyed as the builder keys them (`feat:<id>`).
+ *
+ * `feats` is the pickers' `featData`, fences included: a feat whose fence is
+ * still being read grants nothing yet. A fixed grant asks nothing, so only a
+ * grant with a choice is returned. A feat picked and then swapped for another
+ * is no longer in `answers`, and so is not here either.
+ */
+export function featLanguageGrantsDue(
+  before: BuilderDraft,
+  answers: BuilderDraft,
+  due: readonly LevelItem[],
+  feats: readonly FeatData[],
+  known: readonly string[] = [],
+): SourcedLanguageGrant[] {
+  const held = new Set([
+    ...Object.values(before.featureChoices).flatMap(a => answeredFeatId(a) ?? []),
+    ...(before.originFeat?.id ? [before.originFeat.id] : []),
+  ])
+  const picked = new Set(
+    due.flatMap(i => answeredFeatId(answers.featureChoices[i.feature.id]) ?? []).filter(id => !held.has(id)),
+  )
+  return featLanguageGrantsOf(feats.filter(f => picked.has(f.id)), known).filter(g => g.grant.choice)
 }
 
 /**
@@ -204,9 +247,19 @@ export function spellsShort(
  * switched class, or to a subclass they then swapped for another, is still in
  * it. Writing only what a due item asked keeps either from reaching the note.
  */
-export function dueAnswers(before: BuilderDraft, answers: BuilderDraft, due: readonly LevelItem[]): LevelAnswers {
+export function dueAnswers(
+  before: BuilderDraft,
+  answers: BuilderDraft,
+  due: readonly LevelItem[],
+  featGrants: readonly SourcedLanguageGrant[] = [],
+): LevelAnswers {
   const asked = new Set(due.map(i => i.feature.id))
   const isAsked = (entry: Record<string, unknown>) => asked.has(String(entry.featureId))
+  const languageKeys = new Set([
+    ...due.flatMap(i => (i.kind === 'languages' && i.language ? [i.language.key] : [])),
+    // MYDND-411: a feat picked at this level asks its own (`featLanguageGrantsDue`).
+    ...featGrants.map(g => g.key),
+  ])
   return {
     featureChoices: {
       ...before.featureChoices,
@@ -214,6 +267,11 @@ export function dueAnswers(before: BuilderDraft, answers: BuilderDraft, due: rea
     },
     masteredWeapons: due.some(i => i.kind === 'mastery') ? answers.masteredWeapons : before.masteredWeapons,
     familiars: [...before.familiars.filter(f => !isAsked(f)), ...answers.familiars.filter(isAsked)],
+    // MYDND-395: a grant's picks, by grant key, only for a due `languages` item.
+    languagePicks: {
+      ...before.languagePicks,
+      ...Object.fromEntries(Object.entries(answers.languagePicks ?? {}).filter(([key]) => languageKeys.has(key))),
+    },
   }
 }
 
@@ -224,7 +282,7 @@ export function pendingChoices(json: VaultCharacterJson, gained: readonly LevelF
 }
 
 /** What the panel's pickers answered: the draft's keys a picker writes. */
-export type LevelAnswers = Pick<BuilderDraft, 'featureChoices' | 'masteredWeapons' | 'familiars'>
+export type LevelAnswers = Pick<BuilderDraft, 'featureChoices' | 'masteredWeapons' | 'familiars' | 'languagePicks'>
 
 /**
  * The json after the level: `classes[index]` one higher, a subclass set when
@@ -238,6 +296,13 @@ export type LevelAnswers = Pick<BuilderDraft, 'featureChoices' | 'masteredWeapon
  * (the web app keeps both in tables), so the answers' lists replace the json's,
  * written only when there is something to write. Keys this function does not
  * know about survive, because `levelUpJson` spreads the original.
+ *
+ * **Two more keys `levelUpJson` does not know** (MYDND-395), written through
+ * the builder's own functions, as `toVaultJson` writes them: the answers'
+ * `languagePicks` (Deft Explorer's two languages), and the Origin feat an
+ * invocation names (Lessons of the First Ones), added to `feats` per copy
+ * (`withFeatCopies`) so the bake reads it. Without them the panel took the answer and the note
+ * never got it.
  *
  * **A casting subclass picked here brings its ability** (MYDND-279), as
  * `toVaultJson`'s `resolveClasses` does at the builder: an Eldritch Knight's
@@ -274,14 +339,27 @@ export function levelUpVaultJson(
       ...(!own && ability ? { spellcastingAbility: ability } : {}),
     }
   })
+  // Each Lessons of the First Ones names a different feat, so one named twice is
+  // one copy; the same feat taken at an improvement is another (MYDND-397).
+  const taughtFeats = answers ? invocationFeats(answers).filter((f, i, all) => all.findIndex(g => g.id === f.id) === i) : []
   const out = levelUpJson(json, {
     classes: advanced,
     featureChoices: answers?.featureChoices ?? json.featureChoices ?? {},
+    taughtFeats,
   })
   if (!answers) return out
   const list = (key: 'masteredWeapons' | 'familiars') =>
     answers[key].length > 0 || key in json ? { [key]: answers[key] } : {}
-  return { ...out, ...list('masteredWeapons'), ...list('familiars') }
+  const picks = languagePicksToJson(answers.languagePicks)
+  const next: VaultCharacterJson = {
+    ...out,
+    ...list('masteredWeapons'),
+    ...list('familiars'),
+    ...picks,
+  }
+  // No pick left, no key, as `toVaultJson` leaves none.
+  if (!picks.languagePicks) delete next.languagePicks
+  return next
 }
 
 /**

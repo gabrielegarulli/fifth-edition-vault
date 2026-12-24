@@ -43,6 +43,19 @@ function featEffects(feat) {
 }
 
 /**
+ * Whether a feat's note says it may be taken more than once: a `repeatable`
+ * benefit. The one answer for the pickers and the bake (MYDND-397).
+ *
+ * @param {unknown} fence the feat's `vault-feat` fence, or a row's `data`
+ * @returns {boolean}
+ */
+export function isRepeatableFeat(fence) {
+  const benefits = /** @type {{ benefits?: unknown } | null | undefined} */ (fence)?.benefits
+  if (!Array.isArray(benefits)) return false
+  return /** @type {({ key?: unknown } | null)[]} */ (benefits).some(b => b?.key === 'repeatable')
+}
+
+/**
  * The ability slugs this feat lets a player raise, in `LABELS` order.
  *
  * @param {FeatRowLike | null | undefined} feat

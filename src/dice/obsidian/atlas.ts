@@ -137,6 +137,94 @@ export function atlasAvailable(app: App): boolean {
   return resolveAtlasDice(app) !== null
 }
 
+/**
+ * An entry of Atlas Online's table log, as far as we read one (MYDND-432).
+ * Undeclared like the rest, though `tableChat` is there for other plugins.
+ */
+export interface TableEntry {
+  kind: string
+  id: string
+  /** `'gm'`, or a player's id at the table. */
+  who?: string
+  name?: string
+  /** `public` where absent. */
+  mode?: string
+  flavor?: string
+  /** `{ rolls: [{ die, value, dropped? }], modifiers, total, formula, advantage? }`. */
+  roll?: Record<string, unknown>
+  /** The token it was made by, by the id players know it by. */
+  token?: string | null
+  speaker?: { name?: string; token?: string | null }
+  /** The token a roll was made for, by its name on the map. Only the GM's log has it. */
+  face?: { name?: string }
+  /** Milliseconds, by the GM's clock. */
+  at?: number
+}
+
+export interface TableChat {
+  readonly running: boolean
+  roll(roll: { formula: string; mode: 'public'; flavor: string; speaker: string }): Promise<{ ok: true } | { ok: false; reason: string }>
+  /** Hears every entry, across tables; answers how to stop. */
+  onEntry(listener: (entry: TableEntry) => void): () => void
+}
+
+/** Atlas Online's log for other plugins, or `null` in an Atlas without one (before 0.24). */
+export function resolveTableChat(app: App): TableChat | null {
+  const { plugins } = app as unknown as { plugins?: { plugins?: Record<string, { tableChat?: Partial<TableChat> } | undefined> } }
+  const chat = plugins?.plugins?.['atlas-vtt']?.tableChat
+  return typeof chat?.roll === 'function' && typeof chat.onEntry === 'function' ? (chat as TableChat) : null
+}
+
+interface TokenState {
+  name?: unknown
+  statblockName?: unknown
+  statblockPath?: unknown
+  notePath?: unknown
+}
+
+interface TokenView {
+  atlasStore?: { getState?: () => { objects?: { tokens?: Record<string, TokenState | undefined> } } | undefined } | null
+}
+
+/** The tokens on the open maps whose statblock, or note, is this one. */
+export function tokensOf(app: App, notePath: string): string[] {
+  return [...new Set(openTokens(app).flatMap(([id, token]) => (token.statblockPath === notePath || token.notePath === notePath ? [id] : [])))]
+}
+
+/** Every token on the open maps. */
+function openTokens(app: App): [id: string, token: TokenState][] {
+  return app.workspace.getLeavesOfType(ATLAS_VIEW_TYPE).flatMap(leaf => {
+    const store = (leaf?.view as unknown as TokenView | null)?.atlasStore
+    const tokens = typeof store?.getState === 'function' ? store.getState()?.objects?.tokens : undefined
+    return Object.entries(tokens ?? {}).flatMap(([id, token]): [string, TokenState][] => (token ? [[id, token]] : []))
+  })
+}
+
+/**
+ * The statblock behind the token of this name on the open maps, or `null` where
+ * there is none, or where two of that name have different ones: a guess would
+ * put a roll under someone else.
+ */
+export function statblockOfToken(app: App, name: string): string | null {
+  const paths = new Set<string>()
+  for (const [, token] of openTokens(app)) {
+    // Atlas names a token by its statblock where it has no name of its own.
+    if ([token.name || token.statblockName].some(n => typeof n === 'string' && n.trim() === name)) {
+      const path = token.statblockPath ?? token.notePath
+      if (typeof path === 'string' && path !== '') paths.add(path)
+    }
+  }
+  return paths.size === 1 ? [...paths][0] : null
+}
+
+/** What a note calls its character, or the note's own name; `null` where there is no such note. */
+export function noteName(app: App, path: string): string | null {
+  const file = app.vault.getFileByPath(path)
+  if (!file) return null
+  const name: unknown = app.metadataCache.getFileCache(file)?.frontmatter?.name
+  return typeof name === 'string' && name.trim() !== '' ? name : file.basename
+}
+
 /** What a roll needs to know about the character making it. */
 export interface RollContext {
   name?: string

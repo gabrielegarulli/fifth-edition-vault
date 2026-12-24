@@ -1,9 +1,11 @@
 import { featAbilityChoice } from '@vault/derive/featAbilities.js'
-import { withoutFightingStyleFeats } from '@vault/derive/fightingStyles.js'
+import { isFightingStyleFeat } from '@vault/derive/fightingStyles.js'
 import { blankChoices, originFeatSpec } from '@vault/derive/originFeatChoices.js'
 
-import { isAsiFeat, spellListsTaken, type FeatData, featContext } from '../../model/choices'
+import type { FeatRow } from '../../../compendium'
+import { EPIC_BOON_LEVEL, isAsiFeat, spellListsTaken, type FeatData, featContext } from '../../model/choices'
 import { ABILITY_KEYS } from '../../model/draft'
+import { featOption, UnmetPrerequisite } from '../featOptions'
 import { OptionSelect, withCurrent } from '../fields'
 import { OriginFeatChoices } from '../OriginFeatChoices'
 import { FeatPreview } from '../Previews'
@@ -46,36 +48,52 @@ export function AbilityBonus({
   )
 }
 
-/** Ability Score Improvement: two +1s, or a feat. */
-export function AsiPicker({ item, answer, set, feats, featData, scores, spellsFor, spells, draft }: PickerProps) {
+/** The answer before a feat is picked, at an Ability Score Improvement. */
+const NO_FEAT = { type: 'feat', featId: null, featName: null, featSource: null }
+
+/**
+ * An Ability Score Improvement, or the Epic Boon feature at 19: two +1s, or a
+ * feat. **One picker, since MYDND-402**: the 2024 Epic Boon feature gives "an
+ * Epic Boon feat or another feat of your choice for which you qualify", and the
+ * Ability Score Improvement is such a feat. And a character of level 19 may take
+ * a boon at any improvement, so the two differ only in what they list first.
+ *
+ * A boon taken at the boon feature is stored as `boon`, as it always was. Any
+ * other pick, there or here, is a `feat`: the bake and the spell lists read a
+ * feat's own choices off that type alone.
+ */
+function ImprovementPicker({
+  item, answer, set, feats, featData, scores, spellsFor, spells, draft, featOffers, boon,
+}: PickerProps & { boon: boolean }) {
   const choice = (answer ?? null) as { type?: string; [k: string]: unknown } | null
-  const mode = choice?.type === 'feat' ? 'feat' : 'score'
-  // Fighting styles are gated on the Fighting Style feature and epic boons on
-  // level 19, so neither is a legal ASI pick — the web builder's same filter.
-  // Nor is the ASI's own note, which would spend the slot on nothing; a saved
-  // character holding it keeps it, through `withCurrent` below.
-  const pool = withoutFightingStyleFeats(feats).filter(f => f.kind !== 'epic_boon' && !isAsiFeat(f))
+  const mode = choice?.type === 'score' || (!boon && choice?.type !== 'feat') ? 'score' : 'feat'
+  const offer = featOffers(item.feature.id)
+  // A Fighting Style asks for the feature of that name, and a boon for level 19:
+  // neither is offered without it. Nor is the ASI's own note, which would spend
+  // the slot on nothing; a saved character holding one of these keeps it,
+  // through `withCurrent` below.
+  const groups = boon ? ['Epic Boons', 'Feats', 'Fighting Style feats'] : ['Feats', 'Fighting Style feats', 'Epic Boons']
+  const groupOf = (f: FeatRow) =>
+    f.kind === 'epic_boon' ? 'Epic Boons' : isFightingStyleFeat(f) ? 'Fighting Style feats' : 'Feats'
+  const pool = feats
+    .filter(f => !isAsiFeat(f) && offer.stylable(f) && (f.kind !== 'epic_boon' || boon || offer.level >= EPIC_BOON_LEVEL))
+    .sort((a, b) => groups.indexOf(groupOf(a)) - groups.indexOf(groupOf(b)))
+  const grouped = new Set(pool.map(groupOf)).size > 1
   const atCap = (slot: 'first' | 'second', k: string) => (scores[k] ?? 0) - (choice?.[slot] === k ? 1 : 0) >= 20
   const featId = (choice?.featId as string | undefined) ?? ''
+  const picked = feats.find(f => f.id === featId)
   return (
     <>
       <div role="group" aria-label="Improvement" className="bst-wrap-row">
-        {(['score', 'feat'] as const).map(m => (
+        {(boon ? (['feat', 'score'] as const) : (['score', 'feat'] as const)).map(m => (
           <button
             key={m}
             type="button"
             aria-pressed={mode === m}
             className="bst-plain bst-pill bst-pill--lg"
-            onClick={() =>
-              m !== mode &&
-              set(
-                m === 'score'
-                  ? { type: 'score', first: null, second: null }
-                  : { type: 'feat', featId: null, featName: null, featSource: null },
-              )
-            }
+            onClick={() => m !== mode && set(m === 'score' ? { type: 'score', first: null, second: null } : boon ? null : NO_FEAT)}
           >
-            {m === 'score' ? 'Ability scores' : 'Feat'}
+            {m === 'score' ? 'Ability scores' : boon ? 'Epic Boon or feat' : 'Feat'}
           </button>
         ))}
       </div>
@@ -96,42 +114,44 @@ export function AsiPicker({ item, answer, set, feats, featData, scores, spellsFo
       ) : (
         <>
           <OptionSelect
-            label="Feat"
+            label={boon ? 'Epic Boon or feat' : 'Feat'}
             value={featId}
-            placeholder={pool.length === 0 ? 'No feats exported' : '— Choose a feat'}
-            options={withCurrent(pool, featId ? { id: featId, name: String(choice?.featName ?? featId) } : null).map(f => ({
-              value: f.id,
-              label: f.name,
-            }))}
+            placeholder={pool.length === 0 ? 'No feats exported' : boon ? '— Choose a boon or a feat' : '— Choose a feat'}
+            options={withCurrent(pool, featId ? { id: featId, name: String(choice?.featName ?? featId) } : null).map(f => {
+              const row = pool.find(x => x.id === f.id)
+              return featOption(f, offer, featId, grouped && row ? groupOf(row) : undefined)
+            })}
             onChange={v => {
               const f = pool.find(x => x.id === v)
+              if (!f) {
+                set(boon ? null : NO_FEAT)
+                return
+              }
+              const pick = { featId: f.id, featName: f.name, featSource: f.source }
               set(
-                f
-                  ? {
-                      type: 'feat',
-                      featId: f.id,
-                      featName: f.name,
-                      featSource: f.source,
-                      choices: blankChoices(originFeatSpec(f.name), featContext(draft, item)),
-                    }
-                  : { type: 'feat', featId: null, featName: null, featSource: null },
+                boon && f.kind === 'epic_boon'
+                  ? { type: 'boon', ...pick }
+                  : { type: 'feat', ...pick, choices: blankChoices(originFeatSpec(f.name), featContext(draft, item)) },
               )
             }}
           />
+          <UnmetPrerequisite feat={picked} offer={offer} />
           <AbilityBonus
             feat={featData.find(f => f.id === featId)}
             value={(choice?.abilityBonus as string | undefined) ?? null}
             scores={scores}
             onChange={ability => set({ ...choice, abilityBonus: ability })}
           />
-          <FeatPreview feat={feats.find(f => f.id === featId)} />
-          {featId ? (
+          <FeatPreview feat={picked} />
+          {featId && choice?.type === 'feat' ? (
             <OriginFeatChoices
               feat={{ id: featId, name: String(choice?.featName ?? ''), source: null, choices: choice?.choices ?? null }}
               spellsFor={spellsFor}
               spells={spells}
               context={featContext(draft, item)}
               takenLists={spellListsTaken(draft, item.feature.id)}
+              training={offer.training}
+              mastered={draft.masteredWeapons}
               onChange={choices => set({ ...choice, choices })}
             />
           ) : null}
@@ -141,29 +161,12 @@ export function AsiPicker({ item, answer, set, feats, featData, scores, spellsFo
   )
 }
 
-/** Epic Boon at 19 — a feat of kind `epic_boon`. */
-export function BoonPicker({ answer, set, feats, featData, scores }: PickerProps) {
-  const choice: { featId?: string; featName?: string; abilityBonus?: string } | null = answer ?? null
-  const pool = feats.filter(f => f.kind === 'epic_boon')
-  return (
-    <>
-      <OptionSelect
-        label="Epic boon"
-        value={choice?.featId ?? ''}
-        placeholder={pool.length === 0 ? 'No epic boons exported' : '— Choose a boon'}
-        options={pool.map(f => ({ value: f.id, label: f.name }))}
-        onChange={v => {
-          const f = pool.find(x => x.id === v)
-          set(f ? { type: 'boon', featId: f.id, featName: f.name, featSource: f.source } : null)
-        }}
-      />
-      <AbilityBonus
-        feat={featData.find(f => f.id === choice?.featId)}
-        value={choice?.abilityBonus ?? null}
-        scores={scores}
-        onChange={ability => set({ ...choice, abilityBonus: ability })}
-      />
-      <FeatPreview feat={pool.find(f => f.id === choice?.featId)} />
-    </>
-  )
+/** Ability Score Improvement: two +1s, or a feat. */
+export function AsiPicker(props: PickerProps) {
+  return <ImprovementPicker {...props} boon={false} />
+}
+
+/** Epic Boon at 19: a boon first, or any other feat, or two +1s. */
+export function BoonPicker(props: PickerProps) {
+  return <ImprovementPicker {...props} boon />
 }

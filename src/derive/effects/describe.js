@@ -96,6 +96,50 @@ function titled(slug) {
 }
 
 /**
+ * A skill's slug as its name: `sleight_of_hand` → "Sleight of Hand" (MYDND-438).
+ *
+ * @param {unknown} slug
+ * @returns {string}
+ */
+function skillName(slug) {
+  return words(slug).trim().split(/[\s-]+/).map(w => (w === 'of' ? w : capitalize(w))).join(' ')
+}
+
+/**
+ * What an advantage on checks reaches: the one skill it names, or its ability.
+ *
+ * @param {Effect} e
+ * @returns {string}
+ */
+function checksOf(e) {
+  return `${e.skill ? skillName(e.skill) : (abilityName(e.ability) ?? 'ability')} checks`
+}
+
+/**
+ * "Bludgeoning, Piercing and Slashing", from any list of names.
+ *
+ * @param {readonly string[]} names
+ * @returns {string}
+ */
+function andList(names) {
+  return names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+}
+
+/**
+ * The classes an effect is narrowed to, as "Warlock " before a noun, or ''.
+ *
+ * @param {Effect} e
+ * @returns {string}
+ */
+function classScope(e) {
+  // `isArray` widens a readonly list to `any[]`, so the type is said again.
+  const classes = Array.isArray(e.classes)
+    ? /** @type {readonly unknown[]} */ (e.classes).filter(/** @returns {c is string} */ c => typeof c === 'string' && c !== '')
+    : []
+  return classes.length > 0 ? `${andList(classes)} ` : ''
+}
+
+/**
  * @param {unknown} slug
  * @returns {string | null}
  */
@@ -207,16 +251,9 @@ const DESCRIBERS = {
     // "+1 to your Warlock spell save DCs" — the Rod of the Pact Keeper. Named in
     // the possessive the books use, and the unscoped case says "spell save DCs"
     // rather than "all spell save DCs": the qualifier is the exception.
-    // `isArray` widens a readonly list to `any[]`, so the type is said again.
-    const classes = Array.isArray(e.classes)
-      ? /** @type {readonly unknown[]} */ (e.classes).filter(/** @returns {c is string} */ c => Boolean(c))
-      : []
-    if (classes.length === 0) return `${amount} to spell save DCs`
-    const named = classes.length === 1
-      ? classes[0]
-      : `${classes.slice(0, -1).join(', ')} and ${classes[classes.length - 1]}`
-    return `${amount} to ${named} spell save DCs`
+    return `${amount} to ${classScope(e)}spell save DCs`
   },
+  spell_attack_advantage: e => `Advantage on ${classScope(e)}spell attack rolls`,
 
   // "Use your Charisma modifier for attack and damage rolls with melee weapons".
   // Both halves are named because every feature granting one grants the other —
@@ -233,7 +270,7 @@ const DESCRIBERS = {
   attack_roll_disadvantage: e => `Disadvantage on attack rolls${weaponQualifier(e.weapon)}`,
   saving_throw_advantage: e => advantageOn(e, 'Advantage'),
   saving_throw_disadvantage: e => advantageOn(e, 'Disadvantage'),
-  ability_check_advantage: e => `Advantage on ${abilityName(e.ability) ?? 'ability'} checks`,
+  ability_check_advantage: e => `Advantage on ${checksOf(e)}`,
   initiative_advantage: () => 'Advantage on Initiative rolls',
   // "your base Armor Class equals 10 plus your Dexterity and Charisma modifiers".
   unarmored_defense(e) {
@@ -242,13 +279,15 @@ const DESCRIBERS = {
     const shield = /** @type {{ shield?: unknown }} */ (e).shield === false ? ' or Shield' : ''
     return `AC 10 + Dexterity + ${ability} with no armor${shield}`
   },
-  ability_check_disadvantage: e => `Disadvantage on ${abilityName(e.ability) ?? 'ability'} checks`,
+  ability_check_disadvantage: e => `Disadvantage on ${checksOf(e)}`,
   // MYDND-345. What armour asks of its wearer, eased.
   armor_dex_cap: e => (typeof e.amount === 'number' ? `Up to +${e.amount} Dexterity to AC in Medium armor` : null),
   ignore_armor_stealth: () => 'No Disadvantage on Stealth checks from armor',
   ignore_armor_strength: () => 'No Speed penalty from the Strength armor requires',
 
   saving_throw_proficiency: e => {
+    // Resilient in the catalog, before anyone has picked (MYDND-397).
+    if (e.ability === 'feat_choice') return 'Proficiency with saves of the chosen ability'
     const ability = abilityName(e.ability)
     return ability ? `Proficiency with ${ability} saves` : null
   },
@@ -292,6 +331,15 @@ const DESCRIBERS = {
     return `Training with ${capitalize(e.category)} armor`
   },
 
+  // "Bludgeoning, Piercing and Slashing damage from attacks reduced by 4 in Heavy armor".
+  damage_reduction(e, ctx) {
+    const amount = e.amount == null ? null : amountText(e.amount, ctx)
+    if (amount === null) return null
+    const types = andList((e.damageTypes ?? []).map(titled))
+    const damage = types ? `${types} damage` : 'Damage'
+    const worn = e.requires === 'heavy_armor' ? ' in Heavy armor' : ''
+    return `${damage}${e.from === 'attack' ? ' from attacks' : ''} reduced by ${amount}${worn}`
+  },
   resistance: e => (e.value ? `Resistance to ${words(e.value)} damage` : null),
   immunity: e => (e.value ? `Immunity to ${words(e.value)} damage` : null),
   vulnerability: e => (e.value ? `Vulnerability to ${words(e.value)} damage` : null),
@@ -367,7 +415,20 @@ const DESCRIBERS = {
       ? `Save DC 8 + your Proficiency Bonus + your ${ability} modifier`
       : 'Save DC 8 + your Proficiency Bonus + your ability modifier'
   },
+  attunement_limit: e => (typeof e.amount === 'number' ? `Attune to up to ${e.amount} magic items` : null),
+  rest_recovery(e) {
+    const rest = e.rest === 'short_rest' ? 'Short Rest' : e.rest === 'long_rest' ? 'Long Rest' : null
+    if (!rest) return null
+    if (e.recovers === 'heroic_inspiration') return `Heroic Inspiration after a ${rest}`
+    if (e.recovers !== 'exhaustion') return null
+    return `Exhaustion down by ${typeof e.amount === 'number' ? e.amount : 1} after a ${rest}`
+  },
   dice_intervention(e) {
+    // A d20 feature names its die, not a damage type (MYDND-405).
+    if (e.sides === 20) {
+      if (e.mode === 'floor' && typeof e.to === 'number') return `Treat a d20 of ${e.to - 1} or lower as ${e.to}`
+      if (e.mode === 'reroll') return e.on?.length ? `Reroll a ${e.on.join(' or ')} on the d20` : 'Reroll the d20'
+    }
     // A `damageType` reads as an adjective on the dice rather than a trailing
     // "with …" clause, because that is what it narrows: Piercer's "an attack
     // that deals Piercing damage" is about the die, not about the weapon.

@@ -11,8 +11,8 @@ duration: Concentration, up to 10 minute
 concentration: true
 ritual: false
 damage_types:
-  - necrotic
   - radiant
+  - necrotic
 damage_dice: 3d8
 upcast_dice: 1d8
 classes:

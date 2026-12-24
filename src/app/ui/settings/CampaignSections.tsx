@@ -1,18 +1,22 @@
 // Campaign selector, creation form, active campaign rules (pricing, loadout,
 // quirk costs), and the Books-in-Play filter on the Settings page.
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   CAMPAIGN_VALUE_PERCENT_MAX,
   CAMPAIGN_VALUE_PERCENT_MIN,
+  campaignValuePercent,
 } from '@vault/derive/campaignPricing.js'
+import { MAGIC_ITEM_LADDERS, magicItemLadder, type MagicItemLadder } from '@vault/derive/magicItemLadders.js'
 import { rarityValueCp } from '@vault/derive/magicItemValue.js'
 
 import { booksOf, copperLabel, type ShelfKind } from '../../../compendium'
 import { useCompendium } from '../../../compendium/host'
-import type { Campaign } from '../../../platform'
-import { useActiveCampaign, useCampaigns, useCatalogRows, usePlatform, Empty } from '../../../platform/host'
+import { useCatalogRows, Empty } from '../../../platform/host'
 import { Problem, Section, SettingRow, Switch, errorMessage } from './primitives'
+import type { Campaign } from '../../../campaign'
+import { useActiveCampaign, useCampaigns, useCampaignHost } from '../../../campaign/host'
+import { reported } from '../../../platform'
 
 /** The rarities the price strip shows, at the campaign's percentage. */
 const BANDS: readonly { rarity: string; label: string; tone: string }[] = [
@@ -21,6 +25,11 @@ const BANDS: readonly { rarity: string; label: string; tone: string }[] = [
   { rarity: 'very rare', label: 'Very rare', tone: 'veryrare' },
   { rarity: 'legendary', label: 'Legendary', tone: 'legendary' },
 ]
+
+const LADDER_LABEL: Record<MagicItemLadder, string> = {
+  vault: 'The Vault’s prices',
+  'dmg-2024': '2024 DMG prices',
+}
 
 interface Overlay {
   /** The rows this overlay was built against. Identity is the reset signal. */
@@ -32,7 +41,7 @@ interface Overlay {
 const EMPTY_OVERLAY: Overlay = { rows: [], patch: {}, added: [] }
 
 export function CampaignSections({ narrow }: { narrow: boolean }) {
-  const { campaigns: campaignsStore, chosenCampaignId, setActiveCampaignId, campaignsReadOnly } = usePlatform()
+  const { campaigns: campaignsStore, chosenCampaignId, setActiveCampaignId, campaignsReadOnly } = useCampaignHost()
   const campaigns = useCampaigns()
   const active = useActiveCampaign()
   const [name, setName] = useState('')
@@ -71,7 +80,9 @@ export function CampaignSections({ narrow }: { narrow: boolean }) {
 
   const run = async (campaign: Campaign, change: Partial<Campaign>, write: () => Promise<void>) => {
     setError(null)
-    setOverlay({ ...overlay, rows: campaigns, patch: { ...patch, [campaign.id]: { ...patch[campaign.id], ...change } } })
+    // `added`, not the raw overlay's: a re-read has dropped those already, and a
+    // campaign since deleted or renamed would show again (MYDND-460).
+    setOverlay({ rows: campaigns, added, patch: { ...patch, [campaign.id]: { ...patch[campaign.id], ...change } } })
     try {
       await write()
     } catch (cause) {
@@ -79,7 +90,7 @@ export function CampaignSections({ narrow }: { narrow: boolean }) {
       // than what the GM asked for. `parseNote` refuses a note whose
       // frontmatter it cannot read, which is the error that actually turns up.
       setOverlay({ rows: campaigns, patch: {}, added })
-      setError(errorMessage(cause))
+      setError(reported('5NAY6X', errorMessage(cause), cause))
     }
   }
 
@@ -92,7 +103,7 @@ export function CampaignSections({ narrow }: { narrow: boolean }) {
       // Selected straight away — creating a campaign is choosing it.
       setActiveCampaignId(created.id)
     } catch (cause) {
-      setError(errorMessage(cause))
+      setError(reported('3BMMSN', errorMessage(cause), cause))
     }
   }
 
@@ -129,9 +140,11 @@ export function CampaignSections({ narrow }: { narrow: boolean }) {
                   <span className="bst-note">
                     {[
                       `magic at ${campaign.magicItemValuePercent}%`,
+                      campaign.magicItemPrices === 'vault' ? null : LADDER_LABEL[campaign.magicItemPrices],
                       campaign.loadoutSystem ? 'loadout slots' : 'attunement',
                       campaign.quirkCosts ? 'quirk costs on' : null,
                       null,
+                      campaign.carryingCapacity ? 'carrying capacity on' : null,
                       campaign.sourcesOff.length > 0
                         ? `${campaign.sourcesOff.length} ${campaign.sourcesOff.length === 1 ? 'book' : 'books'} off`
                         : null,
@@ -190,41 +203,39 @@ export function CampaignSections({ narrow }: { narrow: boolean }) {
           ) : null}
           <SettingRow
             name="Magic item prices"
-            description="What this campaign's magic economy runs at, as a whole percentage of the book's prices. It scales the rarity bands, never a price written on an item by hand. The shop sells at twice what it pays."
+            description="Which price list this campaign uses. On both, a consumable is worth half its rarity's price, and the shop sells at twice what it pays."
           >
-            <span className="bst-st-percent">
-              <input
-                type="number"
-                min={CAMPAIGN_VALUE_PERCENT_MIN}
-                max={CAMPAIGN_VALUE_PERCENT_MAX}
-                step={5}
-                value={activeShown.magicItemValuePercent}
-                aria-label="Magic item value percent"
-                disabled={campaignsReadOnly}
-                className="bst-input bst-st-number"
-                onChange={e => {
-                  const next = Number(e.target.value)
-                  if (!Number.isFinite(next)) return
-                  void run(activeShown, { magicItemValuePercent: next }, () =>
-                    campaignsStore.setMagicItemValuePercent(activeShown, next),
-                  )
-                }}
-              />
-              <span className="bst-mono">%</span>
-            </span>
+            <select
+              className="bst-select"
+              aria-label="Magic item price list"
+              disabled={campaignsReadOnly}
+              value={activeShown.magicItemPrices}
+              onChange={e => {
+                const next = magicItemLadder(e.target.value)
+                void run(activeShown, { magicItemPrices: next }, () =>
+                  campaignsStore.setMagicItemPrices(activeShown, next),
+                )
+              }}
+            >
+              {MAGIC_ITEM_LADDERS.map(ladder => (
+                <option key={ladder} value={ladder}>
+                  {LADDER_LABEL[ladder]}
+                </option>
+              ))}
+            </select>
           </SettingRow>
-          <div className="bst-st-bands">
-            <span className="bst-note">{`At ${activeShown.magicItemValuePercent}%:`}</span>
-            {BANDS.map(b => (
-              <span key={b.rarity} className="bst-st-band">
-                <span aria-hidden="true" className={`bst-dot bst-dot--sm bst-dot--r-${b.tone}`} />
-                {b.label}
-                <span className="bst-mono">
-                  {copperLabel(rarityValueCp(b.rarity, activeShown.magicItemValuePercent)) ?? '—'}
-                </span>
-              </span>
-            ))}
-          </div>
+          {/* Keyed by campaign, so a number typed for one is never saved to another. */}
+          <MagicItemPercentage
+            key={activeShown.id}
+            value={activeShown.magicItemValuePercent}
+            ladder={activeShown.magicItemPrices}
+            disabled={campaignsReadOnly}
+            onSave={next =>
+              void run(activeShown, { magicItemValuePercent: next }, () =>
+                campaignsStore.setMagicItemValuePercent(activeShown, next),
+              )
+            }
+          />
 
           <SettingRow
             name="Loadout system"
@@ -246,6 +257,20 @@ export function CampaignSections({ narrow }: { narrow: boolean }) {
           {/* Optional martial-level armour techniques (MYDND-344), full edition only. */}
           {null}
 
+          <SettingRow
+            name="Carrying capacity"
+            description="Each character's Inventory adds up what it carries and says when it is over what its Strength and size allow. The Speed on the sheet does not change. An item whose note gives no weight is left out of the total, and the line says how many are."
+          >
+            <Switch
+              label="Carrying capacity"
+              disabled={campaignsReadOnly}
+              checked={activeShown.carryingCapacity}
+              onChange={next =>
+                void run(activeShown, { carryingCapacity: next }, () => campaignsStore.setCarryingCapacity(activeShown, next))
+              }
+            />
+          </SettingRow>
+
           <BooksInPlay
             off={activeShown.sourcesOff}
             disabled={campaignsReadOnly}
@@ -253,6 +278,79 @@ export function CampaignSections({ narrow }: { narrow: boolean }) {
           />
         </Section>
       )}
+    </>
+  )
+}
+
+/**
+ * The percentage box and the prices it makes. What is typed is a draft: the
+ * prices follow it, and the campaign's note is written once, on Enter, on
+ * leaving the box, or as the settings close (MYDND-460). Writing on each key
+ * saved 1 and 12 on the way to 120, and 0% for a box cleared to type over.
+ */
+function MagicItemPercentage({
+  value,
+  ladder,
+  disabled,
+  onSave,
+}: {
+  value: number
+  ladder: MagicItemLadder
+  disabled: boolean
+  onSave: (next: number) => void
+}) {
+  const [draft, setDraft] = useState<string | null>(null)
+  // An empty box is nothing to save: it goes back to the campaign's number.
+  const percent = draft === null || draft.trim() === '' ? value : campaignValuePercent({ magic_item_value_percent: draft })
+
+  const commit = () => {
+    if (draft === null) return
+    setDraft(null)
+    if (percent !== value) onSave(percent)
+  }
+  // Escape and a press outside close the settings with no blur, so what is
+  // still a draft is saved as the box goes.
+  const latest = useRef(commit)
+  useEffect(() => {
+    latest.current = commit
+  })
+  useEffect(() => () => latest.current(), [])
+
+  return (
+    <>
+      <SettingRow
+        name="Magic item percentage"
+        description="What this campaign's magic economy runs at, as a whole percentage of that list. It scales the rarity bands, never a price written on an item by hand."
+      >
+        <span className="bst-st-percent">
+          <input
+            type="number"
+            min={CAMPAIGN_VALUE_PERCENT_MIN}
+            max={CAMPAIGN_VALUE_PERCENT_MAX}
+            step={5}
+            value={draft ?? value}
+            aria-label="Magic item value percent"
+            disabled={disabled}
+            className="bst-input bst-st-number"
+            onChange={e => setDraft(e.target.value)}
+            onBlur={commit}
+            onKeyDown={e => {
+              if (e.key === 'Enter') commit()
+            }}
+          />
+          <span className="bst-mono">%</span>
+        </span>
+      </SettingRow>
+      <div className="bst-st-bands">
+        <span className="bst-note">{`At ${percent}%:`}</span>
+        {BANDS.map(b => (
+          <span key={b.rarity} className="bst-st-band">
+            <span aria-hidden="true" className={`bst-dot bst-dot--sm bst-dot--r-${b.tone}`} />
+            {b.label}
+            <span className="bst-mono">{copperLabel(rarityValueCp(b.rarity, percent, ladder)) ?? '—'}</span>
+          </span>
+        ))}
+      </div>
     </>
   )
 }

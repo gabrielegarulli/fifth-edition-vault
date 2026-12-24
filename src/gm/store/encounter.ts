@@ -14,8 +14,10 @@ import {
   placeCombatant,
   repositionCombatant,
   sortCombatants,
+  swapCombatants,
 } from '@vault/derive/initiative.js'
 
+import { endsConcentration } from '../../characterModel'
 import {
   extractFence,
   fromYaml,
@@ -82,6 +84,8 @@ export interface Combatant {
   ac: number | null
   conditions: string[]
   concentration: string | null
+  /** Disadvantage on Initiative (MYDND-404); absent in an older note, which reads as false. */
+  surprised: boolean
   imageUrl: string | null
 }
 
@@ -264,6 +268,16 @@ export function setInitiative(state: EncounterState, id: string, initiative: num
   return { ...state, combatants: moved.combatants, turnIndex: moved.turnIndex }
 }
 
+/** Two combatants trade places and numbers; whoever is in the acting slot now acts (MYDND-404). */
+export function swapInitiative(state: EncounterState, id: string, otherId: string): EncounterState {
+  return { ...state, combatants: swapCombatants(state.combatants, id, otherId) }
+}
+
+/** Mark one combatant surprised, or not. It changes the next roll, never a number already rolled. */
+export function setSurprised(state: EncounterState, id: string, surprised: boolean): EncounterState {
+  return { ...state, combatants: state.combatants.map(c => (c.id === id ? { ...c, surprised } : c)) }
+}
+
 export function setCombatantHp(state: EncounterState, id: string, hp: number): EncounterState {
   if (!Number.isFinite(hp)) return state
   return {
@@ -322,7 +336,9 @@ export function toggleCombatantCondition(
       const has = c.conditions.some(x => x.toLowerCase() === key)
       const want = on ?? !has
       const without = c.conditions.filter(x => x.toLowerCase() !== key)
-      return { ...c, conditions: want ? [...without, name] : without }
+      const next = { ...c, conditions: want ? [...without, name] : without }
+      // Incapacitated and its kin end Concentration, as a PC's vitals do (MYDND-393).
+      return want && endsConcentration(name) ? { ...next, concentration: null } : next
     }),
   }
 }

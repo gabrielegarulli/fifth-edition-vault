@@ -150,7 +150,7 @@ describe('store writes read fences strictly', () => {
       'src/characters/store/vitals.ts',
       'src/characters/store/characters.ts',
       'src/gm/store/encounter.ts',
-      'src/platform/store/activity.ts',
+      'src/campaign/store/activity.ts',
     ]) {
       expect(files).toContain(store)
     }

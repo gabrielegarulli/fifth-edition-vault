@@ -26,9 +26,33 @@ const SPELL_NOTES: Record<string, string> = {
     'Each creature in a 15-foot Cube originating from you makes a Constitution saving throw. On a failed save, a creature takes 2d8 Thunder damage and is pushed 10 feet away from you. On a successful save, a creature takes half as much damage only.',
   'spells/spirit-guardians.md':
     'Protective spirits flit around you in a 15-foot Emanation for the duration. Each creature makes a Wisdom saving throw, taking 3d8 Radiant damage on a failed save or half as much damage on a successful one.',
+  'spells/spike-growth.md':
+    'The ground in a 20-foot-radius Sphere centered on a point within range sprouts hard spikes. When a creature moves into or within the area, it takes 2d4 Piercing damage for every 5 feet it travels.',
+  'spells/delayed-blast.md':
+    'When the spell ends, the bead explodes, and each creature in a 20-foot-radius Sphere centered on that point makes a Dexterity saving throw, taking 12d6 Fire damage on a failed save or half as much damage on a successful one.',
+  'spells/dragons-breath.md':
+    'Until the spell ends, the target can take a Magic action to exhale a 15-foot Cone. Each creature in that area makes a Dexterity saving throw, taking 3d6 damage on a failed save or half as much damage on a successful one.',
+  'spells/web.md':
+    'The webs fill a 20-foot Cube there for the duration. The first time a creature enters the webs on a turn or starts its turn there, it must succeed on a Dexterity saving throw or have the [[Restrained]] condition. Any 5-foot Cube of webs exposed to fire burns away, dealing 2d4 Fire damage to any creature that starts its turn in the fire.',
+  // Invented: a book's own spell would drop this file from the public repository.
+  'spells/hungry-dark.md':
+    'A 20-foot-radius Sphere of Darkness appears, and creatures fully within it have the [[Blinded]] condition. Any creature that ends its turn there must succeed on a Dexterity saving throw or take 2d6 Acid damage.',
+  'spells/symbol.md':
+    'The glyph is broken, and the spell ends without being triggered. Once triggered, the glyph fills a 60-foot-radius Sphere. **Death.** Each target makes a Constitution saving throw, taking 10d10 Necrotic damage on a failed save or half as much damage on a successful save.',
+  'spells/prismatic-spray.md': [
+    'Each creature in a 60-foot Cone makes a Dexterity saving throw.',
+    '| 1d2 | Ray |',
+    '| --- | --- |',
+    '| 1 | **Red.** *Failed Save:* 12d6 Fire damage. *Successful Save:* Half as much damage. |',
+    '| 2 | **Violet.** *Failed Save:* The target has the [[Blinded]] condition. |',
+  ].join('\n'),
   'bestiary/goblin.md': '```statblock\nstats: [8, 14, 10, 10, 8, 8]\n```',
   'bestiary/fire-elemental.md': '```statblock\nstats: [10, 17, 16, 6, 10, 7]\nimmunities: Fire\n```',
+  'bestiary/imp.md':
+    '```statblock\nstats: [6, 17, 13, 11, 12, 14]\ntraits:\n  - name: "Magic Resistance"\n    desc: "Advantage."\n```',
   'bestiary/giant.md': '```statblock\nstats: [21, 8, 19, 5, 9, 6]\n```',
+  // A player character's note (MYDND-412): its damage goes to the note, not the token.
+  'characters/Gibbs.md': '```charsheet\nname: "Gibbs"\nsaves:\n  - label: "DEX"\n    total: 1\n```',
 }
 
 function makeApp(atlas: ReturnType<typeof fakeAtlas>, rollDice: RollDice): ObsidianApp {
@@ -277,6 +301,127 @@ describe('CastButton area spells (MYDND-322)', () => {
     expect(atlas.tokens.goblin2.resources).toEqual({ hp: { current: 18, max: 30 } })
     expect(atlas.tokens.elem.resources).toEqual({ hp: { current: 102, max: 102 } })
     expect(atlas.measures).toEqual({})
+  })
+
+  it('rolls an Imp with Magic Resistance at Advantage, and a Paralyzed Goblin not at all (MYDND-403)', async () => {
+    vi.spyOn(beam, 'boltShownMs').mockReturnValue(0)
+    const hp = { hp: { current: 30, max: 30 } }
+    const atlas = fakeAtlas({
+      ilse: { name: 'Ilse', notePath: CASTER.notePath, x: 0, y: 0 },
+      goblin: { name: 'Goblin', statblockPath: 'bestiary/goblin.md', x: 700, y: 0, resources: hp, conditions: ['dnd5e-paralyzed'] },
+      imp: { name: 'Imp', statblockPath: 'bestiary/imp.md', x: 840, y: 0, resources: hp },
+    })
+    // 8d6 = 24, then the Imp's two d20s: 4 and 15, +3 on the higher is 18 against DC 16.
+    const formulas: string[] = []
+    const dice = scriptedDice([
+      { die: 'd6', values: [3, 3, 3, 3, 3, 3, 3, 3] },
+      { die: 'd20', values: [4] },
+      { die: 'd20', values: [15] },
+    ])
+    render(
+      <ObsidianProvider
+        app={makeApp(atlas, formula => {
+          formulas.push(formula)
+          return dice(formula)
+        })}
+      >
+        <RollProvider>
+          <CastButton
+            name="Fireball"
+            options={[
+              {
+                label: 'Cast at 3rd',
+                detail: '8d6',
+                cost: { slot: { rank: 3, max: 2 }, concentration: null },
+                roll: { kind: 'damage', formula: '8d6', damageType: 'fire' },
+                rank: 3,
+              },
+            ]}
+            busy={false}
+            onCast={vi.fn()}
+            character={CASTER}
+            range="150 feet"
+            spellPath="spells/fireball.md"
+            damageTypes={['fire']}
+            duration="Instantaneous"
+            saveDc={16}
+          />
+        </RollProvider>
+      </ObsidianProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }))
+    const menu = await screen.findByRole('group', { name: 'Place Fireball' })
+    fireEvent.click(within(menu).getByRole('button', { name: 'Place 20 ft Sphere on the map' }))
+    atlas.move(700, 0)
+    atlas.click(700, 0)
+
+    await waitFor(
+      () =>
+        expect(Notice.shown).toContain(
+          'Fireball (24 fire, DC 16 DEX): Goblin failed (Paralyzed) → 6/30 HP; Imp saved (18) → 18/30 HP.',
+        ),
+      { timeout: 4000 },
+    )
+    expect(formulas).toEqual(['8d6', '1d20+3', '1d20+3'])
+  })
+
+  it("hands Fireball's damage on a PC to its note, one strike and never critical, and the token follows (MYDND-412)", async () => {
+    vi.spyOn(beam, 'boltShownMs').mockReturnValue(0)
+    const atlas = fakeAtlas({
+      ilse: { name: 'Ilse', notePath: CASTER.notePath, x: 0, y: 0 },
+      gibbs: { name: 'Gibbs', notePath: 'characters/Gibbs.md', x: 700, y: 0, resources: { hp: { current: 30, max: 30 } } },
+    })
+    const calls: [string, unknown][] = []
+    // 1st roll: 8d6 = 24 fire; 2nd: Gibbs' DEX save rolls 6 (fail).
+    const dice = scriptedDice([
+      { die: 'd6', values: [3, 3, 3, 3, 3, 3, 3, 3] },
+      { die: 'd20', values: [6] },
+    ])
+    const option: CastOption = {
+      label: 'Cast at 3rd',
+      detail: '2 left · 8d6',
+      cost: { slot: { rank: 3, max: 2 }, concentration: null },
+      roll: { kind: 'damage', formula: '8d6', damageType: 'fire' },
+      rank: 3,
+    }
+
+    render(
+      <ObsidianProvider app={makeApp(atlas, dice)}>
+        <RollProvider>
+          <SceneEffectsProvider
+            value={{
+              assigned: {},
+              applyVitalsDamage: async (path, strikes) => {
+                calls.push([path, strikes])
+                return { parts: [{ dealt: 12, defence: 'resistant' }], current: 18, max: 30 }
+              },
+            }}
+          >
+            <CastButton
+              name="Fireball"
+              options={[option]}
+              busy={false}
+              onCast={vi.fn()}
+              character={CASTER}
+              range="150 feet"
+              spellPath="spells/fireball.md"
+              damageTypes={['fire']}
+              duration="Instantaneous"
+              saveDc={16}
+            />
+          </SceneEffectsProvider>
+        </RollProvider>
+      </ObsidianProvider>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }))
+    const menu = await screen.findByRole('group', { name: 'Place Fireball' })
+    fireEvent.click(within(menu).getByRole('button', { name: 'Place 20 ft Sphere on the map' }))
+    atlas.move(700, 0)
+    atlas.click(700, 0)
+
+    await waitFor(() => expect(atlas.tokens.gibbs.resources).toEqual({ hp: { current: 18, max: 30 } }), { timeout: 4000 })
+    expect(calls).toEqual([['characters/Gibbs.md', [{ parts: [{ amount: 24, type: 'fire' }], critical: false }]]])
   })
 
   // MYDND-325: an undo after the cast must not bring the explosion back.
@@ -629,9 +774,146 @@ describe('CastButton area spells (MYDND-322)', () => {
     atlas.move(700, 0)
     atlas.click(700, 0)
 
-    await waitFor(() => expect(Notice.shown).toContain('Fireball stopped partway: check the map and the hit points.'))
+    await waitFor(() => expect(Notice.shown).toContain('Fireball stopped partway: check the map and the hit points. Report code 33RFMK.'))
     expect(onCast).toHaveBeenCalledTimes(1)
     expect(atlas.measures).toEqual({})
     await waitFor(() => expect(screen.getByRole('button', { name: 'Cast Fireball' }).hasAttribute('disabled')).toBe(false))
+  })
+})
+
+describe('an area spell that lands on the cast only what its note does (MYDND-418)', () => {
+  const CASTER = { name: 'Ilse', notePath: 'characters/Ilse.md' }
+
+  /** Two Goblins side by side, a cast button for `name`, and what the dice were asked. */
+  function table(name: string, damage: { formula: string; damageType: string } | null, script: Parameters<typeof scriptedDice>[0], duration: string) {
+    vi.spyOn(beam, 'boltShownMs').mockReturnValue(0)
+    const goblin = (x: number) => ({ name: 'Goblin', instanceNumber: x / 140 - 4, statblockPath: 'bestiary/goblin.md', x, y: 0, resources: { hp: { current: 30, max: 30 } } })
+    const atlas = fakeAtlas({ ilse: { name: 'Ilse', notePath: CASTER.notePath, x: 0, y: 0 }, g1: goblin(700), g2: goblin(840) })
+    const formulas: string[] = []
+    const dice = scriptedDice(script)
+    const onCast = vi.fn()
+    const option: CastOption = {
+      label: 'Cast',
+      detail: '',
+      cost: { slot: { rank: 3, max: 2 }, concentration: null },
+      roll: damage && { kind: 'damage', ...damage },
+      rank: 3,
+    }
+    render(
+      <ObsidianProvider app={makeApp(atlas, formula => (formulas.push(formula), dice(formula)))}>
+        <RollProvider>
+          <CastButton
+            name={name}
+            options={[option]}
+            busy={false}
+            onCast={onCast}
+            character={CASTER}
+            range="150 feet"
+            spellPath={`spells/${name.toLowerCase().replace(' ', '-')}.md`}
+            damageTypes={['fire']}
+            duration={duration}
+            saveDc={14}
+          />
+        </RollProvider>
+      </ObsidianProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: `Cast ${name}` }))
+    return { atlas, formulas, onCast }
+  }
+
+  const place = async (atlas: ReturnType<typeof fakeAtlas>, name: string): Promise<HTMLElement> => {
+    const menu = await screen.findByRole('group', { name: `Place ${name}` })
+    fireEvent.click(within(menu).getByRole('button', { name: /^Place .* on the map$/ }))
+    atlas.move(770, 0)
+    atlas.click(770, 0)
+    return menu
+  }
+
+  it('places Web, keeps it, and rolls and imposes nothing', async () => {
+    const { atlas, formulas, onCast } = table('Web', { formula: '2d4', damageType: 'fire' }, [], 'Concentration, up to 1 hour')
+    const menu = await screen.findByRole('group', { name: 'Place Web' })
+    expect(within(menu).queryByRole('button', { name: /Restrained|Cover/ })).toBeNull()
+    await place(atlas, 'Web')
+    await waitFor(() =>
+      expect(Notice.shown).toContain('Web: nothing lands yet. Its DC 14 DEX save comes later, as creatures enter or take their turns there, and its 2d4 damage when the note says.'),
+    )
+    expect(onCast).toHaveBeenCalledTimes(1)
+    expect(formulas).toEqual([])
+    expect(atlas.tokens.g1).toMatchObject({ resources: { hp: { current: 30 } } })
+    expect(atlas.tokens.g1.conditions ?? []).toEqual([])
+    expect(Object.keys(atlas.measures)).toHaveLength(1)
+  })
+
+  it('blinds everyone in the dark at once, with no save and no damage', async () => {
+    const { atlas, formulas } = table('Hungry Dark', { formula: '2d6', damageType: 'acid' }, [], 'Concentration, up to 1 minute')
+    const menu = await screen.findByRole('group', { name: 'Place Hungry Dark' })
+    expect(within(menu).getByRole('button', { name: /^Apply Blinded/ }).textContent).not.toContain('failed save')
+    await place(atlas, 'Hungry Dark')
+    await waitFor(() =>
+      expect(Notice.shown).toContain(
+        'Hungry Dark: Goblin 1 Blinded; Goblin 2 Blinded. Its DC 14 DEX save comes later, as creatures enter or take their turns there, and its 2d6 damage when the note says.',
+      ),
+    )
+    expect(formulas).toEqual([])
+    expect(atlas.tokens.g2).toMatchObject({ conditions: ['dnd5e-blinded'], resources: { hp: { current: 30 } } })
+  })
+
+  it.each([
+    ['Spike Growth', '2d4', 'Its 2d4 damage comes later, as creatures move or turns pass there.'],
+    ['Delayed Blast', '12d6', 'Its DC 14 DEX save comes later, when the spell ends, and its 12d6 damage when the note says.'],
+  ])('places %s, keeps it, and hurts nobody (MYDND-440)', async (name, formula, said) => {
+    const { atlas, formulas, onCast } = table(name, { formula, damageType: 'fire' }, [], 'Concentration, up to 1 minute')
+    await place(atlas, name)
+    await waitFor(() => expect(Notice.shown).toContain(`${name}: nothing lands yet. ${said}`))
+    expect(onCast).toHaveBeenCalledTimes(1)
+    expect(formulas).toEqual([])
+    expect(atlas.tokens.g1).toMatchObject({ resources: { hp: { current: 30 } } })
+    expect(Object.keys(atlas.measures)).toHaveLength(1)
+  })
+
+  it('spends the slot for a breath and aims no cone (MYDND-440)', async () => {
+    const { atlas, formulas, onCast } = table('Dragons Breath', { formula: '3d6', damageType: 'fire' }, [], 'Concentration, up to 1 minute')
+    await waitFor(() =>
+      expect(Notice.shown).toContain('Dragons Breath: nothing lands yet. Its DC 14 DEX save comes later, with the action it gives, and its 3d6 damage when the note says.'),
+    )
+    expect(onCast).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('group', { name: 'Place Dragons Breath' })).toBeNull()
+    expect(formulas).toEqual([])
+    expect(atlas.drawn).toEqual([])
+  })
+
+  it('spends the slot for Symbol and puts nothing on the map', async () => {
+    const { atlas, formulas, onCast } = table('Symbol', { formula: '10d10', damageType: 'necrotic' }, [], 'Permanent')
+    await waitFor(() =>
+      expect(Notice.shown).toContain('Symbol: nothing lands yet. Its DC 14 CON save comes later, once it is triggered, and its 10d10 damage when the note says.'),
+    )
+    expect(onCast).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('group', { name: 'Place Symbol' })).toBeNull()
+    expect(formulas).toEqual([])
+    expect(atlas.drawn).toEqual([])
+  })
+
+  it('rolls Prismatic Spray a ray for each target', async () => {
+    const { atlas, formulas } = table(
+      'Prismatic Spray',
+      { formula: '12d6', damageType: 'acid' },
+      [
+        { die: 'd20', values: [3] },
+        { die: 'd2', values: [1] },
+        { die: 'd6', values: [2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1] },
+        { die: 'd20', values: [4] },
+        { die: 'd2', values: [2] },
+      ],
+      'Instantaneous',
+    )
+    await place(atlas, 'Prismatic Spray')
+    await waitFor(() =>
+      expect(Notice.shown).toContain('Prismatic Spray (20 damage, DC 14 DEX): Goblin 1 failed (5, Red) → 10/30 HP; Goblin 2 failed (6, Violet) → Blinded.'),
+      { timeout: 4000 },
+    )
+    expect(formulas).toHaveLength(5)
+    expect(atlas.tokens.g1).toMatchObject({ resources: { hp: { current: 10 } } })
+    expect(atlas.tokens.g1.conditions ?? []).toEqual([])
+    expect(atlas.tokens.g2).toMatchObject({ conditions: ['dnd5e-blinded'], resources: { hp: { current: 30 } } })
   })
 })

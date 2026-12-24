@@ -36,7 +36,7 @@ export function EncounterAside({
 
   if (monster) {
     return (
-      <div className="bst-enc-monster">
+      <div className="my-dnd-vault__scroll bst-enc-monster">
         {hasStatus && (
           <div className="bst-enc-aside-status">
             {status.concentration && (

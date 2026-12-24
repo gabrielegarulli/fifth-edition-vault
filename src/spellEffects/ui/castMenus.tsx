@@ -4,13 +4,49 @@
 import type { RollContext } from '../../dice/host'
 import { MenuPanel, type MenuEntry } from '../../platform/host'
 import { describeArea } from '../model/area'
+import { conditionDisplay } from '../model/condition'
+import { chosenCover, coverChoiceLabel, coverName, nextCover, type CoverChoice, type CoverKind } from '../model/cover'
 import type { spellPull } from '../model/push'
+import { leapsFromFirst } from '../model/targets'
 import type { AreaPlacementResult } from '../obsidian/areaBridge'
 import type { AreaAiming } from './areaCast'
-import type { Aiming, CastOption } from './castOptions'
+import { isAimed, refusalOf, wantedPicks, type Aiming, type CastOption } from './castOptions'
 import { conditionMenuEntry } from './conditionCast'
 
-/** Menu panel for aiming a single-target or multi-beam spell. */
+/** The cover switch of a cast or a strike: what the map marks, until the GM says otherwise (MYDND-409). */
+export const coverMenuEntry = (choice: CoverChoice, onChange: (next: CoverChoice) => void): MenuEntry => ({
+  label: 'Cover',
+  detail: coverChoiceLabel(choice),
+  keepOpen: true,
+  onSelect: () => onChange(nextCover(choice)),
+})
+
+/**
+ * What the second kind of damage is, where the note lets the caster choose,
+ * Radiant or Necrotic (MYDND-441). Null for any other spell.
+ * The choice is kept on the option, so whatever rolls it has it.
+ */
+export function damageTypeEntry(option: CastOption, onChange: (next: CastOption) => void): MenuEntry | null {
+  const { roll } = option
+  const extra = roll?.extra
+  if (!roll || !extra || extra.types.length < 2) return null
+  const at = extra.types.indexOf(extra.type ?? '')
+  const type = extra.types[(at + 1) % extra.types.length]
+  return {
+    label: 'Damage type',
+    detail: conditionDisplay(extra.type ?? extra.types[0]),
+    keepOpen: true,
+    onSelect: () => onChange({ ...option, roll: { ...roll, extra: { ...extra, type } } }),
+  }
+}
+
+/** The cover a target will be judged with, for its row in the list; null where there is none. */
+export function coverDetail(choice: CoverChoice, onMap: CoverKind | null): string | null {
+  const cover = chosenCover(choice, onMap)
+  return cover && coverName(cover)
+}
+
+/** Menu panel for aiming a spell at one target, at one for each beam, or at several that each save. */
 export function TargetMenuPanel({
   name,
   current,
@@ -36,39 +72,59 @@ export function TargetMenuPanel({
   commit: (option: CastOption) => void
   close: () => void
 }) {
-  const { aim, picks, condition } = current
-  const total = current.attacks ?? 1
+  const { aim, picks, condition, several } = current
+  const total = wantedPicks(current)
   const left = total - picks.length
   const last = aim.targets.find(t => t.id === picks[picks.length - 1])
   const condToggle = condition
     ? conditionMenuEntry({
         conditions: condition.conditions,
         choices: condition.choices,
-        trigger: current.attacks !== null && condition.save === null ? 'hit' : 'save',
+        trigger: condition.trigger === 'cast' ? 'cast' : current.attacks !== null && condition.save === null ? 'hit' : 'save',
         applying: current.applyingCondition,
         chosen: current.chosenCondition,
         onChange: ({ applying, chosen }) => setAiming({ ...current, applyingCondition: applying, chosenCondition: chosen }),
       })
     : null
+  const typeEntry = damageTypeEntry(current.option, option => setAiming({ ...current, option }))
+  // Cover counts against an attack roll and a Dexterity save, and nothing else.
+  const covers = current.attacks !== null || condition?.save === 'DEX'
+  // A leaping bolt starts at the first target: that is where its cover counts from, and the spell's range is spent.
+  const from = several !== null && leapsFromFirst(condition?.targets, picks) ? picks[0] : undefined
   const items: MenuEntry[] = [
-    ...(total > 1 ? [{ caption: `Attack ${picks.length + 1} of ${total}` }] : []),
+    ...(total > 1 ? [{ caption: `${several !== null ? 'Target' : 'Attack'} ${picks.length + 1} of ${total}` }] : []),
     ...aim.targets.map<MenuEntry>(target => {
-      const feet = `${Math.round(target.feet)} ft`
-      const beyond = aim.range !== null && target.feet > aim.range
+      const refused = refusalOf(current, target.id)
+      // Reached by Tab all the same, so why it is refused can be read.
+      if (refused !== null) return { label: target.label, detail: refused, unavailable: true, onSelect: () => undefined }
+      const feet = from === undefined ? `${Math.round(target.feet)} ft` : null
+      const beyond = from === undefined && aim.range !== null && target.feet > aim.range
+      const settles = isAimed({ ...current, picks: [...picks, target.id] })
       const chosen = picks.filter(id => id === target.id).length
       return {
         label: target.label,
-        detail: [chosen > 0 ? `× ${chosen}` : null, feet, target.hidden ? 'hidden' : null, beyond ? 'out of range' : null]
+        detail: [chosen > 0 ? `× ${chosen}` : null, feet, target.hidden ? 'hidden' : null, beyond ? 'out of range' : null, covers ? coverDetail(current.cover, aim.coverOf(target.id, from)) : null]
           .filter(Boolean)
           .join(' · '),
-        keepOpen: left > 1,
+        keepOpen: !settles,
         onSelect: () => {
-          onFocusOwed(left === 1)
+          onFocusOwed(settles)
           choose(current, target.id)
         },
       }
     }),
-    ...(last && left > 1
+    ...(last && several !== null
+      ? [
+          {
+            label: picks.length === 1 ? `Cast at ${last.label} only` : `Cast at these ${picks.length}`,
+            onSelect: () => {
+              onFocusOwed(true)
+              fire(current, picks)
+            },
+          },
+        ]
+      : []),
+    ...(last && several === null && left > 1
       ? [
           {
             label: `The other ${left} at ${last.label}`,
@@ -81,10 +137,11 @@ export function TargetMenuPanel({
       : []),
     // No focus owed here: the GM's hand is on the map by the time this lands.
     { label: 'Click a token on the map', onSelect: () => pickOnMap(current) },
-    ...(pull && (pull.on === 'save' || current.attacks !== null)
+    // A pull on a failed save has no switch: the cast rolls that save.
+    ...(pull?.on === 'hit' && current.attacks !== null
       ? [
           {
-            label: `Pull ${pull.feet} ft ${pull.on === 'hit' ? 'on a hit' : 'on a failed save'}`,
+            label: `Pull ${pull.feet} ft on a hit`,
             detail: current.pulling ? 'on' : 'off',
             keepOpen: true,
             onSelect: () => setAiming({ ...current, pulling: !current.pulling }),
@@ -102,7 +159,30 @@ export function TargetMenuPanel({
           },
         ]
       : []),
+    // The attack a smite adds to was rolled elsewhere, so only the player knows it was critical.
+    ...(condition?.damage === 'always' && current.option.roll?.kind === 'damage'
+      ? [
+          {
+            label: 'Critical hit',
+            detail: current.critical ? 'on' : 'off',
+            keepOpen: true,
+            onSelect: () => setAiming({ ...current, critical: !current.critical }),
+          },
+        ]
+      : []),
+    ...(condition?.push && current.attacks === null
+      ? [
+          {
+            label: `Push ${condition.push.feet} ft on a failed save`,
+            detail: current.pushing ? 'on' : 'off',
+            keepOpen: true,
+            onSelect: () => setAiming({ ...current, pushing: !current.pushing }),
+          },
+        ]
+      : []),
+    ...(typeEntry ? [typeEntry] : []),
     ...(condToggle ? [condToggle] : []),
+    ...(covers ? [coverMenuEntry(current.cover, cover => setAiming({ ...current, cover }))] : []),
     ...(picks.length === 0
       ? [
           {
@@ -145,11 +225,12 @@ export function AreaMenuPanel({
   const condToggle = conditionMenuEntry({
     conditions: area.conditions,
     choices: area.conditionChoices,
-    trigger: 'save',
+    trigger: area.unsaved ? 'cast' : 'save',
     applying: current.applyingCondition,
     chosen: current.chosenCondition,
     onChange: ({ applying, chosen }) => setAreaAiming({ ...current, applyingCondition: applying, chosenCondition: chosen }),
   })
+  const typeEntry = damageTypeEntry(option, next => setAreaAiming({ ...current, option: next }))
   const items: MenuEntry[] = [
     ...(area.origin === 'emanation'
       ? [
@@ -175,7 +256,20 @@ export function AreaMenuPanel({
           },
         ]
       : []),
+    ...(typeEntry ? [typeEntry] : []),
     ...(condToggle ? [condToggle] : []),
+    // "Not included in the area unless you decide otherwise" (2024).
+    ...(area.origin === 'emanation'
+      ? [
+          {
+            label: `Include ${character?.name ?? 'the caster'}`,
+            detail: current.includeCaster ? 'on' : 'off',
+            keepOpen: true,
+            onSelect: () => setAreaAiming({ ...current, includeCaster: !current.includeCaster }),
+          },
+        ]
+      : []),
+    ...(area.save === 'DEX' ? [coverMenuEntry(current.cover, cover => setAreaAiming({ ...current, cover }))] : []),
     {
       label: 'Keep area on map',
       detail: keep ? 'on' : 'off',

@@ -9,9 +9,11 @@ import { conditionsByName, type ConditionRow } from '../../compendium'
 import { useCompendium } from '../../compendium/host'
 import type { RosterEntry } from '../../characterModel'
 import {
+  deathCauseLabel,
   projectVitals,
   type ProjectedVitals,
   fmtMod,
+  restRecovery,
   shortRestPlan,
   addXp,
   heal,
@@ -29,10 +31,11 @@ import {
   openNote,
   useObsidian,
   useRouteLink,
+  ReadFailed,
 } from '../../platform/host'
-import { catalogRowPath, nameKey } from '../../platform'
+import { catalogRowPath, nameKey, reasonOf, reported } from '../../platform'
 import { PARTY_WIDE_WIDTH } from '../model/partyLayout'
-import { useEncounter } from './hooks/useGm'
+import { readPartyVitals, useEncounter, without, type PartyVitals } from './hooks/useGm'
 import { ExhaustionStepper, useRoster, useCharacters, PartyInitiativeButton } from '../../characters/host'
 import { sheetPath } from '../../platform'
 import { Rollable, RollLog } from '../../dice/host'
@@ -74,9 +77,9 @@ const DIFFICULTY_LABEL: Record<Difficulty, string> = { low: 'Low', moderate: 'Mo
 export default function GmPartyPage() {
   const link = useRouteLink()
   const { vitals: vitalsStore } = useCharacters()
-  const { entries, loading } = useRoster()
+  const { entries, loading, error } = useRoster()
   const generation = useVaultGeneration()
-  const [vitals, setVitals] = useState<{ key: string; byPath: Record<string, Vitals> } | null>(null)
+  const [vitals, setVitals] = useState<({ key: string } & PartyVitals) | null>(null)
   const [busy, setBusy] = useState(false)
   const [paneRef, width] = useElementWidth<HTMLDivElement>()
   const narrow = width > 0 && width < WIDE_WIDTH
@@ -92,11 +95,8 @@ export default function GmPartyPage() {
     if (entries.length === 0) return
     let cancelled = false
     async function run() {
-      const byPath: Record<string, Vitals> = {}
-      for (const entry of entries) {
-        byPath[entry.path] = await vitalsStore.read(entry.path)
-      }
-      if (!cancelled) setVitals({ key, byPath })
+      const read = await readPartyVitals(vitalsStore, entries)
+      if (!cancelled) setVitals({ key, ...read })
     }
     void run()
     return () => {
@@ -107,21 +107,26 @@ export default function GmPartyPage() {
 
   const ready = entries.length === 0 || vitals?.key === key
   const players = entries.filter(e => e.sheet)
+  // A rest or an award leaves out a character whose vitals could not be read, and says so.
+  const awake = players.filter(e => !vitals?.errors[e.path])
+  const leftOut = awake.length < players.length ? ` Not ${players.filter(e => !awake.includes(e)).map(e => e.name).join(' or ')}, who could not be read.` : ''
   const levels = players.map(e => e.sheet!.level).filter((l): l is number => typeof l === 'number' && l > 0)
 
-  /** One transform, one write per character, in turn; the page shows what came back. */
-  async function apply(targets: RosterEntry[], transform: (v: Vitals, s: RosterEntry['sheet']) => Vitals, done?: string) {
-    if (busy || targets.length === 0) return
+  /** One transform, one write per character, in turn; the page shows what came back. Answers whether every one was written. */
+  async function apply(targets: RosterEntry[], transform: (v: Vitals, s: RosterEntry['sheet']) => Vitals, done?: string): Promise<boolean> {
+    if (busy || targets.length === 0) return false
     setBusy(true)
     try {
       for (const entry of targets) {
         const next = await vitalsStore.mutate(entry.path, (v, s) => transform(v, s ?? entry.sheet))
-        setVitals(prev => (prev ? { key: prev.key, byPath: { ...prev.byPath, [entry.path]: next } } : prev))
+        setVitals(prev => (prev ? { key: prev.key, byPath: { ...prev.byPath, [entry.path]: next }, errors: without(prev.errors, entry.path) } : prev))
       }
-      if (done) new Notice(done)
+      if (done) new Notice(done + leftOut)
+      return true
     } catch (error) {
       // Surfaced, never swallowed — `parseNote` refuses frontmatter it would overwrite.
-      new Notice(`Could not update the party: ${(error as Error).message}`)
+      new Notice(reported('XKD5UA', `Could not update the party: ${reasonOf(error)}`, error))
+      return false
     } finally {
       setBusy(false)
     }
@@ -130,6 +135,7 @@ export default function GmPartyPage() {
   const rows = players.map(entry => ({
     entry,
     projected: vitals?.byPath[entry.path] ? projectVitals(entry.sheet, vitals.byPath[entry.path]) : null,
+    unread: vitals?.errors[entry.path] ?? null,
   }))
   const unreadable = entries.filter(e => !e.sheet)
 
@@ -147,7 +153,7 @@ export default function GmPartyPage() {
               type="button"
               className="bst-plain bst-btn-secondary"
               disabled={busy}
-              onClick={() => void apply(players, (v, s) => shortRest(v, shortRestPlan(s)), 'Short rest taken by the party.')}
+              onClick={() => void apply(awake, (v, s) => shortRest(v, shortRestPlan(s)), 'Short rest taken by the party.')}
             >
               Short rest
             </button>
@@ -155,9 +161,9 @@ export default function GmPartyPage() {
               label="Long rest"
               confirm="Long rest everyone?"
               disabled={busy}
-              onConfirm={() => void apply(players, v => longRest(v), 'Long rest taken by the party.')}
+              onConfirm={() => void apply(awake, (v, s) => longRest(v, restRecovery(s, 'long_rest')), 'Long rest taken by the party.')}
             />
-            <XpAwardButton disabled={busy} onAward={xp => void apply(players, v => addXp(v, xp), `Awarded ${xp.toLocaleString('en-US')} XP each.`)} />
+            <XpAwardButton disabled={busy} onAward={xp => void apply(awake, v => addXp(v, xp), `Awarded ${xp.toLocaleString('en-US')} XP each.`)} />
             <PartyInitiativeButton entries={entries} />
           </div>
         )}
@@ -170,7 +176,8 @@ export default function GmPartyPage() {
 
       <div className="bst-body bst-party-body">
         <div className={narrow ? 'my-dnd-vault__scroll' : 'my-dnd-vault__scroll bst-party-main'}>
-          {loading && entries.length === 0 ? (
+          {error ? <ReadFailed error={error} canvas /> : null}
+          {error && entries.length === 0 ? null : loading && entries.length === 0 ? (
             <p className="bst-empty">Reading the vault…</p>
           ) : entries.length === 0 ? (
             <p className="bst-empty">
@@ -179,14 +186,15 @@ export default function GmPartyPage() {
             </p>
           ) : (
             <>
-              {rows.map(({ entry, projected }) =>
+              {rows.map(({ entry, projected, unread }) =>
                 narrow ? (
-                  <NarrowRow key={entry.path} entry={entry} projected={projected} busy={busy} apply={apply} />
+                  <NarrowRow key={entry.path} entry={entry} projected={projected} unread={unread} busy={busy} apply={apply} />
                 ) : (
                   <PartyRow
                     key={entry.path}
                     entry={entry}
                     projected={projected}
+                    unread={unread}
                     ready={ready}
                     busy={busy}
                     apply={apply}
@@ -220,7 +228,7 @@ export default function GmPartyPage() {
   )
 }
 
-type Apply = (targets: RosterEntry[], transform: (v: Vitals, s: RosterEntry['sheet']) => Vitals, done?: string) => Promise<void>
+type Apply = (targets: RosterEntry[], transform: (v: Vitals, s: RosterEntry['sheet']) => Vitals, done?: string) => Promise<boolean>
 
 /** The HP bar's tone — the roster's: teal at full, orange hurt, rose at half or below. */
 const toneOf = (current: number, max: number | null): 'full' | 'hurt' | 'low' =>
@@ -238,15 +246,32 @@ function HpBar({ entry, projected }: { entry: RosterEntry; projected: ProjectedV
   )
 }
 
-function HpControls({ entry, busy, apply, compact = false }: { entry: RosterEntry; busy: boolean; apply: Apply; compact?: boolean }) {
+function HpControls({
+  entry,
+  busy,
+  apply,
+  dying = false,
+  compact = false,
+}: {
+  entry: RosterEntry
+  busy: boolean
+  apply: Apply
+  /** At 0 and not dead: a Crit box appears, two death-save failures not one (MYDND-396). */
+  dying?: boolean
+  compact?: boolean
+}) {
   const [amount, setAmount] = useState('')
+  const [critical, setCritical] = useState(false)
   const n = parseInt(amount, 10)
   const ok = Number.isFinite(n) && n > 0 && !busy
-  const run = (transform: (v: Vitals, s: RosterEntry['sheet']) => Vitals) => {
-    if (!ok) return
-    setAmount('')
-    void apply([entry], transform)
+  const run = async (transform: (v: Vitals, s: RosterEntry['sheet']) => Vitals): Promise<void> => {
+    if (!ok || !(await apply([entry], transform))) return
+    // Cleared once it is written, so a refused hit can be sent again; the next
+    // number, typed meanwhile, stays (MYDND-462).
+    setAmount(now => (now === amount ? '' : now))
+    setCritical(false)
   }
+  const crit = dying && critical
   return (
     <span className="bst-hpctl">
       <input
@@ -259,14 +284,27 @@ function HpControls({ entry, busy, apply, compact = false }: { entry: RosterEntr
         onChange={e => setAmount(e.target.value)}
         className="bst-input bst-hpctl-input"
       />
-      <button type="button" disabled={!ok} className="bst-plain bst-hpctl-btn bst-hpctl-btn--dmg" onClick={() => run((v, s) => takeDamage(v, s?.hp?.max ?? null, n))}>
+      <button type="button" disabled={!ok} className="bst-plain bst-hpctl-btn bst-hpctl-btn--dmg" onClick={() => void run((v, s) => takeDamage(v, s?.hp?.max ?? null, n, { critical: crit }))}>
         {compact ? 'Dmg' : 'Damage'}
       </button>
-      <button type="button" disabled={!ok} className="bst-plain bst-hpctl-btn bst-hpctl-btn--heal" onClick={() => run(v => heal(v, n))}>
+      {dying && (
+        <label className="bst-check">
+          <input
+            type="checkbox"
+            className="bst-checkbox"
+            checked={critical}
+            disabled={busy}
+            aria-label={`Critical hit on ${entry.name}`}
+            onChange={e => setCritical(e.target.checked)}
+          />
+          <span>Crit</span>
+        </label>
+      )}
+      <button type="button" disabled={!ok} className="bst-plain bst-hpctl-btn bst-hpctl-btn--heal" onClick={() => void run((v, s) => heal(v, s?.hp?.max ?? null, n))}>
         Heal
       </button>
       {!compact && (
-        <button type="button" disabled={!ok} className="bst-plain bst-hpctl-btn" onClick={() => run(v => setTemp(v, n))}>
+        <button type="button" disabled={!ok} className="bst-plain bst-hpctl-btn" onClick={() => void run(v => setTemp(v, n))}>
           Temp
         </button>
       )}
@@ -286,7 +324,14 @@ function Chips({ projected, notes }: { projected: ProjectedVitals; notes: Readon
     <span className="bst-pchips">
       {projected.down && (
         <span className="bst-pchip bst-pchip--down">
-          {projected.dead ? 'Dead' : projected.stable ? 'Stable' : 'Dying'} · {projected.deathSaves.successes}✓ {projected.deathSaves.failures}✗
+          {projected.dead
+            ? projected.deathCause
+              ? `Dead (${deathCauseLabel(projected.deathCause)})`
+              : 'Dead'
+            : projected.stable
+              ? 'Stable'
+              : 'Dying'}{' '}
+          · {projected.deathSaves.successes}✓ {projected.deathSaves.failures}✗
         </span>
       )}
       {projected.conditions.map(c => {
@@ -315,6 +360,7 @@ function Chips({ projected, notes }: { projected: ProjectedVitals; notes: Readon
 function PartyRow({
   entry,
   projected,
+  unread,
   ready,
   busy,
   apply,
@@ -322,6 +368,8 @@ function PartyRow({
 }: {
   entry: RosterEntry
   projected: ProjectedVitals | null
+  /** Why its vitals could not be read: no numbers and no controls then. */
+  unread: string | null
   ready: boolean
   busy: boolean
   apply: Apply
@@ -359,7 +407,7 @@ function PartyRow({
               </span>
             </span>
             <HpBar entry={entry} projected={projected} />
-            <HpControls entry={entry} busy={busy} apply={apply} />
+            <HpControls entry={entry} busy={busy} apply={apply} dying={projected.down && !projected.dead} />
           </div>
 
           <dl className="bst-ptiles">
@@ -414,13 +462,15 @@ function PartyRow({
           </div>
         </>
       ) : (
-        <p className="bst-note bst-prow-wait">{ready ? '' : 'Reading vitals…'}</p>
+        <div className="bst-prow-wait">
+          {unread ? <ReadFailed error={unread} canvas /> : <p className="bst-note">{ready ? '' : 'Reading vitals…'}</p>}
+        </div>
       )}
     </article>
   )
 }
 
-function NarrowRow({ entry, projected, busy, apply }: { entry: RosterEntry; projected: ProjectedVitals | null; busy: boolean; apply: Apply }) {
+function NarrowRow({ entry, projected, unread, busy, apply }: { entry: RosterEntry; projected: ProjectedVitals | null; unread: string | null; busy: boolean; apply: Apply }) {
   const link = useRouteLink()
   const sheet = entry.sheet!
   const tone = projected ? toneOf(projected.hp.current, projected.hp.max) : 'full'
@@ -438,7 +488,7 @@ function NarrowRow({ entry, projected, busy, apply }: { entry: RosterEntry; proj
       {projected ? (
         <>
           <HpBar entry={entry} projected={projected} />
-          <HpControls entry={entry} busy={busy} apply={apply} compact />
+          <HpControls entry={entry} busy={busy} apply={apply} dying={projected.down && !projected.dead} compact />
           <span className="bst-pchips">
             <ExhaustionStepper
               canvas
@@ -460,6 +510,8 @@ function NarrowRow({ entry, projected, busy, apply }: { entry: RosterEntry; proj
               .join(' · ')}
           </span>
         </>
+      ) : unread ? (
+        <ReadFailed error={unread} canvas />
       ) : (
         <span className="bst-note">Reading vitals…</span>
       )}
@@ -483,7 +535,7 @@ function Budget({
   const link = useRouteLink()
   const compendium = useCompendium()
   const monsters = useCatalogRows(() => compendium.monsters.list())
-  const { encounter } = useEncounter()
+  const { encounter, error } = useEncounter()
   const b = budgets(levels)
   const groups = encounter ? encounterGroups(encounter.combatants, monsters) : []
   const spent = spentXp(groups)
@@ -517,6 +569,7 @@ function Budget({
             <span className="bst-mono">{b[d].toLocaleString('en-US')} XP</span>
           </div>
         ))}
+        {error ? <ReadFailed error={error} canvas /> : null}
         {groups.length > 0 && (
           <div className="bst-budget-now">
             <span className="bst-budget-now-label">Current encounter</span>

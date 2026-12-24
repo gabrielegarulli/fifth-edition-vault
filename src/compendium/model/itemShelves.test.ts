@@ -107,10 +107,10 @@ describe('shelves', () => {
   })
 
   it('prices from the band, scaled, and never scales a hand-written price', () => {
-    expect(itemValueCp({ rarity: 'very rare', valueCp: null }, 100)).toBe(2500000)
-    expect(itemValueCp({ rarity: 'very rare', valueCp: null }, 50)).toBe(1250000)
-    expect(itemValueCp({ rarity: 'rare', valueCp: 500000 }, 50)).toBe(500000)
-    expect(itemValueCp({ rarity: 'artifact', valueCp: null }, 100)).toBeNull()
+    expect(itemValueCp({ rarity: 'very rare', valueCp: null }, { percent: 100 })).toBe(2500000)
+    expect(itemValueCp({ rarity: 'very rare', valueCp: null }, { percent: 50 })).toBe(1250000)
+    expect(itemValueCp({ rarity: 'rare', valueCp: 500000 }, { percent: 50 })).toBe(500000)
+    expect(itemValueCp({ rarity: 'artifact', valueCp: null }, { percent: 100 })).toBeNull()
   })
 })
 

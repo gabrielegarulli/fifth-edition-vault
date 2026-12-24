@@ -6,7 +6,8 @@ Thanks for testing Fifth Edition Vault.
 
 [Open an issue](../../issues/new/choose). Please include your Obsidian version,
 the plugin's version (**Settings → Community plugins**), what you did and what
-you expected. Screenshots help.
+you expected. Screenshots help. If a message showed a **report code** (six
+letters and digits), include it: it names the place in the source that failed.
 
 Text that isn't in the SRD 5.2.1 is worth reporting too: name the note and the
 passage.
@@ -52,7 +53,8 @@ written by hand here, and a pull request against them is merged as it is.
   merged.
 - **`npm run lint` enforces the folder order** in `scripts/domains.mjs`: a
   folder under `src/` imports only from the folders listed before it in
-  `ORDER`, and only through their `index.ts` or `host.ts`.
+  `ORDER`, and only through their `index.ts` or `host.ts`. `src/derive/`,
+  the rules library at the bottom, imports nothing but itself.
 
 ## Building and checking
 

@@ -1,8 +1,12 @@
 import { getCasterCaps, subclassCasting } from '@vault/derive/builderSpellCaps.js'
 import { spellbookCapacity } from '@vault/derive/spellbook.js'
+import { vaultBonusCantrips, vaultSpellListAccess } from '@vault/derive/vaultDerive.js'
+import type { Effect } from '@vault/derive/effects.js'
 
 import type { ClassFence, SubclassFence } from '../../../compendium'
+import type { Sheet } from '../sheet/sheet'
 import type { VaultCharacterJson } from '../vaultCharacter/fence'
+import { highestRank, slotTableRanks } from './slots'
 
 /**
  * A Vault character's own spells — the `spells` key of its `vault-character`
@@ -23,6 +27,11 @@ export interface StoredSpell {
   name: string
   source?: string | null
   level?: number
+  /**
+   * The casting class it was picked for, by id (MYDND-401). Absent on an older
+   * pick: `spellOwner` says whose it is.
+   */
+  class?: string
 }
 
 export interface CharacterSpells {
@@ -36,7 +45,7 @@ const isStored = (s: unknown): s is StoredSpell =>
   !!s && typeof s === 'object' && typeof (s as StoredSpell).id === 'string' && typeof (s as StoredSpell).name === 'string'
 
 /** The json's spells, defensively — the fence is hand-editable. */
-export function characterSpells(json: VaultCharacterJson | null | undefined): CharacterSpells {
+export function characterSpells(json: { spells?: unknown } | null | undefined): CharacterSpells {
   const raw = (json?.spells ?? {}) as { cantrips?: unknown; known?: unknown; prepared?: unknown }
   return {
     cantrips: Array.isArray(raw.cantrips) ? raw.cantrips.filter(isStored) : [],
@@ -53,31 +62,50 @@ const spellsOf = (json: VaultCharacterJson): Record<string, unknown> =>
 
 /**
  * Add a spell to the right bucket: cantrips for level 0, `known` otherwise.
- * A spell already in the bucket is not added twice.
+ * A spell already in the bucket is not added twice, **by the same class**: a
+ * Cleric / Druid may prepare Cure Wounds from each (MYDND-401). `mine` says
+ * which entries are the class's, an untagged one included.
  */
 export function addSpell(
   json: VaultCharacterJson,
-  spell: { id: string; name: string; source?: string | null; level: number },
+  spell: { id: string; name: string; source?: string | null; level: number; class?: string },
+  mine: (s: StoredSpell) => boolean = () => true,
 ): VaultCharacterJson {
   const current = characterSpells(json)
   const bucket = spell.level === 0 ? 'cantrips' : 'known'
-  if (current[bucket].some(s => s.id === spell.id)) return json
-  const entry: StoredSpell = { id: spell.id, name: spell.name, source: spell.source ?? null, level: spell.level }
+  if (current[bucket].some(s => s.id === spell.id && mine(s))) return json
+  const entry: StoredSpell = {
+    id: spell.id,
+    name: spell.name,
+    source: spell.source ?? null,
+    level: spell.level,
+    ...(spell.class ? { class: spell.class } : {}),
+  }
   return { ...json, spells: { ...spellsOf(json), cantrips: current.cantrips, known: current.known, [bucket]: [...current[bucket], entry] } }
 }
 
 /**
  * Remove a spell from a bucket by id. A spell torn out of the book stops being
  * prepared too — it cannot stay in the day's loadout.
+ *
+ * With more than one casting class (MYDND-401), `mine` narrows it to one
+ * class's entries, and `unprepare` is whether that class keeps the book:
+ * dropping a Cleric's Detect Magic must not unprepare the Wizard's.
  */
-export function removeSpell(json: VaultCharacterJson, bucket: 'cantrips' | 'known', id: string): VaultCharacterJson {
+export function removeSpell(
+  json: VaultCharacterJson,
+  bucket: 'cantrips' | 'known',
+  id: string,
+  { mine = () => true, unprepare = true }: { mine?: (s: StoredSpell) => boolean; unprepare?: boolean } = {},
+): VaultCharacterJson {
   const current = characterSpells(json)
+  const keep = (s: StoredSpell): boolean => s.id !== id || !mine(s)
   const next: Record<string, unknown> = {
     ...spellsOf(json),
-    cantrips: bucket === 'cantrips' ? current.cantrips.filter(s => s.id !== id) : current.cantrips,
-    known: bucket === 'known' ? current.known.filter(s => s.id !== id) : current.known,
+    cantrips: bucket === 'cantrips' ? current.cantrips.filter(keep) : current.cantrips,
+    known: bucket === 'known' ? current.known.filter(keep) : current.known,
   }
-  if (current.prepared) next.prepared = current.prepared.filter(p => p !== id)
+  if (current.prepared && unprepare) next.prepared = current.prepared.filter(p => p !== id)
   return { ...json, spells: next }
 }
 
@@ -110,6 +138,12 @@ export interface CasterCaps {
   cantripCap: number
   spellsCap: number
   spellbook: SpellbookConfig | null
+  /**
+   * The highest rank this class prepares, by its own table at its own level
+   * (MYDND-401): a Wizard 3 / Cleric 3 has 3rd-rank slots and no 3rd-rank
+   * spells. At least 1, as the builder's `maxSpellRank`.
+   */
+  maxRank: number
   /**
    * The class whose spell list it learns from (MYDND-279): its own name, or a
    * casting subclass's list — an Eldritch Knight's Wizard. The builder's
@@ -159,7 +193,10 @@ export function casterCaps(
     const caps = getCasterCaps({ data: castsBySubclass ? sub!.data : fence.data }, level) as { cantripCap: number; spellsCap: number }
     const spellbook = fence.data?.spellbook
     const name = cls.name ?? fence.name
-    const subList = castsBySubclass ? subclassCasting(sub)?.list ?? null : null
+    const casting = castsBySubclass ? subclassCasting(sub) : null
+    const subList = casting?.list ?? null
+    const own = fence.data?.casterProgression
+    const progression = casting?.progression ?? (typeof own === 'string' ? own : null)
     return [
       {
         id: cls.id,
@@ -169,6 +206,7 @@ export function casterCaps(
         cantripCap: caps.cantripCap,
         spellsCap: caps.spellsCap,
         spellbook: spellbook && typeof spellbook === 'object' ? (spellbook) : null,
+        maxRank: Math.max(1, highestRank(slotTableRanks([{ name, level, progression }]))),
       },
     ]
   })
@@ -187,6 +225,37 @@ export function addPickerLists(
   return classes
     .map(c => casters.find(k => k.id !== null && k.id === c.id)?.list ?? c.name ?? '')
     .filter(Boolean)
+}
+
+/**
+ * What one class's features add to its spells (MYDND-401): a Thaumaturge's
+ * cantrip is the Cleric's, Magical Secrets' lists are the Bard's. The sheet's
+ * own `bonus_cantrips` and `spell_list_classes` are the whole character's.
+ *
+ * Read off the bake the sheet carries, by the owner each effect's
+ * `sourceFeatureId` starts with. What no casting class owns (a feat's, a
+ * species') goes to the first, so nothing is lost and nothing counts twice.
+ */
+export function classSpellExtras(
+  sheet: Pick<Sheet, 'vault_bake'>,
+  classes: ReturnType<typeof castingClasses>,
+  classId: string,
+): { bonusCantrips: number; lists: string[] } {
+  const effects = (sheet.vault_bake?.effects ?? []) as readonly Effect[]
+  const mine = effects.filter(e => (featureOwner(e.sourceFeatureId, classes) ?? classes[0]?.id) === classId)
+  return { bonusCantrips: vaultBonusCantrips(mine), lists: vaultSpellListAccess(mine) }
+}
+
+/** The class a feature id belongs to, through its subclass too, or null. */
+export function featureOwner(
+  featureId: unknown,
+  classes: readonly { id?: string | null; subclass?: { id: string } | null }[],
+): string | null {
+  // `featureId`'s `<owner>:<level>:<name>`. A feat's or an item's id has no
+  // owner in it, whatever it is called.
+  if (typeof featureId !== 'string' || !featureId.includes(':')) return null
+  const owner = featureId.split(':')[0]
+  return classes.find(c => c.id && (c.id === owner || c.subclass?.id === owner))?.id ?? null
 }
 
 /** Spells a spellbook holds from levelling alone — a target the sheet shows, not a limit. */

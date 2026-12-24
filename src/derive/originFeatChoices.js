@@ -48,9 +48,11 @@ export { toolName }
  * @typedef {{ kind: 'damage_type', options: readonly string[], benefitKey: string }} DamageTypeSpec
  * @typedef {{ label: string, grant: 'proficiency' | 'expertise' | 'proficiency_or_expertise', from: readonly string[] | null, benefitKey: string }} SkillSlot
  * @typedef {{ kind: 'skills', slots: readonly SkillSlot[] }} SkillsSpec
- * @typedef {SpellsSpec | ProficienciesSpec | ChosenSpellsSpec | DamageTypeSpec | SkillsSpec} OriginFeatSpec
+ * @typedef {{ kind: 'weapon_mastery', count: number, benefitKey: string }} WeaponMasterySpec
+ * @typedef {SpellsSpec | ProficienciesSpec | ChosenSpellsSpec | DamageTypeSpec | SkillsSpec | WeaponMasterySpec} OriginFeatSpec
  */
 /** @typedef {{ spellId?: string | null, spellName?: string | null }} SpellPick */
+/** @typedef {{ id?: string | null, name?: string | null }} WeaponPick */
 /** @typedef {{ kind?: string | null, slug?: string | null }} ProficiencyPick */
 /**
  * What the player picked, as `blankChoices` shapes it. Which fields are there
@@ -64,6 +66,7 @@ export { toolName }
  *   damageType?: string | null,
  *   skills?: readonly (string | null | undefined)[] | null,
  *   picks?: readonly (ProficiencyPick | null | undefined)[] | null,
+ *   weapons?: readonly (WeaponPick | null | undefined)[] | null,
  * }} FeatChoices
  */
 /** @typedef {{ abilityBonus?: string | null, skillProficiencies?: readonly string[] | null, proficiencyBonus?: number | null }} FeatContext */
@@ -255,6 +258,16 @@ const SPECS = Object.freeze({
     benefitKey: 'energy_mastery',
   },
 
+  // "The mastery property of one kind of Simple or Martial weapon of your
+  // choice" (MYDND-408). Stored, never baked, as a class's Weapon Mastery picks
+  // are: a mastery is read off the weapon by whoever has picked it, and
+  // `featMasteries` hands this pick to the same reader.
+  'weapon master': {
+    kind: 'weapon_mastery',
+    count: 1,
+    benefitKey: 'mastery_property',
+  },
+
   // Skill picks, each with what it grants. `proficiency_or_expertise` is Keen
   // Mind's and Observant's "if you lack proficiency in the chosen skill, you gain
   // proficiency in it, and if you already have proficiency in it, you gain
@@ -368,6 +381,7 @@ export function blankChoices(spec, context = {}) {
   }
   if (spec.kind === 'damage_type') return { damageType: null }
   if (spec.kind === 'skills') return { skills: spec.slots.map(() => null) }
+  if (spec.kind === 'weapon_mastery') return { weapons: Array.from({ length: spec.count }, () => null) }
   return { picks: Array.from({ length: spec.count }, () => null) }
 }
 
@@ -405,7 +419,34 @@ export function choicesComplete(spec, stored, context = {}) {
     const skills = choices.skills ?? []
     return spec.slots.every((slot, i) => Boolean(skills[i]) && (!slot.from || listHas(slot.from, skills[i])))
   }
+  if (spec.kind === 'weapon_mastery') return weaponPicks(choices).length >= spec.count
   return (choices.picks ?? []).filter(Boolean).length === spec.count
+}
+
+/**
+ * @param {FeatChoices | null | undefined} choices
+ * @returns {{ id: string, name: string }[]}
+ */
+function weaponPicks(choices) {
+  /** @type {unknown} */
+  const held = choices?.weapons
+  const weapons = /** @type {(WeaponPick | null | undefined)[]} */ (Array.isArray(held) ? held : [])
+  return weapons.flatMap(w => (typeof w?.id === 'string' && w.id ? [{ id: w.id, name: w.name || w.id }] : []))
+}
+
+/**
+ * The weapons a character's feats let it use the mastery of (MYDND-408), from
+ * its `featureChoices`: Weapon Master's pick, wherever the feat was taken.
+ *
+ * @param {Readonly<Record<string, unknown>> | null | undefined} featureChoices
+ * @returns {{ id: string, name: string }[]} in the shape of `masteredWeapons`
+ */
+export function featMasteries(featureChoices) {
+  return Object.values(featureChoices ?? {}).flatMap(answer => {
+    const taken = /** @type {{ featName?: unknown, choices?: unknown } | null | undefined} */ (answer)
+    if (originFeatSpec(taken?.featName)?.kind !== 'weapon_mastery') return []
+    return weaponPicks(asChoices(taken?.choices))
+  })
 }
 
 /**
@@ -510,9 +551,8 @@ export function originFeatEffects(feat, stored, context = {}) {
   if (spec.kind === 'chosen_spells') return chosenSpellEffects(spec, choices, context)
   if (!choices) return []
 
-  if (spec.kind === 'damage_type' || spec.kind === 'skills') {
-    return spec.kind === 'skills' ? skillEffects(spec, choices, context) : []
-  }
+  if (spec.kind === 'damage_type' || spec.kind === 'weapon_mastery') return []
+  if (spec.kind === 'skills') return skillEffects(spec, choices, context)
 
   if (spec.kind === 'spells') {
     const ability = listHas(MAGIC_INITIATE_ABILITIES, choices.ability) ? choices.ability : null
@@ -617,6 +657,7 @@ export function featPickLabels(featName, stored, context = {}) {
     )
   }
   if (spec.kind === 'chosen_spells') return (choices.spells ?? []).flatMap(p => (p?.spellName ? [p.spellName] : []))
+  if (spec.kind === 'weapon_mastery') return weaponPicks(choices).map(w => w.name)
   if (spec.kind === 'spells') {
     return [...(choices.cantrips ?? []), ...(choices.spells ?? [])].flatMap(p => (p?.spellName ? [p.spellName] : []))
   }

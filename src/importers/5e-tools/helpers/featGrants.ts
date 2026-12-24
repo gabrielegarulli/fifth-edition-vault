@@ -6,7 +6,9 @@
  * **Fixed grants only.** A `choose`, an `any` or an `anyArtisansTool` is a
  * question for the player, and a feat's questions are asked by name
  * (`originFeatSpec`); an effect written for one would hand every character the
- * same pick. Left out for the same reason, or for want of a type:
+ * same pick. The one choice written is Resilient's save, because its answer is
+ * the increase's (`saves`, MYDND-397). Left out for the same reason, or for want
+ * of a type:
  *
  * - a language `{ any }` (Linguist's three): the builder reads the pick off
  *   the benefit's prose (`featLanguageGrant`, MYDND-332) and asks it there;
@@ -69,7 +71,7 @@ export function featGrants(record: Record<string, unknown>): FeatGrant[] {
   return [
     ...skills(record.skillProficiencies),
     ...expertise(record.expertise),
-    ...saves(record.savingThrowProficiencies),
+    ...saves(record),
     ...tools(record.toolProficiencies),
     ...languages(record.languageProficiencies),
     ...weapons(record.weaponProficiencies),
@@ -98,8 +100,28 @@ function expertise(value: unknown): FeatGrant[] {
 
 const ABILITIES: ReadonlySet<string> = new Set(['str', 'dex', 'con', 'int', 'wis', 'cha'])
 
-/** A fixed saving throw; Resilient's `{ choose }` is the player's. */
-function saves(value: unknown): FeatGrant[] {
+/** The `from` of each `{ choose }` in a 5etools list, abilities only, as one sorted key; '' for none. */
+function chosenFrom(value: unknown): string {
+  const list = Array.isArray(value) ? value : []
+  const from = list.flatMap(entry => (isRecord(entry) && isRecord(entry.choose) && Array.isArray(entry.choose.from) ? (entry.choose.from as unknown[]) : []))
+  return [...new Set(from.filter((key): key is string => typeof key === 'string' && ABILITIES.has(key)))].sort().join()
+}
+
+/**
+ * A fixed saving throw, or Resilient's: "the chosen ability", the one its
+ * increase raised (MYDND-397). The bake writes the player's pick in place of
+ * `feat_choice`, so nothing more is asked.
+ *
+ * The same scores on both lists is not enough: Confidence (TLotRR) raises one of
+ * three and grants a save in one of the same three, "(your choice)", which is a
+ * second question. So the text has to say the ability is the chosen one.
+ */
+function saves(record: Record<string, unknown>): FeatGrant[] {
+  const value = record.savingThrowProficiencies
+  const from = chosenFrom(value)
+  if (from && from === chosenFrom(record.ability) && /\bthe chosen ability\b/i.test(JSON.stringify(record.entries ?? ''))) {
+    return [{ effect: { type: 'saving_throw_proficiency', ability: 'feat_choice' }, mentions: ['saving throw'] }]
+  }
   return fixedKeys(value).flatMap((key): FeatGrant[] =>
     ABILITIES.has(key) ? [{ effect: { type: 'saving_throw_proficiency', ability: key }, mentions: ['saving throw'] }] : [])
 }

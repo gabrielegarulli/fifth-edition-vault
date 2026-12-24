@@ -7,12 +7,14 @@ import {
   useVaultGeneration,
   openNote,
   useObsidian,
-  usePlatform,
   Markdown,
+  ReadFailed,
 } from '../../platform/host'
 import { useSessions } from './hooks/useGm'
-import type { SessionNoteRow } from '../../platform'
 import { NoCampaign } from './NoCampaign'
+import type { SessionNoteRow } from '../../campaign'
+import { useCampaignHost } from '../../campaign/host'
+import { reasonOf, reported } from '../../platform'
 
 /**
  * Session notes, at `/gm/notes`.
@@ -49,22 +51,24 @@ import { NoCampaign } from './NoCampaign'
  * The cards' first lines are read for the newest `READ_NOTES` only, one read
  * each, so a long campaign does not read every note it ever wrote on mount.
  * A note past them is read **when it is picked**, once per vault generation,
- * so any note previews, and its card gains its first lines from that read.
+ * so any note previews, and its card gains its first lines from that read. What
+ * a note said stays up while it is read again, and one that cannot be read says
+ * so in its own preview, whatever became of the others (MYDND-459).
  *
  * The search matches what the list already holds — title, date, month,
  * session number — and never the bodies, which would mean reading them all.
  */
 export default function GmNotesPage() {
   const app = useObsidian()
-  const { activity, activeCampaignId } = usePlatform()
+  const { activity, activeCampaignId } = useCampaignHost()
   const generation = useVaultGeneration()
   const { sessions, create } = useSessions()
   const [title, setTitle] = useState('')
   const [busy, setBusy] = useState(false)
   const [picked, setPicked] = useState<string | null>(null)
   const [query, setQuery] = useState('')
-  const [bodies, setBodies] = useState<{ key: string; byPath: Record<string, string | null> } | null>(null)
-  const [picks, setPicks] = useState<{ generation: number; byPath: Record<string, string | null> } | null>(null)
+  const [bodies, setBodies] = useState<{ key: string; byPath: Record<string, ReadNote> } | null>(null)
+  const [picks, setPicks] = useState<{ generation: number; byPath: Record<string, ReadNote> } | null>(null)
   const [paneRef, width] = useElementWidth<HTMLDivElement>()
   const narrow = width > 0 && width < WIDE_WIDTH
 
@@ -80,8 +84,8 @@ export default function GmNotesPage() {
     if (read.length === 0) return
     let cancelled = false
     async function run() {
-      const byPath: Record<string, string | null> = {}
-      for (const s of read) byPath[s.path] = await activity.readSession(s.path)
+      const byPath: Record<string, ReadNote> = {}
+      for (const s of read) byPath[s.path] = await readNote(activity, s.path)
       if (!cancelled) setBodies({ key, byPath })
     }
     void run()
@@ -99,10 +103,10 @@ export default function GmNotesPage() {
   useEffect(() => {
     if (lazy === null || lazyKnown) return
     let cancelled = false
-    void activity.readSession(lazy).then(text => {
+    void readNote(activity, lazy).then(note => {
       // A read the GM has clicked past, or that the vault has moved under, is dropped.
       if (cancelled) return
-      setPicks(prev => ({ generation, byPath: { ...(prev?.generation === generation ? prev.byPath : {}), [lazy]: text } }))
+      setPicks(prev => ({ generation, byPath: { ...(prev?.generation === generation ? prev.byPath : {}), [lazy]: note } }))
     })
     return () => {
       cancelled = true
@@ -115,13 +119,10 @@ export default function GmNotesPage() {
   // sessions does not have to remember where they got to, and one who does not
   // never sees the field.
   const highest = sessions.reduce((max, s) => Math.max(max, s.session ?? 0), 0)
-  /** A body: `undefined` while unread, `null` when the read found nothing. */
-  const known = (path: string): string | null | undefined => {
-    if (bodies?.key === key && path in bodies.byPath) return bodies.byPath[path]
-    if (picksNow && path in picksNow) return picksNow[path]
-    return undefined
-  }
-  const body = (path: string): string | null => known(path) ?? null
+  /** A note as last read: `undefined` before its first read. */
+  const known = (path: string): ReadNote | undefined => bodies?.byPath[path] ?? picks?.byPath[path]
+  const body = (path: string): string | null => known(path)?.text ?? null
+  const preview = selected ? known(selected.path) : undefined
   const filtering = query.trim() !== ''
 
   const add = (): void => {
@@ -249,9 +250,11 @@ export default function GmNotesPage() {
               </span>
             </div>
             <div className="my-dnd-vault__scroll bst-detail-scroll">
-              {known(selected.path) === undefined ? (
+              {preview === undefined ? (
                 <p className="bst-prose">Reading the note…</p>
-              ) : known(selected.path) === null ? (
+              ) : preview.error ? (
+                <ReadFailed error={preview.error} canvas />
+              ) : preview.text === null ? (
                 <p className="bst-prose">This note couldn’t be read — open it.</p>
               ) : (
                 <Markdown markdown={body(selected.path) ?? ''} sourcePath={selected.path} className="bst-prose bst-entry-desc bst-spell-prose" />
@@ -283,6 +286,20 @@ export default function GmNotesPage() {
       {narrow && <footer className="bst-bfoot bst-note">Opens in Obsidian — this pane lists and creates, it doesn’t edit.</footer>}
     </div>
   )
+}
+
+/** A session note's body, null when there is no such file, or why it could not be read. */
+interface ReadNote {
+  text: string | null
+  error: string | null
+}
+
+async function readNote(activity: { readSession: (path: string) => Promise<string | null> }, path: string): Promise<ReadNote> {
+  try {
+    return { text: await activity.readSession(path), error: null }
+  } catch (err) {
+    return { text: null, error: reported('V92ZK9', `Could not read ${path}: ${reasonOf(err)}`, err) }
+  }
 }
 
 /** Below this the cards become rows and the preview goes (the narrow board). */

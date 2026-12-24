@@ -14,7 +14,7 @@ tags:
   - hit-die/d8
 aliases:
   - Rogue
-export_hash: sha256-372cd71db7ff
+export_hash: sha256-02b8b902d56d
 ---
 
 # Rogue
@@ -539,6 +539,15 @@ features:
   - name: Reliable Talent
     level: 7
     description: Whenever you make an ability check that uses one of your skill or tool proficiencies, you can treat a d20 roll of 9 or lower as a 10.
+    data:
+      effects:
+        - type: dice_intervention
+          mode: floor
+          sides: 20
+          to: 10
+          scope: check
+          proficient: true
+          automatic: true
   - name: Ability Score Improvement
     level: 8
     description: You gain the Ability Score Improvement feat or another feat of your choice for which you qualify.

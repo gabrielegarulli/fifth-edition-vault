@@ -16,7 +16,7 @@ import { doubledTools, keptReplacements, type EquipmentCatalogRow } from '../cho
 import { classData, raceData, type BuilderDraft, type ClassSource } from './types'
 
 /** `languagePicks` as the json keeps it: no blank slot, no empty grant, no key at all when there are none. */
-function languagePicksToJson(picks: BuilderDraft['languagePicks']): { languagePicks?: Record<string, string[]> } {
+export function languagePicksToJson(picks: BuilderDraft['languagePicks']): { languagePicks?: Record<string, string[]> } {
   const kept = Object.entries(picks ?? {})
     .map(([key, list]) => [key, (Array.isArray(list) ? list : []).filter(l => typeof l === 'string' && l.trim() !== '')] as const)
     .filter(([, list]) => list.length > 0)
@@ -66,7 +66,7 @@ export function draftFromJson(json: VaultCharacterJson): BuilderDraft {
  * The feats an invocation grants (MYDND-175): Lessons of the First Ones names an
  * Origin feat, which is held like any other, so it joins `feats` for the bake.
  */
-function invocationFeats(draft: BuilderDraft) {
+export function invocationFeats(draft: Pick<BuilderDraft, 'featureChoices'>) {
   return Object.values(draft.featureChoices).flatMap(answer => {
     const choice = answer as { type?: string; invocations?: unknown } | null
     if (choice?.type !== 'invocations' || !Array.isArray(choice.invocations)) return []

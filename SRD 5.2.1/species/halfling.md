@@ -11,7 +11,7 @@ tags:
   - srd-5-2-1
 aliases:
   - Halfling
-export_hash: sha256-599f55b2d450
+export_hash: sha256-3473d95cd00f
 ---
 
 # Halfling
@@ -37,6 +37,18 @@ traits:
   - key: luck
     name: Luck
     text: When you roll a 1 on the d20 of a D20 Test, you can reroll the die, and you must use the new roll.
+    effects:
+      - type: dice_intervention
+        mode: reroll
+        sides: 20
+        on:
+          - 1
+        scope:
+          - attack
+          - check
+          - save
+          - initiative
+        prompt: "Luck: reroll the 1? You must use the new roll."
   - key: naturally_stealthy
     name: Naturally Stealthy
     text: You can take the Hide action even when you are obscured only by a creature that is at least one size larger than you.

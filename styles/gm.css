@@ -499,6 +499,8 @@
   padding: 0 8px;
   font-size: 12px;
 }
+/* A select is as wide as its longest option, which here is a combatant's name. */
+.my-dnd-vault .bst-enc-swap-select { width: 168px; }
 .my-dnd-vault .bst-enc-mini-btn {
   display: inline-flex;
   align-items: center;

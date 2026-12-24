@@ -144,9 +144,20 @@ export function shortDuration(duration: string | null): string | null {
 
 // --- what a spell rolls -----------------------------------------------------
 
-/** `8d6 fire`, `3d8 necrotic/radiant`, `2d4 + mod heal`, or null for a spell that rolls nothing. */
-export function diceLabel(row: Pick<SpellRow, 'damageDice' | 'damageTypes' | 'healDice' | 'healMod'>): string | null {
-  if (row.damageDice) return [row.damageDice, row.damageTypes.join('/')].filter(Boolean).join(' ')
+type ExtraDamage = Partial<Pick<SpellRow, 'extraDamageDice' | 'extraDamageTypes' | 'extraUpcastDice'>>
+
+/** The types of the first dice: all of the spell's but those only the second dice deal (MYDND-441). */
+const firstDamageTypes = (row: Pick<SpellRow, 'damageTypes'> & ExtraDamage): string[] =>
+  row.extraDamageDice ? row.damageTypes.filter(t => !row.extraDamageTypes?.includes(t)) : row.damageTypes
+
+/** `8d6 fire`, `5d6 fire + 5d6 radiant`, `3d8 necrotic/radiant`, `2d4 + mod heal`, or null for a spell that rolls nothing. */
+export function diceLabel(
+  row: Pick<SpellRow, 'damageDice' | 'damageTypes' | 'healDice' | 'healMod'> & ExtraDamage,
+): string | null {
+  if (row.damageDice) {
+    const first = [row.damageDice, firstDamageTypes(row).join('/')].filter(Boolean).join(' ')
+    return row.extraDamageDice ? `${first} + ${[row.extraDamageDice, row.extraDamageTypes?.join('/')].filter(Boolean).join(' ')}` : first
+  }
   if (row.healDice) return `${row.healDice}${row.healMod ? ' + mod' : ''} heal`
   return null
 }
@@ -226,13 +237,22 @@ export interface LadderStep {
  */
 export function upcastLadder(row: SpellRow): { steps: LadderStep[]; note: string } | null {
   const base = row.damageDice ?? row.healDice
-  if (row.level < 1 || row.level > 9 || !base || !row.upcastDice) return null
+  if (row.level < 1 || row.level > 9 || !base || !(row.upcastDice || row.extraUpcastDice)) return null
   const steps = Array.from({ length: 10 - row.level }, (_, i) => {
     const rank = row.level + i
-    return { label: `L${rank}`, dice: diceAtRank(base, row.upcastDice, row.level, rank, row.upcastEvery), base: rank === row.level }
+    const dice = [diceAtRank(base, row.upcastDice, row.level, rank, row.upcastEvery)]
+    if (row.extraDamageDice) dice.push(diceAtRank(row.extraDamageDice, row.extraUpcastDice, row.level, rank, row.upcastEvery))
+    return { label: `L${rank}`, dice: dice.join(' + '), base: rank === row.level }
   })
   const per = row.upcastEvery > 1 ? `for every ${row.upcastEvery} slot levels` : 'for each slot level'
-  return { steps, note: `+${row.upcastDice} ${per} above ${row.level}` }
+  // With two kinds of damage the note says which grows: Ice Storm's bludgeoning alone.
+  const grows = row.extraDamageDice
+    ? [
+        ...(row.upcastDice ? [`+${row.upcastDice} ${firstDamageTypes(row).join('/')}`] : []),
+        ...(row.extraUpcastDice ? [`+${row.extraUpcastDice} ${row.extraDamageTypes.join('/')}`] : []),
+      ].join(' and ')
+    : `+${row.upcastDice}`
+  return { steps, note: `${grows} ${per} above ${row.level}` }
 }
 
 const CANTRIP_LEVELS = [1, 5, 11, 17]

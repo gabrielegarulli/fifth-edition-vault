@@ -1,5 +1,5 @@
 import { useSpellIndex } from '../../../compendium/host'
-import { grantCasting, type SheetGrantedSpell } from '../../../characterModel'
+import { classCasting, grantCasting, type Sheet, type SheetGrantedSpell, type SheetSpellcasting } from '../../../characterModel'
 
 import type { SpellPanelProps } from './types'
 import { LevelCard, groupBy } from './shared'
@@ -7,6 +7,14 @@ import { SpellLine, castFor } from './spellLine'
 
 // Spells a feature grants, outside the class's list.
 // One file of the sheet's spell panel (MYDND-197); index.ts says what the panel is.
+
+/**
+ * The line a grant casts off when it is not the sheet's one: the ability its
+ * feat chose, or its own class's on a multiclass caster (MYDND-401).
+ */
+function lineOf(sheet: Sheet, g: SheetGrantedSpell): SheetSpellcasting | null {
+  return grantCasting(sheet, g.ability) ?? (g.class_id ? classCasting(sheet, g.class_id) : null)
+}
 
 /**
  * Spells a feature hands over — Bard Words of Creation, a Paladin's Smite. No
@@ -33,7 +41,7 @@ export function GrantedSpells({ granted, props }: { granted: readonly SheetGrant
                 key={`${r.mode}-${r.name}`}
                 name={r.name}
                 row={row}
-                {...castFor(props, r.name, row, level, true, true, grantCasting(props.sheet, r.ability))}
+                {...castFor(props, r.name, row, level, true, true, lineOf(props.sheet, r))}
                 concentrating={props.vitals.concentration === r.name}
               >
                 {r.detail ? <span className="text-smaller text-muted">{r.detail}</span> : null}
@@ -53,7 +61,7 @@ export function GrantedSpells({ granted, props }: { granted: readonly SheetGrant
  */
 function subOf(rows: readonly SheetGrantedSpell[], props: SpellPanelProps): string {
   const counted = rows.every(r => r.mode === 'cantrip') ? 'always available, not counted' : 'always prepared, not counted'
-  const casting = grantCasting(props.sheet, rows.find(r => r.ability)?.ability)
+  const casting = lineOf(props.sheet, rows.find(r => r.ability) ?? rows[0])
   if (!casting) return counted
   const attack = casting.attack >= 0 ? `+${casting.attack}` : String(casting.attack)
   return `${counted} · ${casting.ability} · DC ${casting.dc} · ${attack} to hit`

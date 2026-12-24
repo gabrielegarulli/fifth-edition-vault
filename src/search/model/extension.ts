@@ -1,7 +1,7 @@
 // What a domain above the search adds to it (MYDND-353): entries of its own,
 // and what links one of them, for a query that names it. Harvesting supplies
-// the components and the recipes this way; the search imports nothing of it,
-// so the SRD edition, which has no harvesting, has neither.
+// the components, the recipes and the quirks this way; the search imports nothing of it,
+// so the SRD edition, which has no harvesting, has none of them.
 
 import type { CompendiumRows } from './entries'
 import type { Relation, SearchEntry } from './search'

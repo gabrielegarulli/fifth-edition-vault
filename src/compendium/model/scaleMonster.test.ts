@@ -162,6 +162,12 @@ describe('scaleStatblock', () => {
     expect(javelin).toMatch(/\*Hit:\* \d+ \(\d+d\d+ \+ 4\) Piercing damage plus \d+ \(\d+d\d+\) Thunder damage/)
   })
 
+  it("keeps the 5 that Advantage adds to a passive Initiative (MYDND-404)", () => {
+    const { fence } = scaleStatblock({ name: 'Quick', cr: 2, ac: 13, hp: 40, stats: [14, 14, 14, 10, 10, 10], initiative: '+2 (17)' }, 2, 8)
+    const [, mod, passive] = /^([+-]\d+) \((\d+)\)$/.exec(String(fence.initiative)) ?? []
+    expect(Number(passive)).toBe(10 + Number(mod) + 5)
+  })
+
   it('scales a CR 8 cultist down to CR 2 and preserves 2024 initiative proficiency and casting stat', () => {
     const res = scaleStatblock(CULTIST, 8, 2)
 
@@ -305,5 +311,14 @@ describe('scaleStatblock', () => {
     expect(res.scaled).toBe(true)
     expect(res.fence.ac).toBe('17 (natural armor)')
     expect(res.fence.stats?.[1]).toBe(16)
+  })
+})
+
+describe('mythic actions (MYDND-451)', () => {
+  it('scale with the rest of the statblock', () => {
+    const claw = { name: 'Claw', desc: '*Melee Attack Roll:* +7, reach 5 ft. *Hit:* 7 (1d6 + 4) Slashing damage.' }
+    const { fence } = scaleStatblock({ ...CULTIST, actions: [claw], mythic_actions: [claw] }, 8, 15)
+    expect(fence.mythic_actions).toEqual(fence.actions)
+    expect(fence.mythic_actions).not.toEqual([claw])
   })
 })

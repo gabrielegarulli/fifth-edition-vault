@@ -116,19 +116,28 @@ export function hasClass(json, classId) {
 }
 
 /**
+ * The feats held, plus whichever of `answered` are not among them yet, **counted
+ * per copy** (MYDND-397): a second Elemental Adept is a second entry, as the
+ * builder's own save writes it. `answered` is every feat the answers name, old
+ * and new, so a feat already listed for an old answer is not added again.
+ *
  * @template {{ id?: unknown }} E
  * @template {{ id?: unknown }} A
- * @param {readonly E[] | null | undefined} existing
- * @param {readonly A[]} added
+ * @param {readonly E[] | null | undefined} held
+ * @param {readonly A[]} answered
  * @returns {(E | A)[]}
  */
-function unionById(existing, added) {
+export function withFeatCopies(held, answered) {
   /** @type {(E | A)[]} */
-  const out = [...(existing ?? [])]
-  for (const entry of added) {
+  const out = [...(held ?? [])]
+  /** @type {Map<unknown, number>} */
+  const spare = new Map()
+  for (const entry of out) spare.set(entry.id, (spare.get(entry.id) ?? 0) + 1)
+  for (const entry of answered) {
     if (!entry?.id) continue
-    if (out.some(e => e.id === entry.id)) continue
-    out.push(entry)
+    const left = spare.get(entry.id) ?? 0
+    if (left > 0) spare.set(entry.id, left - 1)
+    else out.push(entry)
   }
   return out
 }
@@ -175,15 +184,16 @@ export function expertiseFromChoices(featureChoices) {
  * @template {LevelJson} J
  * @template {readonly unknown[]} C
  * @param {J} json
- * @param {{ classes: C, featureChoices?: Readonly<Record<string, unknown>> | null }} patch
+ * @param {{ classes: C, featureChoices?: Readonly<Record<string, unknown>> | null, taughtFeats?: readonly ChoiceFeat[] }} patch
+ *   `taughtFeats` are the feats the answers hold in another shape than `featsFromChoices` reads
  */
-export function levelUpJson(json, { classes, featureChoices }) {
+export function levelUpJson(json, { classes, featureChoices, taughtFeats = [] }) {
   const choices = featureChoices ?? json?.featureChoices ?? {}
   return {
     ...json,
     classes,
     featureChoices: choices,
-    feats: unionById(json?.feats, featsFromChoices(choices)),
+    feats: withFeatCopies(json?.feats, [...featsFromChoices(choices), ...taughtFeats]),
     skillProficiencies: [...new Set([
       ...(json?.skillProficiencies ?? []),
       ...skillsFromChoices(choices),

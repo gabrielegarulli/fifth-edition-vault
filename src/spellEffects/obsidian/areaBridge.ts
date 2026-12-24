@@ -4,7 +4,7 @@
 
 import type { App } from 'obsidian'
 
-import type { Hurt } from '../model/attack'
+import type { Strike, Wounds } from '../model/attack'
 import {
   areaGeometry,
   parseSpellArea,
@@ -15,44 +15,55 @@ import {
   type SaveAbility,
   type SpellArea,
 } from '../model/area'
-import { casterId, rangeFeet, type Point, type SceneTarget } from '../model/beam'
-import { parseSpellConditions, type ConditionOutcome, type SpellConditionSpec } from '../model/condition'
+import { casterId, rangeFeet, type Point, type RawToken, type SceneTarget } from '../model/beam'
+import type { CoverKind } from '../model/cover'
+import { spellCastSpec, type ConditionOutcome, type SpellConditionSpec } from '../model/condition'
 import { clipOnArea } from '../model/clip'
 import type { FxLook } from '../model/sceneEffect'
 import type { Pushed } from '../model/push'
+import type { TargetSave } from '../model/targetSave'
 import { playClip, sweepClips } from './clips'
+import { clearActiveInteraction, setActiveInteraction, trackOnMap } from './onTheMap'
 import { fxReady, playSpellFx, type MapCast } from './pixiFx'
 import {
   atlasTab,
-  clearActiveInteraction,
+  coverOfToken,
   hurtToken,
   inflictTokenConditions,
   pushToken,
   removeMeasure,
-  saveModOfToken,
+  saveOfToken,
   scaleOf,
-  setActiveInteraction,
   tokenOf,
   untracked,
   type AtlasTab,
   type SyncVitalsCondition,
+  type SyncVitalsDamage,
 } from './scene'
 
 export interface AreaPlacementResult {
   placed: PlacedArea
   /** Removes the temporary template when the spell finishes (no-op if kept). */
   clear: () => void
+  /** Takes the template off whether or not it was kept, for a cast that came to nothing (MYDND-409). */
+  remove: () => void
 }
 
 export interface ReadyAreaAim {
   kind: 'ready'
   range: number | null
-  /** Every token currently covered by `placed`, on the caster's floor. */
-  targetsAt(placed: PlacedArea): SceneTarget[]
-  /** Reads the token's saving throw modifier from its linked note, or null. */
-  saveModOf(targetId: string, ability: SaveAbility): Promise<number | null>
+  /**
+   * Every token currently covered by `placed`, on the caster's floor. The
+   * caster is left out of an area that starts at them unless `includeCaster`.
+   */
+  targetsAt(placed: PlacedArea, includeCaster?: boolean): SceneTarget[]
+  /** The cover the map's features give the token from where the area starts (MYDND-409). */
+  coverOf(placed: PlacedArea, targetId: string): CoverKind | null
+  /** What the token brings to a save: its modifier, a condition that fails it, its roll's mode. `spell`: a spell asks for it (MYDND-403). */
+  saveOf(targetId: string, ability: SaveAbility, spell: boolean): Promise<TargetSave>
   /** Takes damage off the token's HP after defences. Null if it has no HP. */
-  hurt(targetId: string, amount: number, damageType: string | null | undefined): Promise<Hurt | null>
+  /** One strike, never critical; a character's goes to its note and the token follows (MYDND-412). */
+  hurt(targetId: string, strikes: readonly Strike[]): Promise<Wounds | null>
   /** Pushes the token straight away from the caster (Thunderwave). */
   push(targetId: string, feet: number, ignoreSize?: boolean): Pushed | null
   /** Applies condition(s) to the token (checking immunities and syncing PC vitals, MYDND-323). */
@@ -68,12 +79,13 @@ export interface ReadyAreaAim {
   /**
    * Lets the GM preview and place the template on the Atlas canvas.
    * Pointer moves update an untracked preview; left-click confirms; Escape cancels.
+   * Answers how to cancel it, which does nothing once it is over (MYDND-463).
    */
   placeOnMap(options: {
     keep: boolean
     onConfirm: (result: AreaPlacementResult) => void
     onCancel: () => void
-  }): void
+  }): () => void
 }
 
 export type AreaAim = { kind: 'none' } | { kind: 'no-caster' } | ReadyAreaAim
@@ -87,7 +99,8 @@ export interface SpellCastInfo {
 
 /**
  * Reads a spell note once on demand and parses both its area template (if any)
- * and any condition imposition spec (MYDND-322, MYDND-323).
+ * and any condition imposition spec (MYDND-322, MYDND-323), or the bare save of
+ * a spell that imposes none (MYDND-398).
  */
 export async function readSpellCastInfo(
   app: App,
@@ -103,8 +116,8 @@ export async function readSpellCastInfo(
   try {
     const text = await app.vault.cachedRead(file)
     return {
-      area: parseSpellArea(text, spellName, range),
-      condition: parseSpellConditions(text),
+      area: parseSpellArea(text, range),
+      condition: spellCastSpec(text, spellName),
       note: text,
     }
   } catch {
@@ -166,13 +179,33 @@ export function areaCast(area: SpellArea, placed: PlacedArea, fx: FxLook, from: 
   }
 }
 
-function measureFor(tab: AtlasTab, caster: string, placed: PlacedArea, effect: AreaLook, keep: boolean, stageReady?: boolean): AreaMeasure {
+/**
+ * What makes Atlas carry a kept area with its caster (MYDND-409): the token, and
+ * where it stood and faced as the area was placed. Atlas moves the area as part
+ * of the token's own step, so an undo takes both back. An Atlas that does not
+ * know the two keys leaves the area where it is.
+ */
+function followingOf(token: RawToken | undefined): Pick<AreaMeasure, 'anchor'> {
+  const { x, y, rotation } = token ?? {}
+  if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) return {}
+  return { anchor: { x, y, rotation: typeof rotation === 'number' && Number.isFinite(rotation) ? rotation : 0 } }
+}
+
+function measureFor(
+  tab: AtlasTab,
+  caster: string,
+  placed: PlacedArea,
+  effect: AreaLook,
+  keep: boolean,
+  { stageReady, follow = false }: { stageReady?: boolean; follow?: boolean } = {},
+): AreaMeasure {
   const casterToken = tab.store.getState()?.objects?.tokens?.[caster]
   const level = typeof casterToken?.level === 'string' && casterToken.level !== '' ? casterToken.level : undefined
   const hidden = casterToken?.isHidden === true ? (true as const) : undefined
   // A procedural fill is the effect (MYDND-339), so a passing template has no
   // shader under it. A kept one keeps Atlas' shader: the fill is gone in two
   // seconds, the template stays for the spell's duration.
+  const { anchor } = keep && follow ? followingOf(casterToken) : {}
   const drawn = !!effect.fx && !keep && !hidden && (stageReady ?? fxReady(tab))
   return {
     ...placed,
@@ -182,6 +215,7 @@ function measureFor(tab: AtlasTab, caster: string, placed: PlacedArea, effect: A
     walls: false,
     ...(level && { level }),
     ...(hidden && { hidden }),
+    ...(anchor && { follows: caster, anchor }),
   }
 }
 
@@ -217,6 +251,9 @@ export function aimArea(
   effect: AreaLook,
   range?: string | null,
   syncVitals?: SyncVitalsCondition,
+  syncDamage?: SyncVitalsDamage,
+  /** Whether a kept template moves with the caster (`followsCaster`). */
+  follow = false,
 ): AreaAim {
   const tab = atlasTab(app)
   if (!tab) return { kind: 'none' }
@@ -229,13 +266,34 @@ export function aimArea(
   const from = caster ? tokenOf(tab, caster) : null
   if (!caster || !from) return { kind: 'no-caster' }
 
-  const excludeCaster = area.origin !== 'point'
+  /** Puts a kept template on the map, tracked, and answers how to take it off again. */
+  const keepOnMap = (placed: PlacedArea, data: AreaMeasure): AreaPlacementResult => {
+    const id = tab.store.getState()?.addMeasure?.(data)
+    return {
+      placed,
+      clear: () => {},
+      remove: () => {
+        if (typeof id === 'string') untracked(tab.store, () => removeMeasure(tab.store, id))
+      },
+    }
+  }
+
+  /** One that is taken off by itself; `clear` and `remove` are then the same. */
+  const passing = (placed: PlacedArea, id: unknown): AreaPlacementResult => {
+    if (typeof id !== 'string') return { placed, clear: () => {}, remove: () => {} }
+    const clear = (): void => {
+      forget()
+      untracked(tab.store, () => removeMeasure(tab.store, id))
+    }
+    const forget = trackOnMap(clear)
+    return { placed, clear, remove: clear }
+  }
 
   return {
     kind: 'ready',
     range: rangeFeet(range),
 
-    targetsAt(placed) {
+    targetsAt(placed, includeCaster = false) {
       const state = tab.store.getState()
       const currentTokens = state?.objects?.tokens
       if (!currentTokens) return []
@@ -247,14 +305,21 @@ export function aimArea(
         placed,
         scale: scaleOf(tab),
         casterId: caster,
-        excludeCaster,
+        excludeCaster: area.origin !== 'point' && !includeCaster,
         floor,
       })
     },
 
-    saveModOf: (targetId, ability) => saveModOfToken(app, tab, targetId, ability),
+    coverOf(placed, targetId) {
+      const [a, b] = placed.points
+      // A square's first point is the middle of a side: one put down at a point starts from its centre.
+      const centred = area.shape === 'square' && area.origin === 'point'
+      return coverOfToken(tab, centred ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } : a, targetId)
+    },
 
-    hurt: (targetId, amount, damageType) => hurtToken(app, tab, targetId, amount, damageType),
+    saveOf: (targetId, ability, spell) => saveOfToken(app, tab, targetId, ability, spell),
+
+    hurt: (targetId, strikes) => hurtToken(app, tab, targetId, strikes, syncDamage),
 
     push: (targetId, feet, ignoreSize = false) => pushToken(app, tab, caster, targetId, feet, false, ignoreSize),
 
@@ -276,20 +341,11 @@ export function aimArea(
       const start = tokenOf(tab, caster)
       if (!start) return null
       const placed = areaGeometry({ area, anchor: start, cursor: start, casterRadius: start.r, scale: scaleOf(tab) })
-      const data = measureFor(tab, caster, placed, effect, keep)
+      const data = measureFor(tab, caster, placed, effect, keep, { follow })
       const add = tab.store.getState()?.addMeasure
-      if (typeof add !== 'function') return { placed, clear: () => {} }
-      if (keep) {
-        add(data)
-        return { placed, clear: () => {} }
-      }
-      const id = untracked(tab.store, () => add(data))
-      return {
-        placed,
-        clear: () => {
-          if (typeof id === 'string') untracked(tab.store, () => removeMeasure(tab.store, id))
-        },
-      }
+      if (typeof add !== 'function') return passing(placed, null)
+      if (keep) return keepOnMap(placed, data)
+      return passing(placed, untracked(tab.store, () => add(data)))
     },
 
     placeOnMap({ keep, onConfirm, onCancel }) {
@@ -298,14 +354,16 @@ export function aimArea(
       if (!canvas || !doc || typeof canvas.addEventListener !== 'function') {
         setActiveInteraction(null)
         onCancel()
-        return
+        return () => undefined
       }
 
       let previewId: string | null = null
       // Read once at placement start rather than walking Atlas' Pixi stage on every pointermove.
       const stageReady = !!effect.fx && !keep ? fxReady(tab) : false
 
+      let over = false
       const cleanup = (): void => {
+        over = true
         canvas.removeEventListener('pointermove', onMove)
         doc.removeEventListener('pointerdown', onDown, true)
         doc.removeEventListener('keydown', onKey, true)
@@ -313,6 +371,7 @@ export function aimArea(
       }
 
       const cancel = (): void => {
+        if (over) return
         cleanup()
         if (previewId) {
           const id = previewId
@@ -337,7 +396,7 @@ export function aimArea(
       const onMove = (event: PointerEvent): void => {
         const placed = geometryAt(event)
         if (!placed) return
-        previewId = upsertPreview(tab, previewId, measureFor(tab, caster, placed, effect, keep, stageReady))
+        previewId = upsertPreview(tab, previewId, measureFor(tab, caster, placed, effect, keep, { stageReady }))
       }
 
       // On the document, capturing: Pixi's own `pointerdown` is a capture listener
@@ -357,33 +416,28 @@ export function aimArea(
           onCancel()
           return
         }
-        const data = measureFor(tab, caster, placed, effect, keep, stageReady)
+        const data = measureFor(tab, caster, placed, effect, keep, { stageReady, follow })
         if (keep) {
           const oldId = previewId
           previewId = null
           if (oldId) untracked(tab.store, () => removeMeasure(tab.store, oldId))
-          tab.store.getState()?.addMeasure?.(data)
-          onConfirm({ placed, clear: () => {} })
+          onConfirm(keepOnMap(placed, data))
           return
         }
         const finalId = upsertPreview(tab, previewId, data)
         previewId = null
-        onConfirm({
-          placed,
-          clear: () => {
-            if (finalId) untracked(tab.store, () => removeMeasure(tab.store, finalId))
-          },
-        })
+        onConfirm(passing(placed, finalId))
       }
 
       const onKey = (event: KeyboardEvent): void => {
         if (event.key === 'Escape') cancel()
       }
 
-      setActiveInteraction(cancel)
+      setActiveInteraction(cancel, tab.store)
       canvas.addEventListener('pointermove', onMove)
       doc.addEventListener('pointerdown', onDown, true)
       doc.addEventListener('keydown', onKey, true)
+      return cancel
     },
   }
 }

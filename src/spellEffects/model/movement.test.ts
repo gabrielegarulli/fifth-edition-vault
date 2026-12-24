@@ -10,6 +10,7 @@ import {
 } from './movement'
 import type { SpeedSheet } from './movementSpeed'
 import type { RawToken, SceneScale } from './beam'
+import type { SpaceRule } from './passing'
 import type { RawWall } from './push'
 
 const SCALE: SceneScale = { cell: 100, feetPerCell: 5 }
@@ -20,7 +21,6 @@ const sq = (col: number, row: number) => ({ x: (col + 0.5) * 100, y: (row + 0.5)
 const baseSheet = (overrides: SpeedSheet = {}): SpeedSheet => ({
   speed: 30,
   speeds: { walk: 30 },
-  level: 5,
   proficiency_bonus: 3,
   abilities: [],
   ...overrides,
@@ -72,6 +72,22 @@ describe('effectiveSpeeds', () => {
       activeEffects: ['feature:boots:click', 'feature:wings:unfurl', 'feature:spider:climb'],
     })
     expect(on.speeds).toEqual({ walk: 40, fly: 60, climb: 40 })
+  })
+
+  it('resolves an activated amount off an ability, a class level or the proficiency bonus (MYDND-403)', () => {
+    const fly = (amount: unknown) =>
+      effectiveSpeeds({
+        sheet: baseSheet({ abilities: [{ label: 'WIS', score: 18, mod: 4 }] }),
+        classes: [{ name: 'Monk', level: 6 }],
+        effects: [
+          { type: 'speed', mode: 'fly', amount, activation: 'activated', sourceFeatureId: 'wings', benefitKey: 'unfurl' },
+        ] as unknown as ResolvedEffect[],
+        activeEffects: ['feature:wings:unfurl'],
+      }).speeds.fly
+    expect(fly({ kind: 'ability_modifier', ability: 'wis' })).toBe(4)
+    expect(fly({ kind: 'class_level', class: 'Monk' })).toBe(6)
+    expect(fly({ kind: 'proficiency_bonus', times: 10 })).toBe(30)
+    expect(fly({ kind: 'class_level', class: 'Druid' })).toBeUndefined()
   })
 
   it('zeroes all speeds under Grappled, Restrained, Paralyzed, Petrified, Stunned, or Unconscious', () => {
@@ -278,6 +294,58 @@ describe('reachableCells (square grid)', () => {
     expect(cellAt(res, -1, 0)).toMatchObject({ cost: 10, band: 'move' })
     expect(cellAt(res, -2, 0)).toBeNull() // 20 > 15
     expect(cellAt(res, 1, 0)).toMatchObject({ cost: 15, difficult: true, band: 'move' })
+  })
+
+  // MYDND-409: Prone, a creature may also stand up for half its Speed.
+  it('stands a Prone creature up where that goes further, which is only with a Dash', () => {
+    const tokens: Record<string, RawToken> = { hero: { ...sq(0, 0), size: 1 } }
+    const res = reachableCells({ tokens, tokenId: 'hero', speed: 30, mode: 'walk', scale: SCALE, prone: true })!
+    // Three squares crawled is all of 30 ft; standing first leaves 15 ft, the same three.
+    expect(cellAt(res, 3, 0)).toMatchObject({ cost: 30, band: 'move' })
+    // Nine squares: 15 to stand and 45 walked. Crawled they would be 90.
+    expect(cellAt(res, 9, 0)).toMatchObject({ cost: 60, band: 'dash' })
+    expect(cellAt(res, 10, 0)).toBeNull()
+    // One square is still cheaper crawled.
+    expect(cellAt(res, 1, 0)).toMatchObject({ cost: 10 })
+  })
+
+  it('has a Prone flyer stand first, since nobody crawls through the air', () => {
+    const tokens: Record<string, RawToken> = { hero: { ...sq(0, 0), size: 1 } }
+    const res = reachableCells({ tokens, tokenId: 'hero', speed: 30, mode: 'fly', scale: SCALE, prone: true })!
+    expect(cellAt(res, 1, 0)).toMatchObject({ cost: 20 })
+  })
+
+  it('passes through the spaces the rules allow, never ending there (MYDND-409)', () => {
+    const walls: Record<string, RawWall> = {
+      top: { type: 'solid', p1: { x: -200, y: 0 }, p2: { x: 500, y: 0 } },
+      bot: { type: 'solid', p1: { x: -200, y: 100 }, p2: { x: 500, y: 100 } },
+    }
+    const tokens: Record<string, RawToken> = { hero: { ...sq(0, 0), size: 1 }, other: { ...sq(1, 0), size: 1 } }
+    const past = (rule: SpaceRule, mapFeatures?: Record<string, RawMapFeature>, prone = false) => {
+      const res = reachableCells({ tokens, walls, mapFeatures, tokenId: 'hero', speed: 30, mode: 'walk', scale: SCALE, includeDash: false, spaces: { other: rule }, prone })
+      expect(cellAt(res, 1, 0)).toBeNull()
+      return cellAt(res, 2, 0)?.cost ?? null
+    }
+    expect(past('clear')).toBe(10)
+    expect(past('difficult')).toBe(15)
+    expect(past('blocked')).toBeNull()
+    // Difficult Terrain under a creature that is Difficult Terrain is still one lot of it.
+    const square = [{ x: 100, y: 0 }, { x: 200, y: 0 }, { x: 200, y: 100 }, { x: 100, y: 100 }]
+    expect(past('difficult', { mud: { polygon: square, terrain: { difficult: true } } })).toBe(15)
+    // Crawling: 15 ft through the creature, 10 more; standing (15) and walking (15) is no cheaper.
+    expect(past('difficult', undefined, true)).toBe(25)
+  })
+
+  it('takes the harder of two creatures sharing a square', () => {
+    const tokens: Record<string, RawToken> = { hero: { ...sq(0, 0) }, a: { ...sq(1, 0) }, b: { ...sq(1, 0) } }
+    const walls: Record<string, RawWall> = {
+      top: { type: 'solid', p1: { x: -200, y: 0 }, p2: { x: 500, y: 0 } },
+      bot: { type: 'solid', p1: { x: -200, y: 100 }, p2: { x: 500, y: 100 } },
+    }
+    const res = (a: SpaceRule, b: SpaceRule) => reachableCells({ tokens, walls, tokenId: 'hero', speed: 30, mode: 'walk', scale: SCALE, spaces: { a, b } })
+    expect(cellAt(res('clear', 'blocked'), 2, 0)).toBeNull()
+    expect(cellAt(res('blocked', 'clear'), 2, 0)).toBeNull()
+    expect(cellAt(res('clear', 'difficult'), 2, 0)?.cost).toBe(15)
   })
 
   it('stops ground movement at occupied squares, while Fly flies over without ending on them', () => {

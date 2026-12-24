@@ -2,6 +2,7 @@ import { abilityMod } from '@vault/derive/dnd5e.js'
 
 import {
   projectVitals,
+  type DeathCause,
   type RosterEntry,
   type Vitals,
 } from '../../characterModel'
@@ -25,12 +26,16 @@ export interface ResolvedCombatantStatus {
   concentration: string | null
   down: boolean
   dead: boolean
+  /** Why `dead` (MYDND-396): a PC's projection says; a monster has none. */
+  deathCause: DeathCause | null
   stable: boolean
   deathSaves: Vitals['deathSaves'] | null
   /** True when a PC row is reading live from `vault-vitals` rather than the encounter snapshot. */
   synced: boolean
   /** PC's Constitution save modifier from its sheet, if present. */
   conSaveMod: number | null
+  /** Why this PC's note could not be read. There are no hit points to show then, and nothing to change. */
+  unread: string | null
 }
 
 /**
@@ -48,7 +53,28 @@ export function resolveCombatantStatus(
   c: Combatant,
   entry: RosterEntry | null | undefined,
   vitals: Vitals | null | undefined,
+  unread: string | null = null,
 ): ResolvedCombatantStatus {
+  // The encounter's own copy is what the PC had when it was added, usually full
+  // health: shown for a note that failed to read, it would be a guess (MYDND-459).
+  if (c.kind === 'pc' && unread !== null) {
+    return {
+      hp: 0,
+      maxHp: 0,
+      tempHp: 0,
+      ac: c.ac,
+      conditions: [],
+      concentration: null,
+      down: false,
+      dead: false,
+      deathCause: null,
+      stable: false,
+      deathSaves: null,
+      synced: false,
+      conSaveMod: null,
+      unread,
+    }
+  }
   if (c.kind === 'pc' && entry?.sheet && vitals) {
     const projected = projectVitals(entry.sheet, vitals)
     const maxHp = projected.hp.max ?? c.maxHp
@@ -63,10 +89,12 @@ export function resolveCombatantStatus(
       concentration: vitals.concentration,
       down: projected.down,
       dead: projected.dead,
+      deathCause: projected.deathCause,
       stable: projected.stable,
       deathSaves: projected.deathSaves,
       synced: true,
       conSaveMod: conSave ? conSave.total : null,
+      unread: null,
     }
   }
 
@@ -80,10 +108,12 @@ export function resolveCombatantStatus(
     concentration: c.concentration,
     down,
     dead: false,
+    deathCause: null,
     stable: false,
     deathSaves: null,
     synced: false,
     conSaveMod: null,
+    unread: null,
   }
 }
 

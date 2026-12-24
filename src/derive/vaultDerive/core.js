@@ -18,6 +18,7 @@ import { sumAmounts } from '../effects.js'
 
 /**
  * @typedef {{
+ *   id?: string | null,
  *   name?: string | null,
  *   level?: number | null,
  *   hit_die?: number | null,

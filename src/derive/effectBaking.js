@@ -6,6 +6,7 @@ import { classProficiencyBaseline, classMulticlassProfs, classToolGrants, classT
 import {
   normaliseProficiencyList, normaliseWeaponProficiency, normaliseArmorTraining,
 } from './effects.js'
+import { isRepeatableFeat } from './featAbilities.js'
 import { chosenFeatureOptionIds, isFeatureOption } from './featureOptions.js'
 import { originFeatEffects } from './originFeatChoices.js'
 import { selectedLineage, selectedVersion, speciesProficiencies, speciesSpellcastingAbility, speciesSpells, traitChoicePicks, traitChoices, versionCantripChoice, versionCantripPick, versionQuestion } from './speciesChoices.js'
@@ -43,11 +44,17 @@ import { selectedLineage, selectedVersion, speciesProficiencies, speciesSpellcas
  *   type?: string | null,
  *   featId?: string | null,
  *   abilityBonus?: string | null,
- *   invocations?: readonly ({ name?: string | null, effects?: readonly Effect[] | null } | null | undefined)[] | null,
+ *   invocations?: readonly ({ name?: string | null, effects?: readonly Effect[] | null, target?: { kind?: string, id?: string } | null } | null | undefined)[] | null,
  *   picks?: readonly ({ name?: string | null, effects?: readonly Effect[] | null } | null | undefined)[] | null,
  * }} StoredPick
  */
-/** @typedef {{ source?: string | null, sourceFeatureId?: string | null, sourceKind?: string, benefitKey?: string }} Envelope */
+/** @typedef {{ source?: string | null, sourceFeatureId?: string | null, sourceKind?: string, benefitKey?: string, copyKey?: string }} Envelope */
+/**
+ * One held copy of a feat: the `featureChoices` key it was taken under, and the
+ * ability it raised.
+ *
+ * @typedef {{ owner: string, abilityBonus: string | null }} FeatCopy
+ */
 /**
  * @typedef {{
  *   authored: boolean,
@@ -108,21 +115,47 @@ function featEffectEntries(feat) {
   return entries
 }
 
+/**
+ * `ability: 'feat_choice'`, at any depth, replaced by the ability this copy of
+ * the feat raised: Resilient's save, or an amount read off "the ability
+ * increased by this feat".
+ *
+ * @param {unknown} value
+ * @param {string} ability
+ * @returns {unknown}
+ */
+function withFeatChoice(value, ability) {
+  if (Array.isArray(value)) return /** @type {unknown[]} */ (value).map(v => withFeatChoice(v, ability))
+  if (!value || typeof value !== 'object') return value
+  return Object.fromEntries(Object.entries(value).map(([key, v]) =>
+    [key, key === 'ability' && v === 'feat_choice' ? ability : withFeatChoice(v, ability)]))
+}
+
 // An ability_score_choice effect resolves to a concrete ability_score_bonus
 // using the player's pick, or the single option when there is no real choice.
 // Unresolvable choices are dropped.
+//
+// Any other effect that names `feat_choice` takes the same pick (MYDND-397).
+// With no pick, one whose own `ability` is the open question grants nothing: a
+// save in no ability is not a save. An amount that names it stays as written,
+// and renders as prose because it cannot be resolved (Ruling 7).
 /**
  * @param {ContentRow} feat
  * @param {string | null | undefined} abilityBonus
+ * @param {string | null} [copyKey] set on a repeatable feat's second and later copies
  * @returns {Effect[]}
  */
-export function featToEffects(feat, abilityBonus) {
+export function featToEffects(feat, abilityBonus, copyKey = null) {
   /** @type {Effect[]} */
   const out = []
-  for (const { effect: e, benefitKey } of featEffectEntries(feat)) {
+  const entries = featEffectEntries(feat)
+  const asked = entries.find(({ effect }) => effect.type === 'ability_score_choice')?.effect
+  const raised = abilityBonus ?? (asked?.options?.length === 1 ? asked.options[0] : null)
+  for (const { effect: e, benefitKey } of entries) {
     /** @type {Envelope} */
     const envelope = { source: feat.name, sourceFeatureId: feat.id, sourceKind: 'feat' }
     if (benefitKey) envelope.benefitKey = benefitKey
+    if (copyKey) envelope.copyKey = copyKey
 
     if (e.type === 'ability_score_choice') {
       const chosenAbility = abilityBonus ?? (e.options?.length === 1 ? e.options[0] : null)
@@ -138,11 +171,48 @@ export function featToEffects(feat, abilityBonus) {
           ...envelope,
         })
       }
-    } else {
+    } else if (raised) {
+      out.push({ .../** @type {Effect} */ (withFeatChoice(e, raised)), ...envelope })
+    } else if (e.ability !== 'feat_choice') {
       out.push({ ...e, ...envelope })
     }
   }
   return out
+}
+
+/**
+ * Every copy of a feat the character holds, each with its own answer
+ * (MYDND-397): the origin feat, then each `featureChoices` entry that took it
+ * (an improvement, a boon, the sheet's Add feat, a species' feat), then each
+ * Lessons of the First Ones that names it.
+ *
+ * **Only a feat whose note says Repeatable has more than one.** Held twice by
+ * mistake, Tough must not count its hit points twice; refusing the second pick
+ * is the pickers' (MYDND-402). Such a feat keeps the first answer stored for it,
+ * as it always did, and so does one in `json.feats` that no answer mentions.
+ *
+ * @param {ContentRow} feat
+ * @param {Readonly<Record<string, unknown>> | null | undefined} featureChoices
+ * @param {{ id?: string | null } | null | undefined} originFeat
+ * @returns {FeatCopy[]} never empty
+ */
+function featCopies(feat, featureChoices, originFeat) {
+  const picks = storedPicks(featureChoices)
+  /** @type {FeatCopy[]} */
+  const answered = picks
+    .filter(([, c]) => (c?.type === 'feat' || c?.type === 'boon') && c.featId === feat.id)
+    .map(([owner, c]) => ({ owner, abilityBonus: c?.abilityBonus ?? null }))
+  if (!isRepeatableFeat(feat.data)) return [answered[0] ?? { owner: 'feat', abilityBonus: null }]
+
+  const taught = picks.flatMap(([key, c]) =>
+    c?.type !== 'invocations' ? [] : (c.invocations ?? []).flatMap((p, i) =>
+      p?.target?.kind === 'origin_feat' && p.target.id === feat.id ? [{ owner: `${key}#${i}`, abilityBonus: null }] : []))
+  const copies = [
+    ...(originFeat?.id === feat.id ? [{ owner: 'origin', abilityBonus: null }] : []),
+    ...answered,
+    ...taught,
+  ]
+  return copies.length > 0 ? copies : [{ owner: 'feat', abilityBonus: null }]
 }
 
 // A class row's starting (or multiclass) proficiencies, in the closed
@@ -586,9 +656,11 @@ export function flattenResolvedEffects({ feats, race, featureLists, featureChoic
   })
 
   for (const feat of feats ?? []) {
-    const choice = storedPicks(featureChoices).map(([, c]) => c)
-      .find(c => (c?.type === 'feat' || c?.type === 'boon') && c.featId === feat.id)
-    effects.push(...featToEffects(feat, choice?.abilityBonus ?? null))
+    // One row per feat, one bake per copy held: the row is content, and two
+    // copies of Elemental Adept raise two abilities (MYDND-397).
+    featCopies(feat, featureChoices, originFeat).forEach(({ owner, abilityBonus }, i) => {
+      effects.push(...featToEffects(feat, abilityBonus, i === 0 ? null : owner))
+    })
 
     // An Origin Feat's creation-time sub-choices — VAULT-167. Separate from
     // `featToEffects` because these resolve against nothing on the feat row:

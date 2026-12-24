@@ -35,7 +35,7 @@ import { Prose, NoteText } from './shared'
  * something else: that is the whole of the rule, so a repeat with no target is
  * left open. The rules are `choices/model/choices.ts`.
  */
-export function InvocationPicker({ item, answer, set, draft, invocationCount, spellsFor, feats, optionalFeatures }: PickerProps) {
+export function InvocationPicker({ item, answer, set, draft, invocationCount, spellsFor, feats, featOffers, optionalFeatures }: PickerProps) {
   const options = mergeInvocationOptions(item, optionalFeatures)
   const pacts = options.filter(isPactInvocation)
   const ordered = [...pacts, ...options.filter(o => !isPactInvocation(o))]
@@ -81,8 +81,13 @@ export function InvocationPicker({ item, answer, set, draft, invocationCount, sp
                 slot={i}
                 pick={pick}
                 targets={invocationTargets(option, pool)}
-                taken={picks.flatMap((p, j) => (j !== i && p.name === current && p.target ? [p.target.id] : []))}
-                known={draft.spells.cantrips.map(c => c.id)}
+                taken={[
+                  ...picks.flatMap((p, j) => (j !== i && p.name === current && p.target ? [p.target.id] : [])),
+                  // An Origin feat held from anywhere else (MYDND-402).
+                  ...(invocationTargetKind(option) === 'origin_feat' ? featOffers(item.feature.id).taken : []),
+                ]}
+                // "One of your known Warlock cantrips": not another class's (MYDND-401).
+                known={draft.spells.cantrips.filter(c => !c.class || item.feature.id.startsWith(`${c.class}:`)).map(c => c.id)}
                 onChange={next => setSlot(i, next)}
                 spellsFor={spellsFor}
                 takenLists={spellListsTaken(draft, invocationOwner(item.feature.id, i))}

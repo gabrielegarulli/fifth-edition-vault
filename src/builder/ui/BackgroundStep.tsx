@@ -31,12 +31,14 @@ import {
   withBackgroundBonusMode,
   type BuilderDraft,
   type EquipmentOption,
+  type FeatOffer,
   type OpenChoice,
 } from '../../choices'
 import { booksInPlay, shelvesBySource, type FeatRow, type BackgroundRow, type SpellRow } from '../../compendium'
 import { LONG_DETAILS, SHORT_DETAILS, type CharacterDetails, type DetailKey } from '../../characterModel'
 import type { CatalogRow } from '../../platform'
 import {
+  featOption,
   Message,
   NoteProblems,
   OptionSelect,
@@ -48,9 +50,9 @@ import {
   TraitsPreview,
 } from '../../choices/host'
 import { useCompendium } from '../../compendium/host'
-import { useSourcesOff } from '../../platform/host'
 import { sourceLabel } from '../../compendium'
 import { Chevron } from './ShelfList'
+import { useSourcesOff } from '../../campaign/host'
 
 /**
  * The Background step, modelled on D&D Beyond's (MYDND-216): a select grouped
@@ -71,6 +73,7 @@ export function BackgroundStep({
   originFeats,
   originFeatRow,
   pickOriginFeat,
+  originOffer,
   spellsFor,
   open,
   kitOption = null,
@@ -87,6 +90,8 @@ export function BackgroundStep({
   /** The picked origin feat's row. Not always in `originFeats`: a background names its own. */
   originFeatRow: FeatRow | null
   pickOriginFeat: (name: string | null) => CatalogRow | null
+  /** The origin feat's own offer: what a species or an invocation already took (MYDND-402). */
+  originOffer: FeatOffer
   spellsFor: (className: string) => SpellRow[]
   /** This step's open questions, each placed beside its control. */
   open: readonly OpenChoice[]
@@ -232,7 +237,7 @@ export function BackgroundStep({
               label="Origin feat"
               value={draft.originFeat?.id ?? ''}
               placeholder={originFeats.length === 0 ? 'No origin feats exported' : 'None'}
-              options={withCurrent(originFeats, draft.originFeat).map(f => ({ value: f.id, label: f.name }))}
+              options={withCurrent(originFeats, draft.originFeat).map(f => featOption(f, originOffer, draft.originFeat?.id ?? ''))}
               onChange={v => setOriginFeat(originFeats.find(f => f.id === v) ?? null)}
             />
             <FeatPreview feat={originFeatRow} />

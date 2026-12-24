@@ -33,9 +33,10 @@ export default defineConfig(
     // The domain order: every folder under `src/` is a domain, an import points
     // only down `scripts/domains.mjs`, and another domain is reached only
     // through its `index.ts` (pure) or `host.ts` (React and Obsidian). Tests,
-    // fixtures and the harness reach internals on purpose.
-    files: ['src/**/*.{ts,tsx}'],
-    ignores: ['**/*.test.{ts,tsx}', '**/__fixtures__/**', 'src/test-support/**'],
+    // fixtures and the harness reach internals on purpose. `src/derive/`, the
+    // rules library, imports only itself.
+    files: ['src/**/*.{ts,tsx}', 'src/derive/**/*.js'],
+    ignores: ['**/*.test.{ts,tsx,js}', '**/__fixtures__/**', 'src/test-support/**'],
     plugins: { domains },
     rules: { 'domains/order': 'error' },
   },

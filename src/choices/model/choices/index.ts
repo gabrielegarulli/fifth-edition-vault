@@ -51,6 +51,21 @@ export {
   spellListsTaken,
 } from './feats'
 export {
+  draftFacts,
+  EPIC_BOON_LEVEL,
+  type FactSources,
+  type FeatOffer,
+  type FeatOffers,
+  featOffers,
+  featureNames,
+  type HeldFeat,
+  heldFeats,
+  type PrerequisiteFacts,
+  unmetFeatPicks,
+  unmetPrerequisite,
+  unmetText,
+} from './prerequisites'
+export {
   invocationCountAt,
   invocationOffered,
   type InvocationOption,
@@ -74,9 +89,12 @@ export {
   itemLabel,
 } from './features'
 export {
+  canMaster,
   masteryCountAt,
   masteryCountFor,
   masteryOf,
+  type MasteryWeapon,
+  masteryWeaponOf,
   WEAPON_ITEM_TYPES,
 } from './masteries'
 export {
@@ -136,8 +154,11 @@ export {
 } from './languageGrants'
 export {
   ABILITY_SCORE_CAP,
+  adjustedScore,
   effectiveScores,
-  prereqsMet,
+  judgedScores,
+  type MulticlassProblem,
+  multiclassProblems,
   type ScoreOverCap,
   scoreOverCapText,
   scoresOverCap,
@@ -152,7 +173,11 @@ export {
   maxSpellRank,
   offeredByAffinity,
   spellListAccess,
+  type PickLists,
+  pickLists,
   spellsComplete,
+  spellsOfCaster,
+  withSpellOwners,
 } from './spells'
 export {
   classPickedTools,

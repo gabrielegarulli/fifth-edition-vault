@@ -17,7 +17,6 @@ import {
 import { useCompendium } from '../../compendium/host'
 import type { MagicItemRow } from '../../compendium'
 import {
-  useCampaignValuePercent,
   useElementWidth,
   useFacetSet,
   useCatalogRows,
@@ -34,6 +33,7 @@ import { useSourceFacet } from './hooks/useSourceFacet'
 import { HiddenNotes } from './HiddenNotes'
 import { NewNoteButton } from './NewNoteButton'
 import { PageSheetButton, usePageView } from './PageSheet'
+import { useMagicEconomy } from '../../campaign/host'
 
 const RARITY_ESSENCE_MAP: Record<string, string> = {
   uncommon: 'frail',
@@ -134,7 +134,7 @@ export default function MagicItemsPage() {
   const compendium = useCompendium()
   const rows = useCatalogRows(() => compendium.magicItems.list())
   const hidden = useCatalogRows(() => compendium.magicItems.hidden())
-  const percent = useCampaignValuePercent()
+  const economy = useMagicEconomy()
   const { entries: roster } = useRoster()
   const { inventory } = useCharacters()
   const generation = useVaultGeneration()
@@ -316,9 +316,9 @@ export default function MagicItemsPage() {
       if (!next.delete(id)) next.add(id)
       return next
     })
-  /** The rarity's price in this campaign: the band, scaled. */
+  /** The rarity's price in this campaign: the band on its ladder, scaled. */
   const band = (shelf: RarityShelf): number | null =>
-    shelf.rarity ? itemValueCp({ rarity: shelf.rarity, valueCp: null }, percent) : null
+    shelf.rarity ? itemValueCp({ rarity: shelf.rarity, valueCp: null }, economy) : null
 
   const detail = selected ? (
     <MagicItemCatalogDetail key={selected.id} item={selected} onClose={() => catalog.select(null)} />

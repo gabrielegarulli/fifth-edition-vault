@@ -6,6 +6,7 @@ import { useObsidian, MenuPanel, type MenuEntry, usePopup } from '../../platform
 import { aimPush, canAim, type ReadyPush } from '../obsidian/bridge'
 import { pushLine } from '../model/push'
 import { useRollsOff } from '../../dice/host'
+import { useAwaitPick } from './MapPicks'
 
 /**
  * The Push mastery, on a weapon's row (MYDND-179).
@@ -21,6 +22,7 @@ import { useRollsOff } from '../../dice/host'
 export function PushButton({ weapon, feet, character }: { weapon: string; feet: number; character: RollContext }) {
   const app = useObsidian()
   const off = useRollsOff()
+  const awaitPick = useAwaitPick()
   const { open, toggle, close, rootRef, triggerRef } = usePopup<HTMLSpanElement>()
   const [aim, setAim] = useState<ReadyPush | null>(null)
   if (off || !canAim(app)) return null
@@ -55,12 +57,14 @@ export function PushButton({ weapon, feet, character }: { weapon: string; feet: 
       label: 'Click a token on the map',
       onSelect: () => {
         const prompt = new Notice(`${weapon}: click the creature to push on the map. Esc to stop.`, 0)
-        ready.pickOnMap(
-          id => {
-            prompt.hide()
-            shove(ready, id)
-          },
-          () => prompt.hide(),
+        awaitPick(
+          ready.pickOnMap(
+            id => {
+              prompt.hide()
+              shove(ready, id)
+            },
+            () => prompt.hide(),
+          ),
         )
       },
     },

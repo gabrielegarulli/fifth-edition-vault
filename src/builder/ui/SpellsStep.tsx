@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 
 import { expandedAllows } from '@vault/derive/additionalSpells.js'
 
-import { spellsComplete, type Caster } from '../../choices'
+import { pickLists, spellsComplete, spellsOfCaster, withSpellOwners, type Caster } from '../../choices'
 import type { BuilderDraft, SpellPick } from '../../choices'
 import type { SpellRow } from '../../compendium'
 import { Section, type SetDraft, ReadButton, SpellPreview } from '../../choices/host'
@@ -19,6 +19,11 @@ import { Section, type SetDraft, ReadButton, SpellPreview } from '../../choices/
  * the slot tables the sheet's own panel already reads (`choices.maxSpellRank`),
  * so it is no new rule, and each pick stores its `level` — what the projection
  * files it under, as a spell added on the sheet does (MYDND-36).
+ *
+ * **Each class counts its own picks** (MYDND-401): a pick stores the class it
+ * was made for, so a Wizard / Cleric fills two lists and two caps, and either
+ * may hold a spell the other has too. Picks from before that are given a class
+ * by `withSpellOwners`, and stored with it on the next change here.
  *
  * Optional, as in the web app: an empty pick is saved, never refused.
  *
@@ -56,21 +61,27 @@ export function SpellsStep({
     ...[caster.list, ...caster.extraLists].flatMap(l => spellsFor(l)),
     ...spells.filter(s => expandedAllows(caster.expanded, s)),
   ].filter((s, i, all) => all.findIndex(o => o.id === s.id) === i)
-  const picks = draft.spells
+  const listsOf = pickLists(casters, spellsFor)
+  const picks = spellsOfCaster(draft, caster, casters, listsOf)
   const prepared = picks.prepared ?? []
   const leveledCap = caps.isSpellbook ? caps.spellbookCap : caps.spellsCap
   const match = (s: SpellRow) => !filter.trim() || s.name.toLowerCase().includes(filter.trim().toLowerCase())
-  const pick = (s: SpellRow): SpellPick => ({ id: s.id, name: s.name, source: s.source, level: s.level })
+  const pick = (s: SpellRow): SpellPick => ({ id: s.id, name: s.name, source: s.source, level: s.level, class: caster.classId })
+  const isMine = (p: SpellPick) => p.class === caster.classId
 
   const toggle = (field: 'cantrips' | 'known', s: SpellRow, cap: number | null) =>
-    setDraft(d => {
+    setDraft(before => {
+      const d = withSpellOwners(before, casters, listsOf)
       const current = d.spells[field]
-      if (current.some(p => p.id === s.id)) {
-        const next = current.filter(p => p.id !== s.id)
-        const keep = field === 'known' ? (d.spells.prepared ?? []).filter(id => id !== s.id) : d.spells.prepared
+      if (current.some(p => p.id === s.id && isMine(p))) {
+        const next = current.filter(p => p.id !== s.id || !isMine(p))
+        // Beside another class, only the one with the book unprepares: its list
+        // is the only one prepared from.
+        const unprepare = field === 'known' && (caps.isSpellbook || casters.length === 1)
+        const keep = unprepare ? (d.spells.prepared ?? []).filter(id => id !== s.id) : d.spells.prepared
         return { ...d, spells: { ...d.spells, [field]: next, ...(keep ? { prepared: keep } : {}) } }
       }
-      if (cap !== null && Number.isFinite(cap) && current.length >= cap) return d
+      if (cap !== null && Number.isFinite(cap) && current.filter(isMine).length >= cap) return before
       return { ...d, spells: { ...d.spells, [field]: [...current, pick(s)] } }
     })
 
@@ -153,7 +164,7 @@ export function SpellsStep({
       <p className="bst-note bst-note--faint">
         Optional — spells can be prepared or swapped on the sheet.
         {caps.isSpellbook ? ` Prepared: ${prepared.length} / ${capText(caps.spellsCap)}.` : ''}
-        {spellsComplete(draft, caps) ? ' All picked.' : ''}
+        {spellsComplete(draft, caster, casters, listsOf) ? ' All picked.' : ''}
       </p>
       <input
         type="text"

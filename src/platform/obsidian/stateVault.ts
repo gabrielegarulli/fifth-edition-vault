@@ -1,5 +1,6 @@
 import { type App, normalizePath } from 'obsidian'
 
+import { createFolderOnDisk } from './folders'
 import { ObsidianVaultSource } from './source'
 import type { NoteRef, StateVault } from '../store/vault'
 
@@ -117,6 +118,30 @@ export class ObsidianStateVault implements StateVault {
     }
   }
 
+  /**
+   * Through `FileManager.renameFile`, so links to the note or folder are
+   * updated as the user's own "Automatically update internal links" says, as
+   * a rename in Obsidian's file explorer does (MYDND-384).
+   *
+   * **The destination is checked on disk as well as in the index**, for the
+   * reason `writeNow` checks it (MYDND-299): a `log/rimeholt` on disk that the
+   * index does not have under this spelling would otherwise be overwritten or
+   * fail with Obsidian's bare message. Except when only the capitals change,
+   * where the disk answers yes about the very folder being moved.
+   */
+  async move(from: string, to: string): Promise<void> {
+    const source = normalizePath(from)
+    const target = normalizePath(to)
+    const item = this.app.vault.getAbstractFileByPath(source)
+    if (!item) throw new Error(`${source} does not exist, so nothing was moved.`)
+    const sameButCapitals = source.toLowerCase() === target.toLowerCase()
+    if (this.app.vault.getAbstractFileByPath(target) || (!sameButCapitals && (await this.app.vault.adapter.exists(target)))) {
+      throw new Error(`${target} already exists, so ${source} was left where it is.`)
+    }
+    await this.ensureFolder(target)
+    await this.app.fileManager.renameFile(item, target)
+  }
+
   /** `process` the note at `target` if Obsidian's index has it; `false` if not. */
   private async processIfIndexed(target: string, transform: (markdown: string) => string): Promise<boolean> {
     const file = this.app.vault.getFileByPath(target)
@@ -125,43 +150,9 @@ export class ObsidianStateVault implements StateVault {
     return true
   }
 
-  /**
-   * Create every missing ancestor folder of `path`.
-   *
-   * Each `createFolder` is wrapped because Obsidian throws "Folder already
-   * exists" rather than succeeding quietly, and two writes racing to create the
-   * same folder is a real sequence — the settings page can create a campaign
-   * while an import is writing harvests. An existing folder is the outcome
-   * wanted either way, so the throw carries no information worth propagating;
-   * anything else fails the `create` immediately afterwards, where the error is
-   * about the actual problem.
-   *
-   * **Except a folder spelled with other capitals (MYDND-299).** A folder
-   * setting of `characters` in a vault whose folder is `Characters` finds no
-   * folder in the index, and on macOS or Windows the note is then written
-   * into `Characters/` on disk, where every lookup by `characters/` misses it:
-   * the character is converted and nowhere to be seen, and the next attempt
-   * fails on the file it left. Refused before anything is written, naming the
-   * setting to change. The case-sensitive `exists` tells it from a folder the
-   * index has not caught up with yet, which is the race above.
-   */
+  /** Create every missing ancestor folder of `path` (`createFolderOnDisk`). */
   private async ensureFolder(path: string): Promise<void> {
-    const { adapter } = this.app.vault
     const parts = path.split('/').slice(0, -1)
-    for (let i = 1; i <= parts.length; i += 1) {
-      const folder = parts.slice(0, i).join('/')
-      if (folder === '' || this.app.vault.getFolderByPath(folder)) continue
-      if ((await adapter.exists(folder)) && !(await adapter.exists(folder, true))) {
-        throw new Error(
-          `the folder "${folder}" is spelled with different capitals in this vault. ` +
-            "Set this plugin's folder to the folder's exact name, in its settings.",
-        )
-      }
-      try {
-        await this.app.vault.createFolder(folder)
-      } catch {
-        /* already there, or about to fail louder on `create` */
-      }
-    }
+    for (let i = 1; i <= parts.length; i += 1) await createFolderOnDisk(this.app, parts.slice(0, i).join('/'))
   }
 }

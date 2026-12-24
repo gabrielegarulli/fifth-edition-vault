@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 
 import { stripPreamble, type Catalog, type CatalogRow } from '../../platform'
-import { useDetail, openNote, useObsidian, Markdown } from '../../platform/host'
+import { useDetail, openNote, useObsidian, Markdown, ReadFailed } from '../../platform/host'
 import { EditNoteButton } from './EditNoteButton'
 import { CloseButton } from './ShelfCatalog'
 
@@ -41,7 +41,7 @@ export function LoreDetail<R extends CatalogRow, F>({
   onClose: () => void
 }) {
   const app = useObsidian()
-  const { detail, loading } = useDetail(catalog, row.id)
+  const { detail, loading, error } = useDetail(catalog, row.id)
   const prose = detail ? stripPreamble(detail.prose, { keepProperties }) : ''
 
   return (
@@ -68,7 +68,9 @@ export function LoreDetail<R extends CatalogRow, F>({
 
       <div className="my-dnd-vault__scroll bst-detail-scroll">
         {problems?.(detail?.fence ?? null)}
-        {loading ? (
+        {error ? (
+          <ReadFailed error={error} canvas />
+        ) : loading ? (
           <p className="bst-prose">Reading the note…</p>
         ) : prose ? (
           <Markdown markdown={prose} sourcePath={row.path} className="bst-prose bst-entry-desc bst-spell-prose" />

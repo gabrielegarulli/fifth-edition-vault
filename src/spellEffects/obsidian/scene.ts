@@ -4,7 +4,8 @@
 
 import type { App } from 'obsidian'
 
-import { afterDefences, defencesFrom, type Defences, type Hurt } from '../model/attack'
+import { exhaustionD20Penalty, extractVitalsFromNote } from '../../characterModel'
+import { afterDefences, defencesFrom, perPart, type Defences, type Hurt, type Strike, type Wounds } from '../model/attack'
 import type { AreaMeasure, SaveAbility } from '../model/area'
 import { tokenRadius, type EffectArea, type Point, type RawToken, type SceneScale } from '../model/beam'
 import {
@@ -15,10 +16,14 @@ import {
   type AtlasConditionDef,
   type ConditionOutcome,
 } from '../model/condition'
+import { coverBetween, type CoverKind } from '../model/cover'
 import { normaliseGridKind, type DiagonalRule, type GridKind, type RawMapFeature } from '../model/movement'
+import { typeFromStatblock } from '../model/smite'
+import { INCAPACITATING, sideOf, sizeRank, spaceRule, type SpaceRule } from '../model/passing'
 import { planPush, tooBigToPush, type Pushed, type RawWall } from '../model/push'
 import { acReactionsFrom, type AcReaction } from '../model/reaction'
 import { saveModFromNote } from '../model/save'
+import { hasEvasion, hasMagicResistance, SAVE_CONDITIONS, targetSave, type TargetSave } from '../model/targetSave'
 
 export const ATLAS_VIEW_TYPE = 'atlas-vtt'
 export const ATLAS_PLUGIN_ID = 'atlas-vtt'
@@ -29,6 +34,8 @@ const DEFAULT_CELL = 70
 export type MeasureInput = EffectArea | AreaMeasure
 
 export interface SceneState {
+  /** The map's own file. */
+  mapPath?: unknown
   objects?: {
     tokens?: Record<string, RawToken>
     walls?: Record<string, RawWall>
@@ -120,7 +127,7 @@ const isElement = (value: unknown): value is HTMLElement =>
   typeof value === 'object' && value !== null && 'ownerDocument' in value
 
 /** Every Atlas map open in the workspace whose store answers. */
-function atlasTabs(app: App): AtlasTab[] {
+export function atlasTabs(app: App): AtlasTab[] {
   const workspace = workspaceOf(app)
   if (typeof workspace?.getLeavesOfType !== 'function') return []
   const tabs: AtlasTab[] = []
@@ -249,13 +256,103 @@ export async function defencesOfToken(app: App, token: RawToken | undefined): Pr
   return app.vault.cachedRead(file).then(defencesFrom, () => undefined)
 }
 
-const isHitPoints = (value: unknown): value is { current: number; max: number } => {
+/** How a token's linked note writes its creature type: its frontmatter, then its statblock. Empty where neither does. */
+export async function creatureTypesOfToken(app: App, token: RawToken | undefined): Promise<string[]> {
+  const file = linkedNote(app, token)
+  if (!file) return []
+  const type: unknown = app.metadataCache?.getFileCache?.(file)?.frontmatter?.type
+  const fenced =
+    typeof app.vault?.cachedRead === 'function' ? await app.vault.cachedRead(file).then(typeFromStatblock, () => null) : null
+  return [type, fenced].filter((t): t is string => typeof t === 'string' && t.trim() !== '')
+}
+
+export const isHitPoints = (value: unknown): value is { current: number; max: number } => {
   const hp = value as { current?: unknown; max?: unknown } | null | undefined
   return Number.isFinite(hp?.current) && Number.isFinite(hp?.max)
 }
 
-/** Takes damage off a token's HP after defences. Null if it has no HP or the store cannot write. */
+/** Whether a token is missing hit points; a character's token follows its note (MYDND-412). */
+export const isWounded = (token: RawToken | undefined): boolean => {
+  const hp = token?.resources?.hp
+  return isHitPoints(hp) && hp.current < hp.max
+}
+
+/**
+ * Callback injected by `characters` (MYDND-412): one target's strikes, dealt to
+ * the character note a token links to, in one ` ```vault-vitals ` write, after
+ * the character's own defences. Answers each part's outcome and the hit points
+ * the note now holds; null where the character has no maximum to count from.
+ * Throws where the write fails.
+ */
+export type SyncVitalsDamage = (characterPath: string, strikes: readonly Strike[]) => Promise<Wounds | null>
+
+/** The character note a token links to, or null for a monster's, an unlinked token or a note that will not read. */
+async function characterNoteOf(app: App, token: RawToken | undefined) {
+  const file = linkedNote(app, token)
+  if (!file || typeof app.vault?.cachedRead !== 'function') return null
+  try {
+    const text = await app.vault.cachedRead(file)
+    return isCharacterNote(text, app.metadataCache?.getFileCache?.(file)?.frontmatter) ? file : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Sets a token's hit points to what its character note now holds: the note
+ * took the damage, so the token follows it rather than taking it again.
+ * Atlas keeps a linked token's maximum in step with the note, never its
+ * current, so this is the one write that does, here for a strike and in
+ * `followSheet.ts` for every other change. Nothing where already there.
+ */
+export function followNote(store: SceneStore, targetId: string, noted: number): void {
+  const state = store.getState()
+  const token = state?.objects?.tokens?.[targetId]
+  const hp = token?.resources?.hp
+  if (!token || !isHitPoints(hp) || typeof state?.updateToken !== 'function') return
+  const current = Math.max(0, Math.min(hp.max, noted))
+  if (current === hp.current) return
+  state.updateToken(targetId, { resources: { ...token.resources, hp: { ...hp, current } } })
+}
+
+/**
+ * Takes one target's strikes off it (MYDND-412).
+ *
+ * A token linked to a character note, with `syncDamage` given, hands them all
+ * to the note: one write, the character's own defences, each strike a
+ * `takeDamage` with its critical, so the dying rules apply. The token then
+ * follows the note. A write that fails (the sheet says why in a Notice), or a
+ * character with no maximum, falls back to the token alone, as before.
+ *
+ * Anything else, a monster's token among them, takes each part on its own
+ * after its statblock's defences, exactly as before. Null if it has no HP.
+ */
 export async function hurtToken(
+  app: App,
+  tab: AtlasTab,
+  targetId: string,
+  strikes: readonly Strike[],
+  syncDamage?: SyncVitalsDamage,
+): Promise<Wounds | null> {
+  if (syncDamage) {
+    const file = await characterNoteOf(app, tab.store.getState()?.objects?.tokens?.[targetId])
+    if (file) {
+      try {
+        const wounds = await syncDamage(file.path, strikes)
+        if (wounds) {
+          followNote(tab.store, targetId, wounds.current)
+          return wounds
+        }
+      } catch {
+        // The token takes it as it always did.
+      }
+    }
+  }
+  return perPart((id, amount, type) => hurtTokenPart(app, tab, id, amount, type))(targetId, strikes)
+}
+
+/** Takes one damage roll off a token's HP after its statblock's defences. Null if it has no HP or the store cannot write. */
+async function hurtTokenPart(
   app: App,
   tab: AtlasTab,
   targetId: string,
@@ -327,22 +424,111 @@ export function pushToken(
  */
 export type SyncVitalsCondition = (characterPath: string, conditions: readonly string[]) => Promise<void>
 
-/** Reads a token's saving throw modifier for `ability` from its linked note, or null. */
-export async function saveModOfToken(
+/** The open map's own conditions, or null where this Atlas does not say. */
+const conditionDefinitionsOf = (tab: AtlasTab): readonly AtlasConditionDef[] | null =>
+  tab.renderer?.getTokenRenderer?.()?.collectionRules?.()?.conditions?.() ?? null
+
+/**
+ * What a token brings to a save of `ability` (MYDND-403): its modifier, its
+ * Magic Resistance and its Evasion from its linked note, and the conditions on the token, with a
+ * character's own from its note, which the GM may have set on the sheet alone.
+ * A character's Exhaustion comes off the modifier, since the sheet takes it off
+ * at the roll and never stores it in the save (MYDND-310).
+ * `spell` is whether a spell asks for the save. A note that will not read leaves
+ * no modifier, and the token's conditions still count.
+ */
+export async function saveOfToken(
   app: App,
   tab: AtlasTab,
   targetId: string,
   ability: SaveAbility,
-): Promise<number | null> {
+  spell: boolean,
+): Promise<TargetSave> {
   const token = tab.store.getState()?.objects?.tokens?.[targetId]
+  const worn: readonly unknown[] = Array.isArray(token?.conditions) ? token.conditions : []
+  const definitions = conditionDefinitionsOf(tab)
+  const conditions = SAVE_CONDITIONS.filter(name => {
+    const id = resolveAtlasConditionId(name, definitions)
+    return id !== null && worn.includes(id)
+  })
   const file = linkedNote(app, token)
-  if (!file || typeof app.vault?.cachedRead !== 'function') return null
-  try {
-    const text = await app.vault.cachedRead(file)
-    return saveModFromNote(text, ability)
-  } catch {
-    return null
+  let text = ''
+  if (file && typeof app.vault?.cachedRead === 'function') {
+    try {
+      text = await app.vault.cachedRead(file)
+    } catch {
+      text = ''
+    }
   }
+  let saveMod = text ? saveModFromNote(text, ability) : null
+  if (file && text && isCharacterNote(text, app.metadataCache?.getFileCache?.(file)?.frontmatter)) {
+    const vitals = extractVitalsFromNote(text)
+    conditions.push(...vitals.conditions.map(c => c.trim().toLowerCase()))
+    if (saveMod !== null) saveMod += exhaustionD20Penalty(vitals.exhaustion)
+  }
+  return targetSave({
+    ability,
+    saveMod,
+    conditions,
+    magicResistance: hasMagicResistance(text),
+    spell,
+    evasion: hasEvasion(text),
+  })
+}
+
+/** A token's note as Obsidian has it cached: its frontmatter, with nothing read from disk. */
+const frontmatterOf = (app: App, token: RawToken | undefined): Record<string, unknown> | null => {
+  const file = linkedNote(app, token)
+  return file ? (app.metadataCache?.getFileCache?.(file)?.frontmatter ?? null) : null
+}
+
+/** The side a token fights on (`sideOf`). A token linked to a character's note is a character's. */
+export const sideOfToken = (app: App, token: RawToken, isCharacter = false): string =>
+  sideOf(token, isCharacter || isCharacterNote('', frontmatterOf(app, token)))
+
+/** Whether a token wears a condition that leaves it Incapacitated, by the open map's own names for them. */
+export function incapacitatedIn(tab: AtlasTab): (token: RawToken) => boolean {
+  const definitions = conditionDefinitionsOf(tab)
+  const ids = INCAPACITATING.map(name => resolveAtlasConditionId(name, definitions))
+  return token => {
+    const worn: readonly unknown[] = Array.isArray(token.conditions) ? token.conditions : []
+    return ids.some(id => id !== null && worn.includes(id))
+  }
+}
+
+/** How a character's token meets every other token's space as it moves (MYDND-409). */
+export function spacesOn(app: App, tab: AtlasTab, moverId: string): Record<string, SpaceRule> {
+  const tokens = tab.store.getState()?.objects?.tokens ?? {}
+  const mover = tokens[moverId]
+  if (!mover) return {}
+  const incapacitated = incapacitatedIn(tab)
+  const size = (token: RawToken): number => sizeRank(frontmatterOf(app, token)?.size, token.size)
+  const me = { side: sideOfToken(app, mover, true), size: size(mover) }
+  return Object.fromEntries(
+    Object.entries(tokens)
+      .filter(([id]) => id !== moverId)
+      .map(([id, token]) => [
+        id,
+        spaceRule(me, { side: sideOfToken(app, token), size: size(token), incapacitated: incapacitated(token) }),
+      ]),
+  )
+}
+
+/** The cover the map's features give a token against something at `from`, on the token's floor (MYDND-409). */
+export function coverOfToken(tab: AtlasTab, from: Point, targetId: string): CoverKind | null {
+  const state = tab.store.getState()
+  const to = tokenOf(tab, targetId)
+  if (!to) return null
+  const bottom = state?.levels?.[0]?.id
+  const first = typeof bottom === 'string' ? bottom : null
+  const level = state?.objects?.tokens?.[targetId]?.level
+  return coverBetween({
+    from,
+    to,
+    features: state?.objects?.mapFeatures,
+    floor: typeof level === 'string' ? level : first,
+    first,
+  })
 }
 
 /** Reads a token's self-targeted AC reactions (Shield, Parry, Defensive Duelist…) from its linked note (MYDND-324). */
@@ -396,7 +582,7 @@ export async function inflictTokenConditions(
   const immunities = noteText ? conditionImmunitiesFrom(noteText) : []
   const isPc = Boolean(file && noteText && isCharacterNote(noteText, frontmatter))
 
-  const definitions = tab.renderer?.getTokenRenderer?.()?.collectionRules?.()?.conditions?.() ?? null
+  const definitions = conditionDefinitionsOf(tab)
   const landing: { condition: string; atlasId: string | null }[] = []
   const outcomes: ConditionOutcome[] = []
 
@@ -436,20 +622,4 @@ export async function inflictTokenConditions(
   }
 
   return outcomes
-}
-
-/**
- * Stops any map pick or area placement currently under way, so one click on
- * the map can never answer two casts.
- */
-let activeInteraction: (() => void) | null = null
-
-export function setActiveInteraction(stop: (() => void) | null): void {
-  const prev = activeInteraction
-  activeInteraction = stop
-  if (prev && prev !== stop) prev()
-}
-
-export function clearActiveInteraction(stop: () => void): void {
-  if (activeInteraction === stop) activeInteraction = null
 }

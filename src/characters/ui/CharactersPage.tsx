@@ -1,8 +1,8 @@
 import { useState } from 'react'
 
 import { filterRoster, formatRelativeTime, type RosterEntry, isLocalId } from '../../characterModel'
-import { useAtlasReady } from '../../dice/host'
-import { useElementWidth, useGo, useRouteLink } from '../../platform/host'
+import { useRollPlace, type RollPlace } from '../../dice/host'
+import { ReadFailed, useElementWidth, useGo, useRouteLink } from '../../platform/host'
 import { useRoster } from './hooks/useRoster'
 import { useCharacters } from './context'
 import { CardActions, CharacterCard, hpTone, Portrait, type ImportFn } from './CharacterCard'
@@ -32,12 +32,12 @@ import { BUILDER_NEW_PATH, sheetPath } from '../../platform'
  * mounted, so the filter is just state.
  */
 export default function CharactersPage() {
-  const { entries, loading } = useRoster()
+  const { entries, loading, error } = useRoster()
   const [query, setQuery] = useState('')
   const [source, setSource] = useState<Source>('all')
   const go = useGo()
   const { importCharacter, ddb } = useCharacters()
-  const atlasReady = useAtlasReady()
+  const place = useRollPlace()
   const [paneRef, width] = useElementWidth<HTMLDivElement>()
   const narrow = width > 0 && width < WIDE_WIDTH
 
@@ -68,7 +68,9 @@ export default function CharactersPage() {
           <span className="bst-count">
             {entries.length > 0
               ? `${entries.length} character${entries.length === 1 ? '' : 's'} in the party.`
-              : loading
+              : error
+                ? 'No characters could be read.'
+                : loading
                 ? 'Reading the vault…'
                 : 'Gather your party.'}
           </span>
@@ -106,6 +108,11 @@ export default function CharactersPage() {
       </header>
 
       <div className={narrow ? 'my-dnd-vault__scroll' : 'my-dnd-vault__scroll bst-roster'}>
+        {error ? (
+          <div className="bst-roster-full">
+            <ReadFailed error={error} canvas />
+          </div>
+        ) : null}
         {entries.length === 0 && !loading ? (
           <EmptyState onNewCharacter={() => go(BUILDER_NEW_PATH)} />
         ) : (
@@ -126,14 +133,19 @@ export default function CharactersPage() {
           </>
         )}
 
-        <p className={atlasReady ? 'bst-note bst-roster-full bst-roster-foot' : 'bst-note bst-note--warn bst-roster-full bst-roster-foot'}>
-          {atlasReady
-            ? 'Click a number to roll it in the open Atlas scene. Shift = advantage, Alt = disadvantage.'
-            : 'No Atlas VTT scene open — open a map and rolls will land there.'}
+        <p className={place === 'none' ? 'bst-note bst-note--warn bst-roster-full bst-roster-foot' : 'bst-note bst-roster-full bst-roster-foot'}>
+          {ROLL_NOTES[place]}
         </p>
       </div>
     </div>
   )
+}
+
+const ROLL_NOTES: Record<RollPlace, string> = {
+  scene: 'Click a number to roll it in the open Atlas scene. Shift = advantage, Alt = disadvantage.',
+  table: 'Click a number to roll it at the GM’s table. Shift = advantage, Alt = disadvantage.',
+  elsewhere: 'Click a number to roll it here. While the GM is live, your characters’ rolls land on their table. Shift = advantage, Alt = disadvantage.',
+  none: 'No Atlas VTT scene open — open a map and rolls will land there.',
 }
 
 /** Below this the cards become rows (the canvas's narrow board). */

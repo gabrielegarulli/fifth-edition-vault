@@ -11,9 +11,9 @@ duration: 10 minute
 concentration: false
 ritual: false
 damage_types:
+  - fire
   - acid
   - cold
-  - fire
   - force
   - lightning
   - poison

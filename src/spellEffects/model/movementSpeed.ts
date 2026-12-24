@@ -1,4 +1,5 @@
 import { effectApplies, isActivated, resolveAmount } from '@vault/derive/effects.js'
+import { sheetAmountContext } from '@vault/derive/sheetBenefits.js'
 
 import type { Sheet, WildShapeForm } from '../../characterModel'
 import type { ResolvedEffect } from '../../compendium'
@@ -35,15 +36,7 @@ function exhaustionLevel(raw: string): number {
   return Number.isFinite(level) && level > 0 ? level : 1
 }
 
-export type SpeedSheet = Partial<Pick<Sheet, 'speeds' | 'speed' | 'proficiency_bonus' | 'level' | 'abilities'>>
-
-function abilityModsOf(sheet: SpeedSheet): Record<string, number> {
-  const mods: Record<string, number> = {}
-  for (const a of sheet.abilities ?? []) {
-    if (typeof a.label === 'string' && typeof a.mod === 'number') mods[a.label.toLowerCase()] = a.mod
-  }
-  return mods
-}
+export type SpeedSheet = Partial<Pick<Sheet, 'speeds' | 'speed' | 'proficiency_bonus' | 'abilities'>>
 
 /**
  * Effective speeds for a character right now, taking into account:
@@ -54,9 +47,13 @@ function abilityModsOf(sheet: SpeedSheet): Record<string, number> {
  * 4. Active conditions (zero-speed conditions, Exhaustion −5 ft/level, Prone).
  *    `exhaustion` is the vitals' level (MYDND-310); a level named in
  *    `conditions` still counts, and the higher of the two wins.
+ *
+ * `classes` are a Vault character's, by name, for an amount that grows with a
+ * class's level; a sheet keeps them only as one line of text.
  */
 export function effectiveSpeeds({
   sheet,
+  classes = [],
   form = null,
   effects = [],
   activeEffects = [],
@@ -64,6 +61,7 @@ export function effectiveSpeeds({
   exhaustion = 0,
 }: {
   sheet: SpeedSheet
+  classes?: readonly { name?: string | null; level?: number | null }[]
   form?: WildShapeForm | null
   effects?: readonly ResolvedEffect[]
   activeEffects?: readonly string[]
@@ -88,7 +86,17 @@ export function effectiveSpeeds({
 
   // Layer activated `speed` effects (passive ones are already baked into `sheet.speeds`).
   const activeSet = new Set(activeEffects)
-  const ctx = { pb: sheet.proficiency_bonus ?? 2, mods: abilityModsOf(sheet), level: sheet.level ?? 1 }
+  // The shape `resolveAmount` reads, from the one place that builds it off a sheet (MYDND-403).
+  const ctx = sheetAmountContext(
+    {
+      pb: sheet.proficiency_bonus ?? 2,
+      // A fence is editable, so a line may have neither by the time it is read back.
+      abilityScores: (sheet.abilities ?? [])
+        .filter(a => typeof a.label === 'string' && typeof a.mod === 'number')
+        .map(a => ({ key: a.label.toLowerCase(), mod: a.mod })),
+    },
+    { json: { classes } },
+  )
   const activeSpeedEffects = effects.filter(
     e => e?.type === 'speed' && isActivated(e) && effectApplies(e, activeSet),
   )

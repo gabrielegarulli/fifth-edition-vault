@@ -145,6 +145,15 @@ describe('monster Edit round-trip and refusals (MYDND-341)', () => {
     if (loaded.ok) expect(buildNote(loaded.form).text).toBe(built.text)
   })
 
+  it('names the art in the block, and still opens a note saved before it did (MYDND-442)', async () => {
+    const built = buildNote(FULL.monster()).text
+    const LINE = 'image: "[[Homebrew/Bestiary/images/ember-moth.webp]]"\n'
+    expect(built).toContain(LINE)
+    const loaded = await loadNote('monster', 'Homebrew/Bestiary/ember-moth.md', built.replace(LINE, ''))
+    expect(loaded.ok).toBe(true)
+    if (loaded.ok) expect(buildNote(loaded.form).text).toBe(built)
+  })
+
   it('refuses a 5etools-imported monster carrying unmodelled keys rather than dropping them', async () => {
     const base = buildNote(FULL.monster()).text
     const imported = base

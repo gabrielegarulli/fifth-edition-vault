@@ -5,8 +5,8 @@ import type { Shop } from '../store/shop'
 
 /**
  * The GM surfaces' own stores: the encounter and the shop (MYDND-199). The log
- * and session notes are the platform's (`usePlatform().activity`), because the
- * dice write to the log too.
+ * and session notes are the campaign domain's (`useCampaignHost().activity`),
+ * because the dice write to the log too.
  */
 export interface GmHost {
   encounters: EncounterStore

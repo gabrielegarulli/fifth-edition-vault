@@ -225,6 +225,41 @@ describe('spell mapper', () => {
     expect(markdown).toContain('upcast_every: 2')
   })
 
+  // MYDND-441: dnd-rules-engine's tests/spellDice.test.ts has the same cases.
+  it.each([
+    ['both kinds grow', 'The Fire damage and the Radiant damage increase by {@scaledamage 5d6|5-9|1d6} for each slot level above 5.', ['upcast_dice: "1d6"', 'extra_upcast_dice: "1d6"'], []],
+    ['only the first', 'The Fire damage increases by {@scaledamage 4d6|5-9|1d6} for each slot level above 5.', ['\nupcast_dice: "1d6"'], ['extra_upcast_dice']],
+    ['only the second, from plain dice', 'The Radiant damage increases by {@damage 1d6} for each slot level above 5.', ['extra_upcast_dice: "1d6"'], ['\nupcast_dice']],
+    ['the caster chooses', 'The fire damage or the radiant damage (your choice) increases by {@scaledamage 5d6|5-9|1d6} for each slot level above 5th.', ['\nupcast_dice: "1d6"'], ['extra_upcast_dice']],
+  ])('writes the dice of a second kind of damage: %s', async (_, higher, has, hasNot) => {
+    const markdown = (await mapSpell({
+      ...acidArrow,
+      name: 'Flame Strike',
+      level: 5,
+      entries: ['It takes {@damage 5d6} Fire damage and {@damage 5d6} Radiant damage on a failed save.'],
+      entriesHigherLevel: [{ type: 'entries', name: 'Using a Higher-Level Spell Slot', entries: [higher] }],
+      damageInflict: ['radiant', 'fire'],
+    })).markdown
+
+    expect(markdown).toContain('damage_types:\n  - "fire"\n  - "radiant"')
+    expect(markdown).toContain('extra_damage_dice: "5d6"\nextra_damage_types:\n  - "radiant"')
+    for (const key of has) expect(markdown).toContain(key)
+    for (const key of hasNot) expect(markdown).not.toContain(key)
+  })
+
+  it('writes no second kind for damage that comes later, as Acid Arrow', async () => {
+    const markdown = (await mapSpell({
+      ...acidArrow,
+      entries: ['It takes {@damage 4d4} Acid damage and {@damage 2d4} Acid damage at the end of its next turn.'],
+    })).markdown
+    expect(markdown).not.toContain('extra_damage')
+    const later = (await mapSpell({
+      ...acidArrow,
+      entries: ['It takes {@damage 4d4} Acid damage and {@damage 2d4} Fire damage at the end of its next turn.'],
+    })).markdown
+    expect(later).not.toContain('extra_damage')
+  })
+
   it('reads classes from classes.fromClassList (MYDND-291)', async () => {
     const markdown = (await mapSpell({
       ...acidArrow,

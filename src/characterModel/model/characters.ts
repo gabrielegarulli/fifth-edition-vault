@@ -2,11 +2,12 @@ import { readSheetWithReason, type SheetProblem } from './ddb/charsheet'
 import type { Sheet } from './sheet/sheet'
 import { extractVitalsFromNote, type Vitals } from './vitals'
 import { applyVitalsToSheet } from './vitalsProjection'
-import { DEFAULT_CAMPAIGN_RULES, str, type ParseYaml, type VaultSource } from '../../platform'
+import { reasonOf, reported, str, type ParseYaml, type VaultSource } from '../../platform'
 import { DEFAULT_DDB_SETTINGS } from './ddb/settings'
 import type { ItemDataSource } from './sheet/equipment'
 import type { SheetRules } from './sheet/wornFeatures'
 import { overlayNote } from './sheetProjection'
+import { DEFAULT_CAMPAIGN_RULES } from '../../campaign'
 
 /**
  * The roster — which notes in the vault are characters, and what their sheets
@@ -143,13 +144,33 @@ export function createCharacters(
     }
   }
 
+  /**
+   * `readEntry`, with a note that cannot be read as an entry that says so. One
+   * bad note is one broken row, never a party that will not load (MYDND-459).
+   */
+  const entryOf = async (note: Parameters<typeof readEntry>[0], batchItems: ItemDataSource | undefined): Promise<RosterEntry> => {
+    try {
+      return await readEntry(note, batchItems)
+    } catch (err) {
+      return {
+        path: note.path,
+        name: str(note.frontmatter.name) ?? note.slug,
+        sheet: null,
+        error: reported('NTNRG4', `could not read ${note.path}: ${reasonOf(err)}`, err),
+        synced: str(note.frontmatter.vc_synced),
+        ddbId: idOf(note.frontmatter),
+        ddbSource: str(note.frontmatter[DDB_SOURCE_KEY]),
+      }
+    }
+  }
+
   return {
     list,
 
     entry: async (path: string) => {
       const note = notes().find(n => n.path === path)
       if (!note) return null
-      return readEntry(note, items?.snapshot?.() ?? items)
+      return entryOf(note, items?.snapshot?.() ?? items)
     },
 
     entries: async () => {
@@ -157,7 +178,7 @@ export function createCharacters(
       // not re-walk items/ and magic-items/ hundreds of times per vault event.
       const batchItems = items?.snapshot?.() ?? items
       const out: RosterEntry[] = []
-      for (const note of notes()) out.push(await readEntry(note, batchItems))
+      for (const note of notes()) out.push(await entryOf(note, batchItems))
       return out.sort((a, b) => a.name.localeCompare(b.name))
     },
   }
@@ -185,8 +206,9 @@ export interface InitiativeResult {
 /**
  * Turn order from a set of rolled initiatives, highest first.
  *
- * Ties keep the higher initiative *modifier* ahead, which is the usual table
- * tiebreak, and fall back to name so the order is never arbitrary — an
+ * Ties keep the higher initiative *modifier* ahead, a house choice like
+ * `compareCombatants`' (`derive/initiative.js`): in 2024 the table settles a
+ * tie. They fall back to name so the order is never arbitrary — an
  * unstable turn order is worse than a slightly wrong one.
  */
 export function initiativeOrder<T extends InitiativeResult>(results: T[]): T[] {

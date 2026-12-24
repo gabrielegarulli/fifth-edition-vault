@@ -4,6 +4,7 @@ import postcss, { type AtRule, type Node } from 'postcss'
 import { describe, expect, it } from 'vitest'
 
 import { BOX_MIN } from './catalogs/model/boxColumns'
+import { SEARCH_KINDS } from './search/model/search'
 
 const STYLES_PATH = path.resolve(__dirname, '../dist/styles.css')
 
@@ -527,6 +528,12 @@ describe('the vault search (MYDND-334)', () => {
     expect(builtStyles()).toMatch(/\.vs-glow:focus-within\{animation:[^;}]*3\.2s[^;}]*vs-glow/)
   })
 
+  it('gives every kind the search finds a tone, or its dot and badge have no colour (MYDND-421)', () => {
+    // The minifier joins neighbours of one tone into a list of selectors.
+    const css = builtStyles()
+    for (const kind of SEARCH_KINDS) expect(new RegExp(`\\.vs-tone--${kind}[,{]`).test(css), kind).toBe(true)
+  })
+
   it('cuts every entrance to a fade, and stops the glow, under reduced motion', () => {
     const reduced: string[] = []
     postcss.parse(builtStyles()).walkAtRules('media', at => {
@@ -659,6 +666,45 @@ describe('the Vault look (MYDND-143)', () => {
   })
 })
 
+/**
+ * The open row's panel (MYDND-444). Text only: `e2e/monsterPanel.spec.ts` lays
+ * it out in Obsidian, where the buttons were pushed out of the panel.
+ */
+describe('the open row’s panel keeps its buttons (MYDND-444)', () => {
+  const declarations = (selector: string, under?: string): Record<string, string> => {
+    const found: Record<string, string> = {}
+    postcss.parse(builtStyles()).walkRules(rule => {
+      const parent = rule.parent
+      // The minifier writes `height < 840px` as `not (height >= 840px)`.
+      const at = parent?.type === 'atrule' ? (/^bst-monster\b.*?(\d+px)/.exec((parent as AtRule).params)?.[1] ?? 'other') : undefined
+      if (at === under && rule.selectors.includes(selector)) rule.walkDecls(d => void (found[d.prop] = d.value))
+    })
+    return found
+  }
+
+  it('gives the body only what the head and the foot leave', () => {
+    expect(declarations('.my-dnd-vault .bst-detail-scroll')['flex-basis']).toMatch(/^0(px)?$/)
+    // The builder's preview is as tall as its content: a basis of 0 there is a body 0px tall.
+    expect(declarations('.my-dnd-vault .bst-nb-detail .bst-detail-scroll')['flex-basis']).toBe('auto')
+  })
+
+  it('scrolls a short monster panel as one, its foot on the bottom edge', () => {
+    for (const panel of ['.my-dnd-vault .bst-detail--monster', '.my-dnd-vault .bst-enc-monster']) {
+      expect(declarations(panel).container.replace(/\s/g, '')).toBe('bst-monster/size')
+      expect(declarations(panel).overflow).toBe('hidden auto')
+    }
+    const short = '840px'
+    expect(declarations('.my-dnd-vault .bst-detail-scroll', short).overflow).toBe('visible')
+    expect(declarations('.my-dnd-vault .bst-detail-foot', short)).toMatchObject({ position: 'sticky', bottom: '0' })
+  })
+
+  it('counts the Vault look’s margin in the width the rail expands from', () => {
+    const source = fs.readFileSync(path.resolve(__dirname, 'app/ui/railState.tsx'), 'utf8')
+    const gutter = /const VAULT_LOOK_GUTTER = (\d+)/.exec(source)?.[1]
+    expect(declarations('.my-dnd-vault.my-dnd-vault--vault-look .my-dnd-vault__main').margin).toBe(`0 ${gutter}px ${gutter}px`)
+  })
+})
+
 describe('WCAG 2.1 AA (MYDND-165, MYDND-365)', () => {
   const luminance = (hex: string): number => {
     const full = hex.length === 4 ? hex.replace(/[0-9a-f]/gi, c => c + c) : hex
@@ -701,6 +747,34 @@ describe('WCAG 2.1 AA (MYDND-165, MYDND-365)', () => {
     'Parchment dark': [DARK, '.my-dnd-vault.my-dnd-vault--parchment .bst'],
     'Parchment light': [LIGHT, '.my-dnd-vault.my-dnd-vault--parchment:is(.theme-light *) .bst'],
   }
+  // The search's own palette (MYDND-426): its tones are the badges' text, on a
+  // plain row, a hovered one, the highlighted one and the preview.
+  describe.each([
+    ['dark', '.my-dnd-vault .vs'],
+    ['light', '.my-dnd-vault:is(.theme-light *) .vs'],
+  ])('the search’s %s palette', (_scheme, selector) => {
+    const tokens = () => {
+      const css = builtStyles()
+      const body = css
+        .split(`}${selector}{`)
+        .slice(1)
+        .map(block => block.slice(0, block.indexOf('}')))
+        .join(';')
+      return Object.fromEntries([...body.matchAll(/(--vs-[\w-]+):(#[0-9a-f]{3,6})\b/gi)].map(m => [m[1], m[2]]))
+    }
+
+    it('keeps its text and every kind’s tone at 4.5:1 on every surface', () => {
+      const found = tokens()
+      const inks = Object.keys(found).filter(name => name.startsWith('--vs-tone-'))
+      expect(inks.length).toBeGreaterThanOrEqual(7)
+      for (const ink of [...inks, '--vs-text', '--vs-muted']) {
+        for (const surface of ['--vs-bg', '--vs-surface', '--vs-raised', '--vs-sunken', '--vs-selected']) {
+          expect(contrast(found[ink], found[surface]), `${ink} on ${surface}`).toBeGreaterThanOrEqual(4.5)
+        }
+      }
+    })
+  })
+
   const SURFACES = ['--bst-bg', '--bst-surface', '--bst-raised', '--bst-sunken', '--bst-selected']
 
   /** Every rule of `selector`, as one string of declarations. */
@@ -850,6 +924,14 @@ describe('WCAG 2.1 AA (MYDND-165, MYDND-365)', () => {
       expect(declarations(`.my-dnd-vault .${name}`)).toContain('inset 0 0 0 1px var(--bst-control-line)')
     },
   )
+})
+
+describe('a menu entry that cannot be chosen now (MYDND-419)', () => {
+  // It is not `disabled`, so nothing of the browser's or Obsidian's dims it.
+  it('is muted, and does not light up under the pointer', () => {
+    expect(builtStyles()).toMatch(/\.menu-item\[aria-disabled=true\]\{[^}]*color:var\(--color-muted\)/)
+    expect(builtStyles()).toMatch(/\.menu-item\[aria-disabled=true\]:hover\{background-color:#0000\}/)
+  })
 })
 
 describe('a view switch lights on aria-current (MYDND-166)', () => {

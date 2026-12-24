@@ -1,12 +1,24 @@
 // The activity log and session notes: one log note per day, its fence, and
 // the append every surface records through.
 
-import { num, str } from '../model/catalog'
-import { extractFence } from '../model/fence'
-import { DEFAULT_SESSIONS_FOLDER } from '../model/folders'
-import { mappingForWrite, mappingListForWrite, readFenceForWrite } from './fenceForWrite'
-import { fromYaml, noteName, parseNote, serialiseNote, setFenceText, toYaml, uniqueName } from './note'
-import type { StateVault } from './vault'
+import {
+  DEFAULT_SESSIONS_FOLDER,
+  extractFence,
+  fromYaml,
+  LOG_FOLDER,
+  mappingForWrite,
+  mappingListForWrite,
+  noteName,
+  num,
+  parseNote,
+  readFenceForWrite,
+  serialiseNote,
+  setFenceText,
+  type StateVault,
+  str,
+  toYaml,
+  uniqueName,
+} from '../../platform'
 
 /**
  * The activity log and the session notes — the two GM surfaces that are just
@@ -48,7 +60,6 @@ import type { StateVault } from './vault'
  * unreadable in the one application whose whole point is reading markdown.
  */
 
-export const LOG_FOLDER = 'log'
 export const LOG_FENCE = 'vault-log'
 /** The default sessions folder. The one in use is `Activity.sessionsFolder()` (MYDND-184). */
 export const SESSIONS_FOLDER = DEFAULT_SESSIONS_FOLDER

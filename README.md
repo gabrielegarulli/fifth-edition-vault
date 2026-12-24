@@ -231,7 +231,8 @@ of its code and only calls it inside Obsidian. If a roll goes wrong, please
   settings say. Check **Settings → Fifth Edition Vault → Note folders**, then
   run **Install / Update notes**.
 - **Anything else:** [open an issue](../../issues) and say what you did and
-  what you saw. A screenshot helps.
+  what you saw. A screenshot helps. If the message ends in a **report code**
+  (six letters and digits), include it: it names the exact place that failed.
 
 **Used an earlier download of this repository as a vault?** That had the notes
 already in it, in the same `SRD 5.2.1` folder the plugin installs into, so

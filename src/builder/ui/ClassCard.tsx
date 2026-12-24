@@ -13,7 +13,7 @@ import {
   itemComplete,
   multiclassSkillChoices,
   multiclassSkillKey,
-  prereqsMet,
+  multiclassProblems,
   subclassLevel,
   toolsHeldBesides,
   totalLevelOf,
@@ -28,7 +28,7 @@ import {
   type LevelItem,
 } from '../../choices'
 import { booksInPlay, sourceLabel, subclassesOf, type ClassFence, type ClassRow, type SubclassRow } from '../../compendium'
-import { Markdown, useSourcesOff } from '../../platform/host'
+import { Markdown } from '../../platform/host'
 import {
   FeatureQuestion,
   Message,
@@ -46,6 +46,7 @@ import {
   type ClassSection,
   type ToolHolder,
 } from './ClassPicks'
+import { useSourcesOff } from '../../campaign/host'
 
 export function ClassCard({
   index,
@@ -257,9 +258,13 @@ export function ClassCard({
           </button>
         ) : null}
       </div>
-      {index > 0 && row && !prereqsMet(draft, row.name, feats) ? (
-        <Message kind="warning">The ability scores do not meet {row.name}&apos;s multiclass prerequisites.</Message>
-      ) : null}
+      {multiclassProblems(draft, feats)
+        .filter(p => p.className === draft.classes[index]?.name)
+        .map(p => (
+          <Message key={p.className} kind="warning">
+            {p.text}.
+          </Message>
+        ))}
 
       <h3 className="bst-cb-sub">Class features</h3>
       {sections.map(s => (

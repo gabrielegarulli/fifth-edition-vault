@@ -5,7 +5,7 @@ edition: SRD 5.2.1
 level: 5
 school: Illusion
 casting_time: 1 minute
-range: self
+range: special
 components: V, S, M (a handful of sand)
 duration: 8 hour
 concentration: false
@@ -24,14 +24,14 @@ tags:
   - srd-5-2-1
 aliases:
   - Dream
-export_hash: sha256-d54acce999ce
+export_hash: sha256-d687daa61dcb
 ---
 
 # Dream
 *Level 5 Illusion (Bard, Warlock, Wizard) | Source: SRD 5.2.1*
 
 - **Casting Time:** 1 minute
-- **Range:** self
+- **Range:** special
 - **Components:** V, S, M (a handful of sand)
 - **Duration:** 8 hour
 - **Classes:** [[classes/bard|Bard]], [[classes/warlock|Warlock]], [[classes/wizard|Wizard]]

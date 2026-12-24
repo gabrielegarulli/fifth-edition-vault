@@ -12,7 +12,7 @@ tags:
   - srd-5-2-1
 aliases:
   - Human
-export_hash: sha256-2c3c93be825b
+export_hash: sha256-46c960310d5d
 ---
 
 # Human
@@ -30,6 +30,10 @@ traits:
   - key: resourceful
     name: Resourceful
     text: You gain Heroic Inspiration whenever you finish a Long Rest.
+    effects:
+      - type: rest_recovery
+        rest: long_rest
+        recovers: heroic_inspiration
   - key: skillful
     name: Skillful
     text: You gain proficiency in one skill of your choice.

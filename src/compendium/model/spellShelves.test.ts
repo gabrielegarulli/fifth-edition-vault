@@ -44,6 +44,9 @@ function spell(over: Partial<SpellRow>): SpellRow {
     upcastDice: null,
     upcastEvery: 1,
     cantripDice: [],
+    extraDamageDice: null,
+    extraDamageTypes: [],
+    extraUpcastDice: null,
     tags: [],
     ...over,
   }
@@ -192,7 +195,28 @@ describe('what a spell rolls higher', () => {
     expect(ladder?.note).toBe('+1d6 for each slot level above 3')
   })
 
+  // MYDND-441: two kinds of damage, each written with its own dice and growth.
+  const STRIKE = spell({ level: 5, damageDice: '5d6', damageTypes: ['fire', 'radiant'], extraDamageDice: '5d6', extraDamageTypes: ['radiant'] })
+
+  it('writes both kinds of damage, a choice of type included', () => {
+    expect(diceLabel(STRIKE)).toBe('5d6 fire + 5d6 radiant')
+    expect(diceLabel({ ...STRIKE, damageTypes: ['thunder', 'necrotic', 'radiant'], extraDamageTypes: ['radiant', 'necrotic'] })).toBe(
+      '5d6 thunder + 5d6 radiant/necrotic',
+    )
+  })
+
+  it.each([
+    ['both', '1d6', '1d6', '6d6 + 6d6', '+1d6 fire and +1d6 radiant for each slot level above 5'],
+    ['the first', '1d6', null, '6d6 + 5d6', '+1d6 fire for each slot level above 5'],
+    ['the second', null, '1d6', '5d6 + 6d6', '+1d6 radiant for each slot level above 5'],
+  ])('climbs %s of two kinds, and says which', (_, upcastDice, extraUpcastDice, at6, note) => {
+    const ladder = upcastLadder({ ...STRIKE, upcastDice, extraUpcastDice })
+    expect(ladder?.steps.slice(0, 2).map(s => s.dice)).toEqual(['5d6 + 5d6', at6])
+    expect(ladder?.note).toBe(note)
+  })
+
   it('has no ladder for a spell that does not grow', () => {
+    expect(upcastLadder(STRIKE)).toBeNull()
     expect(upcastLadder(spell({ damageDice: '1d10' }))).toBeNull()
     expect(upcastLadder(spell({ level: 0, damageDice: '1d10', upcastDice: '1d10' }))).toBeNull()
   })

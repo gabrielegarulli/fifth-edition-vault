@@ -1,3 +1,5 @@
+// The SRD seeder: which notes to write, keep or update, by the `export_hash`
+// stamp each one carries, and the art an update carries over.
 import { parse } from 'yaml'
 
 import {
@@ -8,6 +10,7 @@ import {
   type RuleFolderKey,
 } from '../../../platform'
 import type { StateVault } from '../../../platform'
+import { withStatblockImage } from '../../model/statblockArt'
 
 /**
  * **The SRD edition writes its own notes into the vault** (MYDND-185).
@@ -33,7 +36,7 @@ import type { StateVault } from '../../../platform'
  * | a note with no `export_hash`: a person's     | `preserved` |
  * | a body that no longer matches its own stamp  | `preserved` |
  * | the same body as the pack's                  | `unchanged`, not touched |
- * | an unedited note with an older body          | `updated`, frontmatter and all |
+ * | an unedited note with an older body          | `updated`, frontmatter and all but its `image:` (MYDND-442) |
  *
  * A base carries no stamp, so a base is written only where there is none, or
  * left as it is: `unchanged` when it already says what the pack says,
@@ -228,6 +231,33 @@ export async function decideStampedWrite(existing: string | null, text: string):
 }
 
 /**
+ * `decideStampedWrite`, and the text to write: **an update keeps the art the
+ * note was given** (MYDND-442). The pack and a book carry none, so without
+ * this an update would take the GM's token art out of every monster it
+ * reached. The seed and the 5etools importer both write through it.
+ *
+ * It is decided first without the art, so a note whose body is the pack's is
+ * `unchanged` and its other properties are never rewritten for an image; then
+ * again with it, since a body that differs only by its art is no update.
+ */
+export async function stampedWrite(existing: string | null, text: string): Promise<{ outcome: StampedOutcome; text: string }> {
+  const outcome = await decideStampedWrite(existing, text)
+  if (outcome !== 'updated' || existing === null) return { outcome, text }
+  const kept = await withArtOf(existing, text)
+  return { outcome: await decideStampedWrite(existing, kept), text: kept }
+}
+
+/** `text` naming the `image:` of `existing`, in its properties and its `statblock` block, and restamped. */
+async function withArtOf(existing: string, text: string): Promise<string> {
+  const image = noteFields(existing)?.image
+  const { yaml, body } = split(text)
+  if (typeof image !== 'string' || image.trim() === '' || yaml === null || fieldsOf(yaml)?.image !== undefined) return text
+  // A block that cannot take the line still keeps the property.
+  const nextBody = withStatblockImage(body, image, { replace: false }) ?? body
+  return restamp(`---\n${yaml}\nimage: ${JSON.stringify(image)}\n---\n${nextBody}`)
+}
+
+/**
  * Write the archive into the vault: create what is missing, update what the
  * user has not touched, and report the rest. One `write` per file created or
  * updated, and none for anything else, so a re-run that changes nothing moves
@@ -247,11 +277,13 @@ export async function seedSrdNotes(
 
   for (const [i, file] of plan.entries()) {
     const before = await vault.read(file.path)
-    const outcome = await decideSrdWrite(before, file)
+    const { outcome, text } = file.kind === 'note'
+      ? await stampedWrite(before, file.text)
+      : { outcome: await decideSrdWrite(before, file), text: file.text }
     if (outcome === 'created' || outcome === 'updated') {
       let raced = false
       await vault.write(file.path, current => {
-        if (current === (before ?? '')) return file.text
+        if (current === (before ?? '')) return text
         raced = true
         return current
       })

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { cantripTier } from '../../../compendium/model/spellRanks'
-import { spellDamageBonus, spellRiderBonus, spellRoll } from './spellDice'
+import { rollParts, rollText, spellDamageBonus, spellRiderBonus, spellRoll } from './spellDice'
 
 const row = (over: Partial<Parameters<typeof spellRoll>[0]>) => ({
   level: 3,
@@ -108,5 +108,52 @@ describe('spellRiderBonus (MYDND-285)', () => {
   it('reaches the heal formula', () => {
     const roll = spellRoll(row({ level: 1, healDice: '2d8', healMod: true, upcastDice: '2d8' }), { rank: 2, characterLevel: 3, spellMod: 3, healBonus: 4 })
     expect(roll?.formula).toBe('4d8+7')
+  })
+})
+
+describe('two kinds of damage on one cast (MYDND-441)', () => {
+  const at = (rank: number, over: Parameters<typeof row>[0], bonus: { damageBonus?: number; extraBonus?: number } = {}) =>
+    spellRoll(row({ level: 4, damageDice: '2d10', damageTypes: ['bludgeoning', 'cold'], extraDamageDice: '4d6', extraDamageTypes: ['cold'], ...over }), {
+      rank,
+      characterLevel: 9,
+      spellMod: 4,
+      ...bonus,
+    })
+
+  it('rolls each with its own type, and writes both', () => {
+    const roll = at(4, {})!
+    expect(rollParts(roll)).toEqual([
+      { formula: '2d10', type: 'bludgeoning' },
+      { formula: '4d6', type: 'cold' },
+    ])
+    expect(rollText(roll)).toBe('2d10 + 4d6')
+  })
+
+  it('raises the first, the second or both, by the same step of slots', () => {
+    expect(rollText(at(6, { upcastDice: '1d10' })!)).toBe('4d10 + 4d6')
+    expect(rollText(at(6, { extraUpcastDice: '1d6' })!)).toBe('2d10 + 6d6')
+    expect(rollText(at(6, { upcastDice: '1d10', extraUpcastDice: '1d6' })!)).toBe('4d10 + 6d6')
+    expect(rollText(at(6, { extraUpcastDice: '1d6', upcastEvery: 2 })!)).toBe('2d10 + 5d6')
+  })
+
+  it('takes the first of the types a caster chooses among, and keeps them all', () => {
+    expect(at(4, { extraDamageTypes: ['radiant', 'necrotic'] })?.extra).toEqual({ formula: '4d6', type: 'radiant', types: ['radiant', 'necrotic'] })
+  })
+
+  it('leaves a spell with one kind, and a heal, as they were', () => {
+    const one = spellRoll(row({ damageDice: '8d6', damageTypes: ['fire'] }), { rank: 3, characterLevel: 5, spellMod: 4 })!
+    expect(one).toEqual({ formula: '8d6', kind: 'damage', damageType: 'fire' })
+    expect(rollText(one)).toBe('8d6')
+    expect(rollParts(one)).toHaveLength(1)
+  })
+
+  it('adds a rider once, to the kind of its type', () => {
+    const strike = { school: 'Evocation', damageTypes: ['fire', 'radiant'], classes: ['Cleric'], extraDamageDice: '5d6', extraDamageTypes: ['radiant'] }
+    const rider = (damage_types?: string[]) => spellRiderBonus([{ name: 'Rider', kind: 'damage', bonus: 3, damage_types }], strike)
+    expect(rider(['radiant'])).toMatchObject({ damage: 0, extra: 3 })
+    expect(rider(['fire'])).toMatchObject({ damage: 3, extra: 0 })
+    expect(rider(['radiant', 'fire'])).toMatchObject({ damage: 3, extra: 0 })
+    expect(rider()).toMatchObject({ damage: 3, extra: 0 })
+    expect(rollText(at(4, {}, { extraBonus: 3 })!)).toBe('2d10 + 4d6+3')
   })
 })

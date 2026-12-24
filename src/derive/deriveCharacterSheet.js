@@ -60,7 +60,12 @@ import {
   vaultBonusCantrips,
   vaultChannelDivinity,
   vaultClassLevel,
+  vaultClassActions,
   vaultDeflectAttacks,
+  vaultFlashOfGenius,
+  vaultSpellStoringItem,
+  vaultWildResurgence,
+  vaultNatureMagician,
   vaultDivineIntervention,
   vaultFavoredEnemy,
   vaultFeatureOptions,
@@ -92,7 +97,7 @@ import { itemBenefitsApply } from './itemBenefits.js'
 import { activeEffectKeys, applicableEffects } from './effects.js'
 import { wildShapeOverrides } from './wildShape.js'
 import { deriveWeaponActions } from './weaponActions.js'
-import { resolveProficiencies, unproficientArmor } from './proficiency.js'
+import { armorProficiency, resolveProficiencies, unproficientArmor } from './proficiency.js'
 import { deriveUnarmedStrike } from './unarmedStrike.js'
 
 /** @typedef {import('./effects.js').Effect} Effect */
@@ -130,6 +135,10 @@ import { deriveUnarmedStrike } from './unarmedStrike.js'
  *   uncannyMetabolism?: FeatureResource | null,
  *   wildShape?: FeatureResource | null,
  *   arcaneRecovery?: FeatureResource | null,
+ *   wildResurgence?: FeatureResource | null,
+ *   natureMagician?: FeatureResource | null,
+ *   flashOfGenius?: FeatureResource | null,
+ *   spellStoringItem?: FeatureResource | null,
  *   channelDivinity?: FeatureResource | null,
  *   divineIntervention?: FeatureResource | null,
  *   secondWind?: FeatureResource | null,
@@ -144,6 +153,7 @@ import { deriveUnarmedStrike } from './unarmedStrike.js'
  *   featureResources?: readonly FeatureResource[] | null,
  *   sneakAttack?: unknown,
  *   deflectAttacks?: unknown,
+ *   classActions?: readonly unknown[] | null,
  * }} ResourceSheet
  */
 
@@ -214,7 +224,8 @@ export function classResourcePools(sheet) {
     sheet?.rage,
     sheet?.favoredEnemy, sheet?.tireless, sheet?.naturesVeil,
     sheet?.bardicInspiration, sheet?.monkFocus, sheet?.uncannyMetabolism,
-    sheet?.wildShape, sheet?.arcaneRecovery,
+    sheet?.wildShape, sheet?.wildResurgence, sheet?.natureMagician, sheet?.arcaneRecovery,
+    sheet?.flashOfGenius, sheet?.spellStoringItem,
     sheet?.channelDivinity, sheet?.divineIntervention,
     sheet?.secondWind, sheet?.actionSurge, sheet?.indomitable,
     sheet?.layOnHands, sheet?.paladinChannelDivinity, ...(sheet?.paladinFreeCasts ?? []),
@@ -238,7 +249,7 @@ export function classResourcePools(sheet) {
  */
 export function hasClassResources(sheet) {
   return classResourcePools(sheet).length > 0
-    || !!sheet?.sneakAttack || !!sheet?.deflectAttacks
+    || !!sheet?.sneakAttack || !!sheet?.deflectAttacks || (sheet?.classActions?.length ?? 0) > 0
 }
 
 /**
@@ -313,6 +324,8 @@ export function deriveCharacterSheet(character, equippedItems = [], opts = {}) {
     })
     const unproficientArmorItems = unproficientArmor(proficiency, equippedItems)
     const armorPenaltyEffects = vaultArmorPenaltyEffects(unproficientArmorItems)
+    // Only a confident `'no'` costs the Shield's AC, as with the armour penalty.
+    const shieldTrained = armorProficiency(proficiency, 'Shield') !== 'no'
     // `{ active, source }` for the two per-row consumers. Read off the effects
     // just built rather than rebuilt from the item list, so the marker on an
     // attack row and the marker on a save can never name different armour.
@@ -361,7 +374,7 @@ export function deriveCharacterSheet(character, equippedItems = [], opts = {}) {
 
       abilityScores,
       hp: applyHpOverrides(vaultHp(character, allEffects), character),
-      ac: vaultAc(character, equippedItems, allEffects),
+      ac: vaultAc(character, equippedItems, allEffects, { shieldTrained }),
       initiative: vaultInitiative(character, allEffects),
       // The loadout goes in because Unarmored Movement is switched off by armor
       // or a Shield, the same condition the Martial Arts die rides — and because
@@ -415,8 +428,13 @@ export function deriveCharacterSheet(character, equippedItems = [], opts = {}) {
       monkFocus: vaultMonkFocus(character),
       uncannyMetabolism: vaultUncannyMetabolism(character),
       deflectAttacks: vaultDeflectAttacks(character, allEffects),
+      classActions: vaultClassActions(character, allEffects),
       wildShape: vaultWildShape(character),
-      sneakAttack: vaultSneakAttack(character),
+      wildResurgence: vaultWildResurgence(character),
+      natureMagician: vaultNatureMagician(character),
+      flashOfGenius: vaultFlashOfGenius(character, allEffects),
+      spellStoringItem: vaultSpellStoringItem(character, allEffects),
+      sneakAttack: vaultSneakAttack(character, allEffects),
       arcaneRecovery: vaultArcaneRecovery(character),
       channelDivinity: vaultChannelDivinity(character),
       divineIntervention: vaultDivineIntervention(character),
@@ -495,7 +513,7 @@ export function deriveCharacterSheet(character, equippedItems = [], opts = {}) {
       isWearingArmor,
       hasBarbUD: !isWearingArmor && classes.includes('Barbarian'),
       hasMonkUD: !isWearingArmor && !hasShield && classes.includes('Monk'),
-      shieldBonus,
+      shieldBonus: shieldTrained ? shieldBonus : 0,
       dexMod,
       conMod,
       wisMod,

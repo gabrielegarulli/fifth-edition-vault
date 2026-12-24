@@ -3,10 +3,12 @@
 import { useMemo, useState } from 'react'
 
 import { useActivityLog } from './hooks/useGm'
-import { useElementWidth, useVaultGeneration, openNote, useObsidian, usePlatform } from '../../platform/host'
-import { ACTIVITY_KINDS, LOG_FOLDER, dayKey, type ActivityEntry, type ActivityKind } from '../../platform'
+import { ReadFailed, useElementWidth, useVaultGeneration, openNote, useObsidian } from '../../platform/host'
+import { LOG_FOLDER } from '../../platform'
 import { logTone } from '../model/logTone'
 import { NoCampaign } from './NoCampaign'
+import { ACTIVITY_KINDS, dayKey, type ActivityEntry, type ActivityKind } from '../../campaign'
+import { useCampaignHost } from '../../campaign/host'
 
 /**
  * The activity log, at `/gm/log` — the "Log · days and a timeline" board of the
@@ -40,9 +42,9 @@ const toneOf = logTone
 
 export default function GmLogPage() {
   const app = useObsidian()
-  const { activity: activityStore, activeCampaignId } = usePlatform()
+  const { activity: activityStore, activeCampaignId } = useCampaignHost()
   const generation = useVaultGeneration()
-  const { entries, days, today, loading, append } = useActivityLog(READ_DAYS)
+  const { entries, days, today, loading, error, append } = useActivityLog(READ_DAYS)
   const [kinds, setKinds] = useState<Set<ActivityKind>>(new Set())
   const [who, setWho] = useState<Set<string>>(new Set())
   const [text, setText] = useState('')
@@ -201,7 +203,9 @@ export default function GmLogPage() {
             </button>
           </div>
 
-          {loading ? (
+          {error ? (
+            <ReadFailed error={error} canvas />
+          ) : loading ? (
             <p className="bst-note">Reading the log…</p>
           ) : entries.length === 0 && days.length === 0 ? (
             <p className="bst-empty">

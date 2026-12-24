@@ -11,8 +11,8 @@ duration: 1 day
 concentration: false
 ritual: true
 damage_types:
-  - necrotic
   - radiant
+  - necrotic
 damage_dice: 5d10
 classes:
   - Cleric

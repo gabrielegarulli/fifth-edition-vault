@@ -107,7 +107,7 @@ describe('shortRestPlan', () => {
         ],
       }),
     )
-    expect(plan).toEqual({ slotRanks: [3], useKeys: ['a'], regain: {} })
+    expect(plan).toEqual({ slotRanks: [3], pact: { rank: 3, max: 2, ordinary: 0 }, useKeys: ['a'], regain: {} })
   })
 
   // MYDND-47.
@@ -122,7 +122,7 @@ describe('shortRestPlan', () => {
         ],
       }),
     )
-    expect(plan).toEqual({ slotRanks: [], useKeys: ['bardic_inspiration'], regain: { rage: 1 } })
+    expect(plan).toEqual({ slotRanks: [], pact: null, useKeys: ['bardic_inspiration'], regain: { rage: 1 } })
 
     const v = spendUse(spendUse(spendUse(emptyVitals(), 'rage', 4), 'rage', 4), 'bardic_inspiration', 5)
     expect(shortRest(v, plan).featureUsesUsed).toEqual({ rage: 1 })

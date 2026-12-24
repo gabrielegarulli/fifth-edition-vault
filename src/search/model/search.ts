@@ -6,9 +6,12 @@ import type { LinkUse } from './appliedBy'
 
 /**
  * Every kind of thing the search finds, in the order the type chips list them.
- * The ten rules readers and the three MYDND-330/332 added; a harvested component
- * and a cooking recipe, which only an extension supplies (MYDND-353); then what
- * is not a rules note: a page, a character, a session note, a note builder.
+ * The ten rules readers and the three MYDND-330/332 added, with what is inside a
+ * class and a species (MYDND-423); the rules glossary and
+ * the words it defines (MYDND-421); a harvested component, a cooking recipe
+ * and a crafting quirk, which only an extension supplies (MYDND-353, MYDND-424); then what
+ * is not a rules note: a character, a saved encounter (MYDND-425), a session
+ * note, a page, a note builder.
  */
 export const SEARCH_KINDS = [
   'spell',
@@ -18,15 +21,23 @@ export const SEARCH_KINDS = [
   'feat',
   'class',
   'subclass',
+  'classFeature',
   'species',
+  'trait',
   'background',
   'condition',
   'disease',
   'optionalFeature',
   'language',
+  'rule',
+  'mastery',
+  'property',
+  'damageType',
   'component',
   'recipe',
+  'quirk',
   'character',
+  'encounter',
   'session',
   'page',
   'builder',
@@ -42,15 +53,23 @@ export const KIND_LABELS: Record<SearchKind, string> = {
   feat: 'Feat',
   class: 'Class',
   subclass: 'Subclass',
+  classFeature: 'Class feature',
   species: 'Species',
+  trait: 'Species trait',
   background: 'Background',
   condition: 'Condition',
   disease: 'Disease',
   optionalFeature: 'Optional feature',
   language: 'Language',
+  rule: 'Rule',
+  mastery: 'Weapon mastery',
+  property: 'Weapon property',
+  damageType: 'Damage type',
   component: 'Component',
   recipe: 'Recipe',
+  quirk: 'Quirk',
   character: 'Character',
+  encounter: 'Encounter',
   session: 'Session note',
   page: 'Page',
   builder: 'Builder',
@@ -85,9 +104,20 @@ export const KIND_PREFIXES: Readonly<Record<string, SearchKind>> = {
   conditions: 'condition',
   disease: 'disease',
   diseases: 'disease',
-  feature: 'optionalFeature',
+  feature: 'classFeature',
+  features: 'classFeature',
+  trait: 'trait',
+  traits: 'trait',
+  optional: 'optionalFeature',
   language: 'language',
   languages: 'language',
+  rule: 'rule',
+  rules: 'rule',
+  mastery: 'mastery',
+  masteries: 'mastery',
+  property: 'property',
+  properties: 'property',
+  damage: 'damageType',
   component: 'component',
   components: 'component',
   part: 'component',
@@ -95,9 +125,15 @@ export const KIND_PREFIXES: Readonly<Record<string, SearchKind>> = {
   recipe: 'recipe',
   recipes: 'recipe',
   cook: 'recipe',
+  quirk: 'quirk',
+  quirks: 'quirk',
   character: 'character',
   characters: 'character',
   pc: 'character',
+  encounter: 'encounter',
+  encounters: 'encounter',
+  preset: 'encounter',
+  presets: 'encounter',
   session: 'session',
   note: 'session',
   notes: 'session',
@@ -126,21 +162,39 @@ export interface SearchEntry {
   route: string
   /** The note it came from, when it is one; the preview reads and opens it. */
   notePath: string | null
-  /** A rules note's catalog and id, so the preview can read its prose. */
-  catalog?: { key: CatalogKey; id: string }
-  /** Lines the preview shows for an entry with no note: a component's DCs, a recipe's slots. */
+  /**
+   * A note about it that this vault may not have: the preview offers it only
+   * when the file is there. A quirk's, written by an export (MYDND-424).
+   */
+  noteIfAny?: string
+  /**
+   * A rules note's catalog and id, so the preview can read its prose. `part`
+   * is one named part of that note's fence, for an entry that is not the whole
+   * note: Vex, in Weapon Mastery Properties (MYDND-421); Sneak Attack, in Rogue.
+   */
+  catalog?: { key: CatalogKey; id: string; part?: string }
+  /**
+   * Lines the preview shows for an entry with no note, or whose note says
+   * nothing: an encounter's foes, a component's DCs, a recipe's slots, a quirk's effect, a mastery's cue.
+   */
   details?: readonly string[]
 }
 
 /**
- * What a row that follows the anchor does with it: links a condition
- * (`LinkUse`), or, for a component, is made from it, cooked with it, or
- * yields it (MYDND-353).
+ * The note that acting on an entry opens in Obsidian, or `null` when it goes to
+ * a page of the pane: a session note, and a rule, which has no page.
  */
-export type Relation = LinkUse | 'madeFrom' | 'cookedWith' | 'yields'
+export function noteToOpen(entry: SearchEntry): string | null {
+  return entry.kind === 'session' || entry.kind === 'rule' ? entry.notePath : null
+}
 
-/** Every relation, in the order its rows follow the names. */
-export const RELATIONS: readonly Relation[] = ['applies', 'counters', 'mentions', 'madeFrom', 'cookedWith', 'yields']
+/**
+ * What a row that follows the anchor does with it: links a condition
+ * (`LinkUse`); for a component, is made from it, cooked with it, or yields it
+ * (MYDND-353); is a weapon with a mastery or a property, deals a damage type,
+ * casts a spell, or grants a feat (MYDND-421).
+ */
+export type Relation = LinkUse | 'madeFrom' | 'cookedWith' | 'yields' | 'weaponWith' | 'deals' | 'casts' | 'grants'
 
 /** The rows that link the anchor, a list per relation, in the order they are shown. */
 export type LinkedGroups = readonly { use: Relation; entries: readonly SearchEntry[] }[]
@@ -181,7 +235,7 @@ export interface SearchResult {
    * names, then what applies the condition the query names (`anchor`).
    */
   matches: SearchEntry[]
-  /** The condition, disease or component the query names, whose links follow the names. */
+  /** What the query names (`anchorOf`), whose links follow the names. */
   anchor: SearchEntry | null
   /** For a row there because it links `anchor`: what it does with it. */
   relations: ReadonlyMap<string, Relation>
@@ -223,7 +277,6 @@ export function searchEntries(
       a.entry.name.localeCompare(b.entry.name) ||
       SEARCH_KINDS.indexOf(a.entry.kind) - SEARCH_KINDS.indexOf(b.entry.kind),
   )
-  const named = scored.map(s => s.entry)
 
   // After the names, what links the anchor the query names, a group at a time
   // (applies, counters, mentions for a condition), each row once, under the
@@ -231,6 +284,10 @@ export function searchEntries(
   const anchor = anchorOf(entries, query)
   const relations = new Map<string, Relation>()
   const related: SearchEntry[] = []
+  // A row the text is only in the other fields of goes to its group, which
+  // says more: a background whose line reads "Feat: Alert" grants Alert.
+  const grouped = new Set(anchor && linked ? linked.flatMap(g => g.entries.map(e => e.key)) : [])
+  const named = scored.filter(s => s.score > 0 || !grouped.has(s.entry.key)).map(s => s.entry)
   if (anchor && linked) {
     const seen = new Set(named.map(e => e.key))
     for (const { use, entries: list } of linked) {
@@ -251,25 +308,54 @@ export function searchEntries(
   return { parsed, matches, anchor, relations, counts, active, results: active ? matches.filter(e => e.kind === active) : matches }
 }
 
-/** The kinds a query can name to list what links them. */
-const ANCHOR_KINDS: ReadonlySet<SearchKind> = new Set<SearchKind>(['condition', 'disease', 'component'])
+/**
+ * The kinds a query can name to list what links them, and which wins when the
+ * start of a name fits several: "poi" is Poisoned before Poison damage.
+ */
+const ANCHOR_KINDS: ReadonlyMap<SearchKind, number> = new Map<SearchKind, number>([
+  ['condition', 0],
+  ['disease', 0],
+  ['component', 0],
+  ['mastery', 1],
+  ['property', 1],
+  ['damageType', 1],
+])
+
+/** Kinds with too many names for the start of one to mean it: only the whole name does (MYDND-421). */
+const WHOLE_NAME_ANCHORS: ReadonlySet<SearchKind> = new Set<SearchKind>(['spell', 'feat'])
 
 /**
- * The condition, disease or component a query names, so the results can go on
- * to what links it: one whose name starts with the text, three letters at
+ * What a query names, so the results can go on to what links it: every entry
+ * the text is the whole name of (Slow is a spell and a weapon mastery, and both
+ * lists follow), else the one whose name starts with the text, three letters at
  * least ("stun" is Stunned; "p" names nothing), the shortest if several do. The
  * `kind:` prefix is not applied: `spell: stunned` lists the spells that stun,
  * and `magic: heart` the magic items a heart makes.
  */
-export function anchorOf(entries: readonly SearchEntry[], query: string): SearchEntry | null {
+export function anchorsOf(entries: readonly SearchEntry[], query: string): SearchEntry[] {
   const { text } = parseQuery(query)
-  if (text.length < 3) return null
+  if (text.length < 3) return []
+  const whole: SearchEntry[] = []
   let best: SearchEntry | null = null
+  let bestOrder = Infinity
   for (const e of entries) {
-    if (!ANCHOR_KINDS.has(e.kind) || !e.name.toLowerCase().startsWith(text)) continue
-    if (!best || e.name.length < best.name.length) best = e
+    const order = ANCHOR_KINDS.get(e.kind)
+    if (order === undefined && !WHOLE_NAME_ANCHORS.has(e.kind)) continue
+    const name = e.name.toLowerCase()
+    if (name === text) whole.push(e)
+    if (order === undefined || !name.startsWith(text)) continue
+    if (!best || order < bestOrder || (order === bestOrder && name.length < best.name.length)) {
+      best = e
+      bestOrder = order
+    }
   }
-  return best
+  if (whole.length > 0) return whole
+  return best ? [best] : []
+}
+
+/** The first of `anchorsOf`, which all share one name: what the headings call them. */
+export function anchorOf(entries: readonly SearchEntry[], query: string): SearchEntry | null {
+  return anchorsOf(entries, query)[0] ?? null
 }
 
 /** The name cut around the first match of `text`, for a highlight. */

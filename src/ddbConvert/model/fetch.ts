@@ -72,6 +72,21 @@ export function describeDdbStatus(status: number): string {
   return `D&D Beyond returned ${status}.`
 }
 
+/**
+ * A reply's JSON. `json` is a getter that throws a parser's complaint on
+ * anything else, and D&D Beyond answers with a web page when it is down for
+ * maintenance or doubts the request, so that is said in words (MYDND-459).
+ */
+export function replyJson(res: RequestUrlResult, via: string): unknown {
+  try {
+    return res.json
+  } catch (err) {
+    throw new Error(`${via} sent something that is not a character, most likely a web page. It may be down or busy: try again in a few minutes.`, {
+      cause: err,
+    })
+  }
+}
+
 export const messageOf = (err: unknown): string =>
   err instanceof Error && err.message ? err.message : String(err)
 
@@ -113,7 +128,7 @@ export async function fetchDdbDirect(requestUrl: RequestUrlFn, ddbId: string): P
   }
 
   if (res.status !== 200) throw new Error(describeDdbStatus(res.status))
-  return unwrapDdbEnvelope(res.json, 'D&D Beyond')
+  return unwrapDdbEnvelope(replyJson(res, 'D&D Beyond'), 'D&D Beyond')
 }
 
 /**

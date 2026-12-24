@@ -66,6 +66,18 @@ export interface SheetSpellcasting {
   mod: number
   attack: number
   dc: number
+  /** The class that casts off this line, for an effect that names one (MYDND-438). Absent on D&D Beyond's. */
+  class?: string
+  /** How much of `dc` only that class's spells have: Innate Sorcery's +1 (MYDND-438). Absent when none. */
+  dc_own?: number
+}
+
+/** One casting class's own line (MYDND-401). */
+export interface SheetClassCasting extends SheetSpellcasting {
+  /** The class note's slug: what a spell's `class` names. */
+  class_id: string
+  /** The class's name, as the heading shows it. */
+  class: string
 }
 
 export interface SheetHp {
@@ -119,7 +131,7 @@ export interface SheetAttack {
   mastery?: string
   /** A weapon's extra damage (Flame Tongue's `2d6 fire`), each its own roll (MYDND-278). */
   extraDamage?: Array<{ formula: string; type: string | null }>
-  /** What puts this line's attack at disadvantage: unproficient armour (MYDND-278). */
+  /** What puts this line's attack at disadvantage: unproficient armour (MYDND-278), a Heavy weapon (MYDND-399). Set by `withDisadvantage`. */
   disadvantage?: string[]
   /** The launcher's ammunition carried, by name across the inventory (MYDND-278). */
   ammo?: { name: string; quantity: number }
@@ -172,8 +184,11 @@ export interface AttackSwing {
 /** A feature whose dice you roll without rolling to hit: Sneak Attack's 7d6. */
 export interface SheetFeatureDie {
   name: string
-  formula: string
+  /** Null on a row with nothing to roll: Patient Defense (MYDND-406). Only laid over on read, never in a fence. */
+  formula: string | null
   activation: string | null
+  /** What the dice are for, when the name does not say (Deflect Attacks, MYDND-399). */
+  detail?: string
 }
 
 export interface SheetSpellLevel {
@@ -213,6 +228,12 @@ export interface SheetGrantedSpell {
    * into a DC and an attack on read.
    */
   ability?: string
+  /**
+   * The casting class whose feature grants it, by id (MYDND-401): a Cleric
+   * domain's spells cast off Wisdom whatever the first class is. Only on a
+   * character with more than one casting class.
+   */
+  class_id?: string
   /**
    * How it is cast, when that is not with a slot (MYDND-283): an innate
    * grant's "Cast only as a Ritual" or "Costs 1 Focus Point".
@@ -267,6 +288,8 @@ export interface SheetFreeCast {
   uses: number | null
   /** `long_rest`, `short_rest`, or null. */
   resets: string | null
+  /** The casting class whose feature it is (MYDND-401), as `SheetGrantedSpell.class_id`. */
+  class_id?: string
 }
 
 /**
@@ -367,6 +390,12 @@ export interface Sheet {
   skills: SheetSkill[]
   passives: SheetPassives
   spellcasting: SheetSpellcasting | null
+  /**
+   * Every casting class's line, in class order (MYDND-401). Only on a Vault
+   * character with more than one: `spellcasting` is the first of them, and the
+   * whole answer for everybody else.
+   */
+  casting_classes?: SheetClassCasting[]
   attacks: SheetAttack[]
   feature_dice: SheetFeatureDie[]
   spells: SheetSpellLevel[]
@@ -413,10 +442,17 @@ export interface Sheet {
    */
   spell_slots?: Record<string, number>
   /**
+   * Which of `spell_slots` are Pact Magic's, `{3: 2}` (MYDND-401): the ones a
+   * Short Rest gives back. `spell_slots` still counts them, so a reader that
+   * does not know this key shows the same total. Written only when there are
+   * any. A Vault note projected before it counts both kinds together until its
+   * next rebuild; a D&D Beyond one works it out from its Warlock levels.
+   */
+  pact_slots?: Record<string, number>
+  /**
    * The slot ranks a short rest refills — every rank when Pact Magic is the
    * character's only source of slots, otherwise none (`pactOnlySlotRanks`).
-   * Spent slots are counted per rank, not per class, so a Warlock/Wizard's spent
-   * third-rank slots cannot be told apart and none come back.
+   * The whole answer until `pact_slots`, and kept for a reader without it.
    */
   short_rest_slot_ranks?: number[]
   /** Vault characters only; see `SheetGrantedSpell`. */
@@ -455,6 +491,12 @@ export interface Sheet {
    * gate, so an unattuned ring grants nothing here as it adds nothing to AC.
    */
   worn_defenses?: SheetDefense[]
+  /**
+   * The category of the armour worn, for an effect that asks (MYDND-438). Laid
+   * over on every read like `worn_defenses`, never in the fence. Null is none;
+   * absent is a sheet nobody has laid the loadout over, so not known.
+   */
+  worn_armor?: 'light' | 'medium' | 'heavy' | null
   /**
    * A Vault character's baked effects that the sheet reads at render (MYDND-48):
    * those that switch on and off (Rage) and those that grant a defence. Feat

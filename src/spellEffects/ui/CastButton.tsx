@@ -4,27 +4,34 @@
 import { useEffect, useRef, useState } from 'react'
 import { Notice } from 'obsidian'
 
-import type { CastCost } from '../../characterModel'
+import { rollParts, rollText, type CastCost } from '../../characterModel'
 import type { RollContext } from '../../dice/host'
 import { useRoll, useRollMode } from '../../dice/host'
 import { useObsidian, MenuButton, type MenuEntry, usePopup } from '../../platform/host'
 import { attackCount } from '../model/attack'
 import { spellAnimation, type SpellAnimation } from '../model/animation'
-import { areaEffectFor, defaultAreaLook, isPersistentDuration, type AreaLook } from '../model/area'
+import { areaEffectFor, defaultAreaLook, followsCaster, isPersistentDuration, type AreaLook } from '../model/area'
 import type { SpellConditionSpec } from '../model/condition'
+import { featIgnoresCover, spellIgnoresCover } from '../model/cover'
 import { spellPull } from '../model/push'
+import { targetsAt } from '../model/targets'
+import { laterLine, placesNothing } from '../model/areaTiming'
 import { aimArea, readSpellCastInfo, type AreaPlacementResult } from '../obsidian/areaBridge'
 import { aimSpell, playAura, type ReadyAim } from '../obsidian/bridge'
+import { aimCounterspell } from '../obsidian/counterspell'
 import { canDrawFx } from '../obsidian/pixiFx'
 import { effectKey, type SceneEffect } from '../model/sceneEffect'
 import { hasOpenMap } from '../obsidian/scene'
 import { executeAimedCast } from './aimedCast'
 import { executeAreaCast, placementPrompt, type AreaAiming } from './areaCast'
 import { AreaMenuPanel, TargetMenuPanel } from './castMenus'
-import type { Aiming, CastOption } from './castOptions'
+import { isAimed, refusalOf, wantedPicks, type Aiming, type CastOption } from './castOptions'
+import { costWhenCountered, resolveCounterspell } from './counterspell'
 import { useEffectFor, useSceneEffects } from './EffectPicker'
+import { useAwaitPick } from './MapPicks'
 import { useReactionHost } from './ReactionPrompt'
 import { useSpellAnimations } from './SpellAnimations'
+import { reported } from '../../platform'
 
 export { castOptions, type CastOption } from './castOptions'
 
@@ -79,8 +86,26 @@ export { castOptions, type CastOption } from './castOptions'
  * What it draws is the character's choice for this row (`EffectPicker`), or
  * the bolt `boltOf` gives the nine, so any spell a player gives an effect asks
  * who at. Thorn Whip pulls on a hit, as Repelling Blast pushes; Lightning Lure
- * and Grasp of Hadar pull on a failed save, which is not rolled here, so that
- * switch starts off and the GM turns it on.
+ * pulls on the failed save its cast rolls (MYDND-413), so it has no switch.
+ *
+ * ## A smite adds to a hit already rolled (MYDND-417)
+ *
+ * It asks who was hit and takes its dice off that token, with no attack of its
+ * own. No roll here knows whether that hit was critical, so the list has a
+ * switch for it, off until pressed.
+ *
+ * ## Several targets, each with its own save (MYDND-419)
+ *
+ * Where the note has more than one target at this rank (Chain Lightning's bolts,
+ * Hold Person upcast), it asks for one after another. A token is asked for once,
+ * and one standing too far from the others is refused; the player may stop with
+ * fewer. It is still one cast: one slot, one roll of damage, a save each.
+ *
+ * ## It can be countered (MYDND-409)
+ *
+ * With an opponent that has Counterspell within 60 feet on the map, every cast
+ * stops at `unlessCountered` first: the GM is asked, and the slot is spent only
+ * once nobody counters it or the character's save holds.
  */
 
 export function CastButton({
@@ -108,8 +133,8 @@ export function CastButton({
   character?: RollContext | null
   /** The spell's range as its note writes it, to mark a target beyond it. */
   range?: string | null
-  /** The caster's spell attack, without which a spell cannot roll to hit. */
-  attack?: { bonus: number; characterLevel: number } | null
+  /** The caster's spell attack, without which a spell cannot roll to hit; `class` is whose spell it is, if a class's. */
+  attack?: { bonus: number; characterLevel: number; class?: string } | null
   /** How far a hit pushes (Repelling Blast), or null for a spell that does not. */
   pushFeet?: number | null
   /** The spell note's vault path, read on demand for area & save spells (MYDND-322). */
@@ -128,11 +153,13 @@ export function CastButton({
   const [areaAiming, setAreaAiming] = useState<AreaAiming | null>(null)
   // Attacks are rolled one after another; a second cast must not start among them.
   const [firing, setFiring] = useState(false)
-  const attackMode = useRollMode({ kind: 'attack' })?.mode ?? null
-  const { assigned, applyVitalsCondition } = useSceneEffects()
-  const { askReaction } = useReactionHost()
+  const attackMode = useRollMode({ kind: 'attack', spell: { class: attack?.class ?? null } })?.mode ?? null
+  const { assigned, applyVitalsCondition, applyVitalsDamage, feats = [] } = useSceneEffects()
+  const { askReaction, askCounterspell } = useReactionHost()
+  const conMode = useRollMode({ kind: 'save', ability: 'CON' })?.mode ?? null
   const effect = useEffectFor('spell', name)
   const animates = useSpellAnimations()
+  const awaitPick = useAwaitPick()
   const pull = spellPull(name)
 
   // Answering from the list pays, and paying disables this button in the very
@@ -148,20 +175,49 @@ export function CastButton({
     if (!activeElement || activeElement === body) el.focus()
   }, [busy, firing, triggerRef])
 
-  const commit = (option: CastOption, play?: () => Promise<void> | void | null): void => {
+  /**
+   * Casts, unless somebody on the map counters it first. Nothing is paid until
+   * `go`, which runs at once where nobody near could. `undo` takes back what a
+   * cast that never happened has already put on the map.
+   */
+  const unlessCountered = (option: CastOption, go: () => void, undo?: () => void): void => {
+    const aim = askCounterspell ? aimCounterspell(app, character) : null
+    if (!aim || !askCounterspell) {
+      go()
+      return
+    }
+    setFiring(true)
+    void resolveCounterspell({ aim, spell: name, cost: option.cost, character, ask: askCounterspell, roll, mode: conMode })
+      // A scene that will not answer must not stop the cast.
+      .catch(() => 'none' as const)
+      .then(outcome => {
+        setFiring(false)
+        if (outcome === 'none') {
+          go()
+          return
+        }
+        undo?.()
+        const owed = outcome === 'countered' ? costWhenCountered(option.cost) : null
+        if (owed) onCast(owed)
+      })
+  }
+
+  const commit = (option: CastOption, play?: () => Promise<void> | void | null): void =>
+    unlessCountered(option, () => payAndPlay(option, play))
+
+  const payAndPlay = (option: CastOption, play?: () => Promise<void> | void | null): void => {
     onCast(option.cost)
     const played = play?.()
     const finish = (): void => {
       if (option.roll) {
-        const r = option.roll
-        void roll(
-          r.formula,
-          `${name} ${r.kind === 'heal' ? 'healing' : 'damage'}`,
-          character,
-          undefined,
-          // A heal is not damage: a damage-scoped effect must not reach it.
-          r.kind === 'damage' ? 'damage' : null,
-          r.damageType,
+        const { kind } = option.roll
+        const what = kind === 'heal' ? 'healing' : 'damage'
+        // One after another, as the dice land on the map: two kinds of damage are two rolls (MYDND-441).
+        void rollParts(option.roll).reduce<Promise<unknown>>(
+          (before, part, i) =>
+            // A heal is not damage: a damage-scoped effect must not reach it.
+            before.then(() => roll(part.formula, `${name} ${i === 0 ? what : 'extra damage'}`, character, undefined, kind === 'damage' ? 'damage' : null, part.type)),
+          Promise.resolve(),
         )
       } else {
         // Said, because a cast that rolls nothing and needs no concentration
@@ -175,24 +231,29 @@ export function CastButton({
     else finish()
   }
 
-  const castSingleTarget = (option: CastOption, conditionSpec: SpellConditionSpec | null = null, drawn: SceneEffect | null = effect): void => {
+  const castSingleTarget = (option: CastOption, conditionSpec: SpellConditionSpec | null = null, drawn: SceneEffect | null = effect, note: string | null = null): void => {
     const aim = aimSpell(app, character, drawn, range, {
       allowNoEffect: conditionSpec !== null,
       syncVitals: applyVitalsCondition,
+      syncDamage: applyVitalsDamage,
     })
     if (aim.kind === 'ready') {
       const attacks = attack ? attackCount(name, option.rank, attack.characterLevel) : null
+      const saving = attacks === null && conditionSpec?.targets ? targetsAt(conditionSpec.targets, option.rank) : 1
       setAreaAiming(null)
       setAiming({
         option,
         aim,
         attacks,
+        several: saving > 1 ? saving : null,
         picks: [],
-        pushing: pushFeet !== null,
+        pushing: pushFeet !== null || conditionSpec?.push !== undefined,
+        critical: false,
         pulling: pull?.on === 'hit',
         condition: conditionSpec,
         applyingCondition: conditionSpec !== null,
         chosenCondition: conditionSpec?.choices?.[0] ?? null,
+        cover: (note !== null && spellIgnoresCover(note)) || featIgnoresCover(feats, attacks !== null ? 'spell' : null) ? 'none' : 'map',
       })
       if (!open) toggle()
       return
@@ -240,7 +301,16 @@ export function CastButton({
             return
           }
           const fallback: SceneEffect = effect ?? { delivery: 'beam', ...defaultAreaLook([animation?.type ?? 'force']) }
-          castSingleTarget(option, condition, animation ? { ...fallback, fx: { type: animation.type, types: animation.types } } : effect)
+          castSingleTarget(option, condition, animation ? { ...fallback, fx: { type: animation.type, types: animation.types } } : effect, note)
+          return
+        }
+        // A glyph waits (MYDND-418), and a breath is another action's (MYDND-440): there is no area to place yet.
+        const { later } = area
+        if (later && placesNothing(later)) {
+          unlessCountered(option, () => {
+            onCast(option.cost)
+            new Notice(`${name}: nothing lands yet. ${laterLine(later, saveDc, option.roll?.kind === 'damage' ? rollText(option.roll) : null)}`)
+          })
           return
         }
         const look: AreaLook = areaEffectFor(assigned, name, damageTypes)
@@ -251,6 +321,8 @@ export function CastButton({
           animation ? { ...look, fx: { type: animation.type, types: animation.types } } : look,
           range,
           applyVitalsCondition,
+          applyVitalsDamage,
+          followsCaster(area, duration),
         )
         if (areaAim.kind === 'ready') {
           setAiming(null)
@@ -262,6 +334,8 @@ export function CastButton({
             pushing: area.pushFeet !== null,
             applyingCondition: area.conditions.length > 0,
             chosenCondition: area.conditionChoices?.[0] ?? null,
+            includeCaster: false,
+            cover: note !== null && spellIgnoresCover(note) ? 'none' : 'map',
           })
           if (!open) toggle()
           return
@@ -276,25 +350,30 @@ export function CastButton({
     castSingleTarget(option)
   }
 
-  const runArea = (current: AreaAiming, placement: AreaPlacementResult): void => {
+  const runArea = (current: AreaAiming, placement: AreaPlacementResult): void =>
+    unlessCountered(current.option, () => payAndResolve(current, placement), placement.remove)
+
+  const payAndResolve = (current: AreaAiming, placement: AreaPlacementResult): void => {
     onCast(current.option.cost)
     setFiring(true)
     void executeAreaCast({ name, current, placement, saveDc, character, roll })
       // Said, because the slot is already spent: a silent stop would read as nothing having happened.
-      .catch(() => new Notice(`${name} stopped partway: check the map and the hit points.`))
+      .catch((error: unknown) => new Notice(reported('33RFMK', `${name} stopped partway: check the map and the hit points.`, error)))
       .finally(() => setFiring(false))
   }
 
   const placeAreaOnMap = (current: AreaAiming): void => {
     const prompt = new Notice(placementPrompt(name, current.area), 0)
-    current.aim.placeOnMap({
-      keep: current.keep,
-      onConfirm: placement => {
-        prompt.hide()
-        runArea(current, placement)
-      },
-      onCancel: () => prompt.hide(),
-    })
+    awaitPick(
+      current.aim.placeOnMap({
+        keep: current.keep,
+        onConfirm: placement => {
+          prompt.hide()
+          runArea(current, placement)
+        },
+        onCancel: () => prompt.hide(),
+      }),
+    )
   }
 
   const play = (aim: ReadyAim, targetId: string, miss = false): Promise<void> | null => {
@@ -303,7 +382,7 @@ export function CastButton({
     return bolt
   }
 
-  const fire = (current: Aiming, picks: readonly string[]): void => {
+  const fire = (current: Aiming, picks: readonly string[]): void => unlessCountered(current.option, () => {
     executeAimedCast({
       name,
       aiming: current,
@@ -318,36 +397,52 @@ export function CastButton({
       roll,
       onCast,
       setFiring,
-      commit,
+      commit: payAndPlay,
       play,
       askReaction,
     })
-  }
+  })
 
   /** One more target chosen: either the last one, or on to the next. */
   const choose = (current: Aiming, targetId: string): void => {
-    const picks = [...current.picks, targetId]
-    if (picks.length >= (current.attacks ?? 1)) fire(current, picks)
-    else setAiming({ ...current, picks })
+    const next = { ...current, picks: [...current.picks, targetId] }
+    if (isAimed(next)) fire(current, next.picks)
+    else setAiming(next)
   }
 
   /**
-   * Chooses on the map, one attack at a time. Escape drops the whole cast. The
-   * prompt is a notice that stays until the pick ends, either way.
+   * Chooses on the map, one attack or target at a time. Escape drops the whole
+   * cast; Enter casts a spell of several targets at those it has. The prompt is a
+   * notice that stays until the pick ends, either way.
    */
   const pickOnMap = (current: Aiming): void => {
-    const total = current.attacks ?? 1
-    const which = total > 1 ? ` (${current.picks.length + 1} of ${total})` : ''
-    const prompt = new Notice(`${name}: click the target on the map${which}. Esc to stop.`, 0)
-    current.aim.pickOnMap(
+    const { picks, several, aim } = current
+    const total = wantedPicks(current)
+    const which = total > 1 ? ` (${picks.length + 1} of ${total})` : ''
+    const mayStop = several !== null && picks.length > 0
+    const prompt = new Notice(`${name}: click the target on the map${which}. ${mayStop ? `Enter to cast at the ${picks.length} chosen, ` : ''}Esc to stop.`, 0)
+    const stop = aim.pickOnMap(
       id => {
         prompt.hide()
-        const picks = [...current.picks, id]
-        if (picks.length >= total) fire(current, picks)
-        else pickOnMap({ ...current, picks })
+        const refused = refusalOf(current, id)
+        if (refused !== null) {
+          new Notice(`${name}: ${aim.targets.find(t => t.id === id)?.label ?? 'that token'} is ${refused}.`)
+          pickOnMap(current)
+          return
+        }
+        const next = { ...current, picks: [...picks, id] }
+        if (isAimed(next)) fire(current, next.picks)
+        else pickOnMap(next)
       },
       () => prompt.hide(),
+      mayStop
+        ? () => {
+            prompt.hide()
+            fire(current, picks)
+          }
+        : undefined,
     )
+    awaitPick(stop)
   }
 
   if (options.length === 0) {
@@ -365,7 +460,7 @@ export function CastButton({
         ref={triggerRef}
         type="button"
         disabled={busy || firing}
-        title={first.roll ? `${first.label} — rolls ${first.roll.formula}` : first.label}
+        title={first.roll ? `${first.label} — rolls ${rollText(first.roll)}` : first.label}
         aria-label={`Cast ${name}`}
         aria-expanded={open}
         onClick={() => (open ? close() : cast(first))}

@@ -5,7 +5,7 @@ import { useState } from 'react'
 
 import { useCompendium } from '../../../compendium/host'
 import { describeImport, IMPORT_CATEGORIES, type ImportProgress, type ImportReport } from '../../../importers'
-import { PLUGIN_TITLE } from '../../../platform'
+import { PLUGIN_TITLE, reasonOf, reported } from '../../../platform'
 import { useFiveEToolsImport } from '../context'
 import { useNativeSettings } from './native'
 import { Problem, Section } from './primitives'
@@ -67,7 +67,7 @@ export function FiveEToolsSection({ narrow }: { narrow: boolean }) {
     try {
       setReport(await importer(path.trim(), isFile ? category : undefined, setProgress))
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause))
+      setError(reported('GBQ8Q4', reasonOf(cause), cause))
     } finally {
       setBusy(false)
       setProgress(null)

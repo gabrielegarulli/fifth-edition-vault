@@ -11,9 +11,9 @@ duration: Instantaneous
 concentration: false
 ritual: false
 damage_types:
+  - fire
   - acid
   - cold
-  - fire
   - lightning
   - poison
 damage_dice: 12d6

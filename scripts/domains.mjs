@@ -7,6 +7,7 @@
 export const ORDER = [
   ['derive'],
   ['platform'],
+  ['campaign'],
   ['compendium'],
   ['importers'],
   ['dice'],

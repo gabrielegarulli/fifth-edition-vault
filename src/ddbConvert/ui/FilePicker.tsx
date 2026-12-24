@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from 'react'
 
-import { PUBLIC_REPO } from '../../platform'
+import { PUBLIC_REPO, reasonOf, reported } from '../../platform'
 import { readDdbFile, type DdbFile } from '../model/file'
 
 /**
@@ -39,7 +39,7 @@ export function FilePicker({
     try {
       onFile(readDdbFile(await picked.text()))
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(reported('94VWZM', reasonOf(err), err))
     } finally {
       setReading(false)
       // The same file picked again must fire `change` again.

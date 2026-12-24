@@ -9,7 +9,7 @@ import { useCompendium } from '../../compendium/host'
 import type { FenceFeature, LineageFence, SubclassRow } from '../../compendium'
 import { byFeatName } from '../../compendium'
 import type { Sheet, VaultCharacterJson } from '../../characterModel'
-import { useDetails, useCatalogRows, Markdown } from '../../platform/host'
+import { useDetails, useCatalogRows, Markdown, ReadFailed } from '../../platform/host'
 import { additionalSpellsKey, featureSources, picksAt, featureId, followedChoices } from '../../characterModel'
 import {
   additionalSpellsPlacement,
@@ -171,13 +171,15 @@ export function FeatureList({
 
   const classIds = sources.classes.filter(s => s.kind === 'class').map(s => s.id)
   const subclassIds = sources.classes.filter(s => s.kind === 'subclass').map(s => s.id)
-  const { details: classDetails } = useDetails(compendium.classes, classIds)
-  const { details: subclassDetails } = useDetails(compendium.subclasses, subclassIds)
-  const { details: speciesDetails } = useDetails(compendium.species, sources.species ? [sources.species.id] : [])
-  const { details: featDetails } = useDetails(
+  const { details: classDetails, error: classError } = useDetails(compendium.classes, classIds)
+  const { details: subclassDetails, error: subclassError } = useDetails(compendium.subclasses, subclassIds)
+  const { details: speciesDetails, error: speciesError } = useDetails(compendium.species, sources.species ? [sources.species.id] : [])
+  const { details: featDetails, error: featError } = useDetails(
     compendium.feats,
     sources.feats.map(f => f.id),
   )
+
+  const unread = [classError, subclassError, speciesError, featError].filter((e): e is string => e !== null)
 
   const feats = featLines(
     sheet,
@@ -199,6 +201,9 @@ export function FeatureList({
 
   return (
     <>
+      {unread.map(e => (
+        <ReadFailed key={e} error={e} />
+      ))}
       {sources.classes.map(src => {
         const detail = src.kind === 'class' ? classDetails.get(src.id) : subclassDetails.get(src.id)
         const row =
@@ -237,7 +242,11 @@ export function FeatureList({
             <div className="panel-container bg-background-secondary">
               {features.length === 0 ? (
                 <div className="px-2.5 py-1.5 text-faint">
-                  {detail === undefined ? 'Reading…' : 'No features in the note.'}
+                  {detail !== undefined
+                    ? 'No features in the note.'
+                    : (src.kind === 'class' ? classError : subclassError)
+                      ? 'The note could not be read.'
+                      : 'Reading…'}
                 </div>
               ) : (
                 features.map((f, i) => {

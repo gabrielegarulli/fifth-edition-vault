@@ -2,18 +2,21 @@
 
 import { Notice } from 'obsidian'
 
-import type { CastCost } from '../../characterModel'
+import { rollParts, type CastCost } from '../../characterModel'
 import type { RollContext, useRoll } from '../../dice/host'
 import { fireShots, volleyStaggerMs, volleySummary } from '../model/attack'
-import { pushLine, type spellPull } from '../model/push'
+import { chosenCover, saveBehindCover } from '../model/cover'
+import type { spellPull } from '../model/push'
 import { spellAttackKind } from '../model/reaction'
 import type { ReadyAim } from '../obsidian/bridge'
 import type { Aiming, CastOption } from './castOptions'
-import { activeConditionsOf, executeSingleTargetSaveCast } from './conditionCast'
+import { activeConditionsOf, executeSaveCast } from './conditionCast'
 import { makeReactionCheck, type useReactionHost } from './ReactionPrompt'
+import { rollTargetSave } from './rollTargetSave'
+import { reported } from '../../platform'
 
 /**
- * Every target is chosen: pay once, then play it, resolve a single-target save,
+ * Every target is chosen: pay once, then play it, resolve each target's save,
  * or fire its multi-attack volley.
  */
 export function executeAimedCast({
@@ -51,44 +54,37 @@ export function executeAimedCast({
   play: (aim: ReadyAim, targetId: string, miss?: boolean) => Promise<void> | null
   askReaction: ReturnType<typeof useReactionHost>['askReaction']
 }): void {
-  const { option, aim, attacks, pushing, pulling, condition, applyingCondition, chosenCondition } = aiming
+  const { option, aim, attacks, pushing, critical, pulling, condition, applyingCondition, chosenCondition, cover } = aiming
   const activeConditions = condition
     ? activeConditionsOf(condition.conditions, condition.choices, applyingCondition, chosenCondition)
     : []
 
   if (attacks === null || !attack) {
-    if (condition?.trigger === 'save' && condition.save) {
+    if ((condition?.trigger === 'save' && condition.save) || condition?.trigger === 'cast') {
       onCast(option.cost)
       setFiring(true)
-      void executeSingleTargetSaveCast({
+      void executeSaveCast({
         name,
         option,
         aim,
-        targetId: picks[0],
+        targetIds: picks,
         spec: condition,
         activeConditions,
         saveDc,
         character,
         roll,
         play,
+        pull: pull?.on === 'save' ? pull : null,
+        pushing,
+        critical,
+        cover,
       })
         // Said, because the slot is already spent: a silent stop would read as nothing having happened.
-        .catch(() => new Notice(`${name} stopped partway: check the map, the hit points and the conditions.`))
+        .catch((error: unknown) => new Notice(reported('N57B58', `${name} stopped partway: check the map, the hit points and the conditions.`, error)))
         .finally(() => setFiring(false))
       return
     }
-    commit(option, () => {
-      const landed = play(aim, picks[0])
-      // A pull on a failed save: the GM said it failed, so it moves once the effect lands.
-      if (pull && pulling) {
-        const label = aim.targets.find(t => t.id === picks[0])?.label ?? 'The target'
-        void Promise.resolve(landed).then(() => {
-          const moved = aim.pull(picks[0], pull.feet)
-          new Notice(moved ? pushLine(label, moved, true) : `${label} could not be moved.`)
-        })
-      }
-      return landed
-    })
+    commit(option, () => play(aim, picks[0]))
     return
   }
 
@@ -107,18 +103,19 @@ export function executeAimedCast({
       id,
       label: aim.targets.find(t => t.id === id)?.label ?? 'the target',
       ac: aim.acOf(id),
+      cover: chosenCover(cover, aim.coverOf(id)),
     })),
-    damage: damage ? [{ formula: damage.formula, type: damage.damageType ?? null }] : [],
+    damage: damage ? rollParts(damage) : [],
     attackKind: spellAttackKind(name, range),
     attack: label => roll(attack.bonus, label, character, modifiers, 'attack', null),
     rollDamage: (formula, label, type) => roll(formula, label, character, undefined, 'damage', type),
     play: (id, miss) => beam(id, miss),
-    hurt: (id, amount, type) => aim.hurt(id, amount, type),
+    hurt: (id, strikes) => aim.hurt(id, strikes),
     push:
       pushing && pushFeet !== null
         ? id => aim.push(id, pushFeet)
         : pulling && pull
-          ? id => aim.pull(id, pull.feet)
+          ? id => aim.pull(id, pull.feet, pull.ignoresSize)
           : undefined,
     pull: !(pushing && pushFeet !== null) && pulling && pull !== null,
     condition:
@@ -128,15 +125,14 @@ export function executeAimedCast({
             save: condition?.save ? { ability: condition.save, dc: saveDc } : null,
           }
         : null,
-    saveModOf: (id, ability) => aim.saveModOf(id, ability),
-    rollSave: (target, ability, dc) =>
-      roll(target.saveMod, `${target.label} ${ability} save (DC ${dc})`, { name: target.label }, undefined, 'save', null),
+    saveOf: async (id, ability) => saveBehindCover(await aim.saveOf(id, ability, true), ability, chosenCover(cover, aim.coverOf(id))),
+    rollSave: (target, ability, dc) => rollTargetSave(roll, target, ability, dc),
     inflict: (id, conds) => aim.inflict(id, conds),
     react: makeReactionCheck({ aim, attackName: name, askReaction }),
     staggerMs: volleyStaggerMs(),
     wait: ms => new Promise(resolve => window.setTimeout(resolve, ms)),
   })
     .then(volley => new Notice(volleySummary(name, volley)))
-    .catch(() => new Notice(`${name} stopped partway: check the map, the hit points and the conditions.`))
+    .catch((error: unknown) => new Notice(reported('69SRGA', `${name} stopped partway: check the map, the hit points and the conditions.`, error)))
     .finally(() => setFiring(false))
 }

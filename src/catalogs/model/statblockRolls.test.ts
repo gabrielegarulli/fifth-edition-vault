@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { actionRolls, initiativeMod } from './statblockRolls'
+import { actionRolls } from './statblockRolls'
 import { isRollable, parseFormula } from '../../dice/model/groups'
 
 /**
@@ -136,27 +136,5 @@ describe('actionRolls — damage', () => {
     ]) {
       for (const d of actionRolls(desc).damage) expect(isRollable(d.formula)).toBe(true)
     }
-  })
-})
-
-describe('initiativeMod', () => {
-  it('takes the modifier and never the bracketed passive score', () => {
-    // `+7 (17)` is a +7 modifier and a passive 17. Reading the 17 would roll
-    // `1d20+17` for a creature with +7 — ten points out, and plausible.
-    expect(initiativeMod('+7 (17)')).toBe(7)
-  })
-
-  it('reads the negative form, which 31 notes carry', () => {
-    expect(initiativeMod('-2 (8)')).toBe(-2)
-  })
-
-  it('passes a plain number through', () => {
-    expect(initiativeMod(3)).toBe(3)
-  })
-
-  it('refuses rather than guessing', () => {
-    expect(initiativeMod(undefined)).toBeNull()
-    expect(initiativeMod('')).toBeNull()
-    expect(initiativeMod('varies')).toBeNull()
   })
 })

@@ -1,8 +1,9 @@
 import { useCallback, useMemo, useState } from 'react'
 
 import { sourceLabel } from '../../../compendium'
-import { useSourcesOff, type FacetSet } from '../../../platform/host'
+import { type FacetSet } from '../../../platform/host'
 import type { ActiveFilter } from '../RailFilters'
+import { useSourcesOff } from '../../../campaign/host'
 
 /** A Source facet, and the one chip that says what it is doing. */
 export interface SourceFacet extends FacetSet {

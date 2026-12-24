@@ -1,8 +1,8 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { App as ObsidianApp } from 'obsidian'
 
-import { levelItems, OPTIONAL_STYLE_ID_PREFIX, type ClassContext, type OptionalFeatureEntry } from '../../model/choices'
+import { featOffers, levelItems, OPTIONAL_STYLE_ID_PREFIX, type ClassContext, type OptionalFeatureEntry } from '../../model/choices'
 import { FIGHTER, ROGUE, WARLOCK, row } from '../../model/choices/__fixtures__/classes'
 import { blankDraft, withClass, withFeatureChoice, withLevel, withSubclass, type BuilderDraft } from '../../model/draft'
 import type { ClassFence, FeatRow, OptionalFeatureFence, OptionalFeatureRow, SpellRow, SubclassFence } from '../../../compendium'
@@ -40,8 +40,8 @@ const fence = (name: string, features: ClassFence['features']): ClassFence => ({
   features,
 })
 
-const feat = (id: string, name: string, kind: FeatRow['kind']): FeatRow =>
-  ({ id, name, kind, source: 'XPHB', path: `feats/${id}.md`, prerequisite: null, prerequisiteClass: null, abilities: [], tags: [], aliases: [] }) as unknown as FeatRow
+const feat = (id: string, name: string, kind: FeatRow['kind'], prerequisite: string | null = null): FeatRow =>
+  ({ id, name, kind, source: 'XPHB', path: `feats/${id}.md`, prerequisite, prerequisiteClass: null, abilities: [], tags: [], aliases: [] }) as unknown as FeatRow
 
 const spell = (name: string, level: number): SpellRow =>
   ({ id: name.toLowerCase().replace(/\s+/g, '-'), name, level, school: 'Necromancy', ritual: false, classes: ['Warlock'], path: `spells/${name}.md` }) as unknown as SpellRow
@@ -97,6 +97,7 @@ function mount({ id, fence, level, sub, draft: transform, props = {} }: Mount) {
     feats: [],
     featData: [],
     scores: {},
+    featOffers: featOffers(draft, { contexts: ctx, race: null, feats: props.featData ?? [] }, { species: [], feats: [] }),
     skillSources: {},
     masteryCount: 0,
     masteryWeapons: [],
@@ -142,6 +143,33 @@ describe('the Features step, for the pickers no page test reaches', () => {
     expect(answer('barbarian:3:primal-knowledge')).toEqual(['stealth'])
   })
 
+  // MYDND-401: "one of your known Warlock cantrips", not a Sorcerer's.
+  it('InvocationsPicker: a cantrip another class knows is not one the Warlock knows', () => {
+    const blast = { name: 'Agonizing Blast', cantripNote: 'Warlock Cantrip That Deals Damage', repeatable: true }
+    const bolt = { ...spell('Eldritch Blast', 0), damageTypes: ['force'], damageDice: '1d10' } as unknown as SpellRow
+    const open = (cls: string) =>
+      mount({
+        id: 'warlock',
+        fence: { ...WARLOCK, features: [{ name: 'Eldritch Invocations', level: 1, choices: { type: 'invocations', options: [blast] } }] },
+        level: 2,
+        draft: d => ({
+          ...withFeatureChoice(d, 'warlock:1:eldritch-invocations', {
+            type: 'invocations',
+            invocations: [{ ...blast, target: { kind: 'cantrip', id: bolt.id, name: bolt.name } }],
+          }),
+          spells: { cantrips: [{ id: bolt.id, name: bolt.name, source: null, level: 0, class: cls }], known: [] },
+        }),
+        props: { invocationCount: () => 1, spellsFor: () => [bolt], spells: [bolt] },
+      })
+    const hint = /^Learn Eldritch Blast on the Spells step/
+    open('sorcerer')
+    expect(screen.getByText(hint)).toBeTruthy()
+    cleanup()
+    open('warlock')
+    expect(screen.getByRole('combobox', { name: /Cantrip for invocation 1/ })).toBeTruthy()
+    expect(screen.queryByText(hint)).toBeNull()
+  })
+
   it('ExpertisePicker: offers only skills already held, stores them as an expertise answer', () => {
     const { answer } = mount({
       id: 'rogue',
@@ -155,7 +183,7 @@ describe('the Features step, for the pickers no page test reaches', () => {
     expect(answer('rogue:1:expertise')).toEqual({ type: 'expertise', skills: ['stealth'] })
   })
 
-  it('BoonPicker: offers epic boons and no other feat, stores the boon', () => {
+  it('BoonPicker: offers epic boons first, then any other feat, and stores each as what it is (MYDND-402)', () => {
     const { answer } = mount({
       id: 'fighter',
       fence: fence('Fighter', [{ name: 'Epic Boon', level: 19, choices: { type: 'boon' } }]),
@@ -168,14 +196,57 @@ describe('the Features step, for the pickers no page test reaches', () => {
         ],
       },
     })
-    expect(offered('Epic boon')).toEqual(['Boon of Fortitude', 'Boon of Speed'])
-    pick('Epic boon', 'boon-of-speed')
+    expect(offered('Epic Boon or feat')).toEqual(['Boon of Fortitude', 'Boon of Speed', 'Alert'])
+    pick('Epic Boon or feat', 'boon-of-speed')
     expect(answer('fighter:19:epic-boon')).toEqual({
       type: 'boon',
       featId: 'boon-of-speed',
       featName: 'Boon of Speed',
       featSource: 'XPHB',
     })
+    // An ordinary feat is stored as one: the bake reads its own choices off that.
+    pick('Epic Boon or feat', 'alert')
+    expect(answer('fighter:19:epic-boon')).toMatchObject({ type: 'feat', featId: 'alert' })
+    fireEvent.click(screen.getByRole('button', { name: 'Ability scores' }))
+    expect(answer('fighter:19:epic-boon')).toEqual({ type: 'score', first: null, second: null })
+  })
+
+  const ASI = 'fighter:4:ability-score-improvement'
+  const asiAt = (level: number, feats: FeatRow[], { extra = [] as NonNullable<ClassFence['features']>, over = {} as Partial<BuilderDraft>, picked = null as FeatRow | null } = {}) =>
+    mount({
+      id: 'fighter',
+      fence: fence('Fighter', [...extra, { name: 'Ability Score Improvement', level: 4, choices: { type: 'asi' } }]),
+      level,
+      draft: d => withFeatureChoice({ ...d, ...over }, ASI, { type: 'feat', featId: picked?.id ?? null, featName: picked?.name ?? null }),
+      props: { feats },
+    })
+
+  it('AsiPicker: offers a boon only at level 19, and a Fighting Style only with the feature (MYDND-402)', () => {
+    const feats = [
+      feat('alert', 'Alert', 'origin'),
+      feat('boon-of-speed', 'Boon of Speed', 'epic_boon'),
+      feat('archery', 'Archery', 'fighting_style'),
+    ]
+    asiAt(18, feats)
+    expect(offered('Feat')).toEqual(['Alert'])
+    cleanup()
+    const { answer } = asiAt(19, feats, { extra: [{ name: 'Fighting Style', level: 1 }] })
+    expect(offered('Feat')).toEqual(['Alert', 'Archery', 'Boon of Speed'])
+    pick('Feat', 'boon-of-speed')
+    expect(answer(ASI)).toMatchObject({ type: 'feat', featId: 'boon-of-speed' })
+  })
+
+  it('AsiPicker: refuses a held feat, marks an unmet one without refusing it, and says why under the pick (MYDND-402)', () => {
+    const heavy = feat('heavy', 'Heavy Hitter', 'general', 'Level 8+')
+    const feats = [feat('alert', 'Alert', 'origin'), heavy]
+    const originFeat = { id: 'alert', name: 'Alert', source: 'XPHB' } as unknown as BuilderDraft['originFeat']
+    const { answer } = asiAt(4, feats, { over: { originFeat } })
+    expect(offered('Feat')).toEqual(['Alert (taken) (refused)', 'Heavy Hitter (prerequisite not met)'])
+    pick('Feat', 'heavy')
+    expect(answer(ASI)).toMatchObject({ featId: 'heavy' })
+    cleanup()
+    asiAt(4, feats, { picked: heavy })
+    expect(screen.getByText('Heavy Hitter: prerequisite not met. It needs Level 8 (you are level 4).')).toBeTruthy()
   })
 
   it('OptionalFeaturesPicker: one slot per option known, a later option waits, stores each pick with its text', () => {

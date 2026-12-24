@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Point, RawToken } from './beam'
-import { crosses, planPush, pushLine, spellPull, tooBigToPush, type RawWall } from './push'
+import { crosses, planPush, pushLine, spellPull, tooBigToPush, withinFeet, type RawWall } from './push'
 
 const CELL = 140
 const scale = { cell: CELL, feetPerCell: 5 }
@@ -252,9 +252,40 @@ describe('a pull (MYDND-319)', () => {
   })
 
   it('knows the spells that pull, and on what', () => {
-    expect(spellPull('Thorn Whip')).toEqual({ feet: 10, on: 'hit' })
-    expect(spellPull('lightning lure')).toEqual({ feet: 10, on: 'save' })
-    expect(spellPull('Grasp of Hadar')?.on).toBe('save')
+    // "if it is Large or smaller" on the one, no size at all on the other.
+    expect(spellPull('Thorn Whip')).toEqual({ feet: 10, on: 'hit', ignoresSize: false })
+    expect(spellPull('lightning lure')).toEqual({ feet: 10, on: 'save', ignoresSize: true, hurtsWithin: 5 })
+    // An invocation, so never a spell's name (MYDND-398).
+    expect(spellPull('Grasp of Hadar')).toBeNull()
     expect(spellPull('Eldritch Blast')).toBeNull()
+  })
+})
+
+describe('standing within 5 feet (MYDND-413)', () => {
+  const me = { x: 0, y: 0 }
+  const within = (other: RawToken, from: RawToken = me, hex = false) => withinFeet(from, other, 5, scale, hex)
+
+  it('is beside it, corner to corner too, and not one square off', () => {
+    expect(within({ x: CELL, y: 0 })).toBe(true)
+    expect(within({ x: CELL, y: -CELL })).toBe(true)
+    expect(within({ x: 2 * CELL, y: 0 })).toBe(false)
+    expect(within({ x: CELL, y: 2 * CELL })).toBe(false)
+  })
+
+  it('measures from the footprints, not the centres', () => {
+    // 3x3 tokens reach a square and a half from their centres.
+    expect(within({ x: 2 * CELL, y: 0, size: 2 })).toBe(true)
+    expect(within({ x: 3 * CELL, y: 3 * CELL, size: 2 }, { ...me, size: 2 })).toBe(true)
+    expect(within({ x: 3 * CELL, y: 0, size: 2 })).toBe(false)
+  })
+
+  it('does not take the second ring of hexes, which sits closer than two squares', () => {
+    const ring2 = { x: 0, y: 1.73 * CELL }
+    expect(within({ x: CELL / 2, y: 0.866 * CELL }, me, true)).toBe(true)
+    expect(within(ring2, me, true)).toBe(false)
+  })
+
+  it('is false for a token with no place', () => {
+    expect(within({})).toBe(false)
   })
 })

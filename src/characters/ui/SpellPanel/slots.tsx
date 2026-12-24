@@ -1,6 +1,6 @@
 import { LEVEL_LABEL } from '@vault/derive/spellUtils.js'
 
-import { slotTable } from '../../../characterModel'
+import { slotCounts, slotTable } from '../../../characterModel'
 import { Block, LABEL } from '../CharacterSheet'
 
 import type { SpellPanelProps } from './types'
@@ -72,27 +72,34 @@ export function Pips({
  * (MYDND-53). The pips used to sit in each rank's heading, which spread the one
  * thing read before casting across the whole tab; here they are one glance, and
  * each level card says how many of its own are left.
+ *
+ * A multiclass Warlock's pact slots have a tile of their own (MYDND-401): a
+ * Short Rest brings back those and not the ordinary ones beside them.
  */
 export function SlotTiles(props: SpellPanelProps) {
-  const max = slotTable(props.sheet)?.max ?? []
-  const ranks = max.map((m, i) => ({ rank: i + 1, max: m })).filter(r => r.max > 0)
-  if (ranks.length === 0) return null
+  const counts = slotCounts(slotTable(props.sheet), props.vitals)
+  if (counts.length === 0) return null
+  // Named only beside ordinary slots: a Warlock's are the only ones there are.
+  const mixed = counts.some(c => !c.pact)
   return (
     <Block title="Slots" hint="filled = available">
       <div className="flex flex-wrap gap-1.5">
-        {ranks.map(({ rank, max: m }) => (
+        {counts.map(({ rank, max, left, pact }) => (
           <div
-            key={rank}
+            key={`${rank}${pact ? '-pact' : ''}`}
             className="flex flex-col gap-1.5 rounded-obs-m border border-background-modifier-border bg-background-secondary px-2.5 py-1.5"
           >
-            <span className={`${LABEL} font-mono`}>{ORDINAL[rank]}</span>
+            <span className={`${LABEL} font-mono`}>
+              {ORDINAL[rank]}
+              {pact && mixed ? ' · Pact' : ''}
+            </span>
             <Pips
-              max={m}
-              used={props.vitals.spellSlotsUsed[String(rank)] ?? 0}
-              label={`${LEVEL_LABEL(rank)} slot`}
+              max={max}
+              used={max - left}
+              label={`${LEVEL_LABEL(rank)} ${pact && mixed ? 'Pact ' : ''}slot`}
               busy={props.busy}
-              onSpend={() => props.actions.spendSlot(rank, m)}
-              onRefund={() => props.actions.refundSlot(rank)}
+              onSpend={() => (pact ? props.actions.spendPact(pact) : props.actions.spendSlot(rank, max))}
+              onRefund={() => (pact ? props.actions.refundPact(pact) : props.actions.refundSlot(rank))}
               showCount={false}
             />
           </div>

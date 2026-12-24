@@ -92,6 +92,14 @@ export interface TokenArtHost {
   pickArt(monster: ArtTarget, folders: readonly string[]): Promise<boolean>
   /** Give each monster its type's default token; with `replace: false` a note with art is kept. */
   typeArt(monsters: readonly ArtTarget[], options: { replace: boolean }): Promise<TypeArtReport>
+  /**
+   * The monsters whose art Atlas cannot see (MYDND-442): their properties name
+   * it and their `statblock` block does not. Reads each note with art once per
+   * change to it.
+   */
+  hiddenFromAtlas(monsters: readonly ArtTarget[]): Promise<ArtTarget[]>
+  /** Name each monster's own art in its `statblock` block, for the ones above. No image is drawn or replaced. */
+  showToAtlas(monsters: readonly ArtTarget[]): Promise<TypeArtReport>
   /** Whether Atlas VTT is enabled and offers its import, checked when drawn. */
   atlasImportAvailable(): boolean
   /** Atlas's own "Import tokens from Fantasy Statblocks", which turns every note with art into a linked token. */
@@ -103,7 +111,8 @@ export interface TokenArtHost {
    */
   atlasOneClickAvailable(monster: ArtTarget): boolean
   /**
-   * One click: the type token first if the note has no art, then Atlas's own
+   * One click: the type token first if the note has no art, its art named in
+   * the `statblock` block if it is not there (MYDND-442), then Atlas's own
    * command run on the note, which imports its image as a library token linked
    * to it and says so in its notice. `false` when the command could not run.
    */

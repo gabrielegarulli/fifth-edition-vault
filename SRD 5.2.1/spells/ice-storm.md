@@ -14,6 +14,10 @@ damage_types:
   - bludgeoning
   - cold
 damage_dice: 2d10
+extra_damage_dice: 4d6
+extra_damage_types:
+  - cold
+upcast_dice: 1d10
 classes:
   - Druid
   - Sorcerer

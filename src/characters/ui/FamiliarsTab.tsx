@@ -165,6 +165,7 @@ function FamiliarCard({
                     value={fmtMod(mod)}
                     label={`${name} ${ABILITIES[i]} check`}
                     character={character}
+                    companion
                     rollType="check"
                   />
                 </div>

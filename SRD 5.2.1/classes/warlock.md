@@ -15,7 +15,7 @@ tags:
   - hit-die/d8
 aliases:
   - Warlock
-export_hash: sha256-8d74c653abb8
+export_hash: sha256-88c5c3d96828
 ---
 
 # Warlock
@@ -352,7 +352,7 @@ You gain a feature from your Warlock subclass.
 
 ### Level 8: Ability Score Improvement
 
-You gain the Ability Score Improvement Feat or another feat of your choice for which you qualify.
+You gain the Ability Score Improvement feat or another feat of your choice for which you qualify.
 
 ### Level 9: Contact Patron
 
@@ -376,7 +376,7 @@ Whenever you gain a Warlock level, you can replace one of your arcanum spells wi
 
 ### Level 12: Ability Score Improvement
 
-You gain the Ability Score Improvement Feat or another feat of your choice for which you qualify.
+You gain the Ability Score Improvement feat or another feat of your choice for which you qualify.
 
 ### Level 13: Mystic Arcanum
 
@@ -392,7 +392,7 @@ You gain a level 8 Warlock Spell of your choice.
 
 ### Level 16: Ability Score Improvement
 
-You gain the Ability Score Improvement Feat or another feat of your choice for which you qualify.
+You gain the Ability Score Improvement feat or another feat of your choice for which you qualify.
 
 ### Level 17: Mystic Arcanum
 
@@ -1100,7 +1100,7 @@ features:
     description: You gain a feature from your Warlock subclass.
   - name: Ability Score Improvement
     level: 8
-    description: You gain the Ability Score Improvement Feat or another feat of your choice for which you qualify.
+    description: You gain the Ability Score Improvement feat or another feat of your choice for which you qualify.
     choices:
       type: asi
   - name: Contact Patron
@@ -1140,7 +1140,7 @@ features:
         - 6
   - name: Ability Score Improvement
     level: 12
-    description: You gain the Ability Score Improvement Feat or another feat of your choice for which you qualify.
+    description: You gain the Ability Score Improvement feat or another feat of your choice for which you qualify.
     choices:
       type: asi
   - name: Mystic Arcanum
@@ -1166,7 +1166,7 @@ features:
         - 8
   - name: Ability Score Improvement
     level: 16
-    description: You gain the Ability Score Improvement Feat or another feat of your choice for which you qualify.
+    description: You gain the Ability Score Improvement feat or another feat of your choice for which you qualify.
     choices:
       type: asi
   - name: Mystic Arcanum

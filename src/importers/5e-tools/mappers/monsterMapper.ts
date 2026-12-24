@@ -6,27 +6,30 @@ import { buildMonsterMarkdown, type MonsterMarkdownData } from '../mdBuilders/mo
 import {
   alignmentName,
   armorClass,
+  armorClassText,
   challengeRating,
   entriesText,
   crToXp,
+  defenceText,
   gearText,
+  headerText,
   hitDice,
   hitPoints,
+  hitPointsText,
   initiativeString,
   legendaryDescription,
-  mergeSpellcasting,
   monsterType,
   numericRows,
   preprocessMonsterTags as normalizeMonsterTags,
   sizeName,
   slugTag,
   sourceForMonster,
-  titleJoin,
   walkSpeed,
   movesOf,
   speedText,
   type MonsterEntry,
 } from '../helpers/monsterHelpers'
+import { mergeSpellcasting } from '../helpers/monsterSpellcasting'
 
 /**
  * Maps one raw 5etools monster record to a complete vault note.
@@ -42,12 +45,16 @@ export async function mapMonster(record: FiveEToolsRecord): Promise<MappedNote> 
   const typeData = monsterType(record.type)
   const traits: MonsterEntry[] = entriesToMonsterEntries(record.trait)
   const actions: MonsterEntry[] = entriesToMonsterEntries(record.action)
-  actions.push(...entriesToMonsterEntries(record.bonus))
+  const bonusActions: MonsterEntry[] = entriesToMonsterEntries(record.bonus)
   const reactions: MonsterEntry[] = entriesToMonsterEntries(record.reaction)
   const legendaryActions: MonsterEntry[] = entriesToMonsterEntries(record.legendary)
-  const legendary = Array.isArray(record.legendary) && record.legendary.length > 0
   const spellcasting = Array.isArray(record.spellcasting) && record.spellcasting.length > 0
-  mergeSpellcasting(record.spellcasting, traits, actions, reactions, legendaryActions)
+  mergeSpellcasting(record.spellcasting, { traits, actions, bonusActions, reactions, legendaryActions })
+  const legendary = legendaryActions.length > 0
+  const mythic = entriesToMonsterEntries(record.mythic)
+  const mythicActions = mythic.filter(entry => entry.name !== '')
+  // An entry with no name introduces the section, where a record has no `mythicHeader`.
+  const mythicIntro = [headerText(record.mythicHeader), ...mythic.filter(entry => entry.name === '').map(entry => entry.desc)]
   const senses = normalizeMonsterTags(Array.isArray(record.senses)
     ? record.senses.filter((sense): sense is string => typeof sense === 'string').join(', ')
     : typeof record.senses === 'string' ? record.senses : '')
@@ -72,7 +79,9 @@ export async function mapMonster(record: FiveEToolsRecord): Promise<MappedNote> 
     subtype: typeData.subtype,
     size: sizeName(record.size),
     ac: armorClass(record.ac),
+    acText: armorClassText(record.ac),
     hp: hitPoints(record.hp),
+    hpText: hitPointsText(record.hp),
     speed: walkSpeed(record.speed),
     speedText: speedText(record.speed),
     moves: movesOf(record.speed),
@@ -85,17 +94,22 @@ export async function mapMonster(record: FiveEToolsRecord): Promise<MappedNote> 
     saves: numericRows(record.save, true),
     skills: numericRows(record.skill),
     gear: gearText(record.gear),
-    resistances: titleJoin(record.resist),
-    immunities: titleJoin(record.immune),
-    conditionImmunities: titleJoin(record.conditionImmune),
+    vulnerabilities: defenceText(record.vulnerable),
+    resistances: defenceText(record.resist),
+    immunities: defenceText(record.immune),
+    conditionImmunities: defenceText(record.conditionImmune),
     senses,
     passive: typeof record.passive === 'number' ? record.passive : '',
     languages,
     traits,
     actions,
+    bonusActions,
+    reactionDescription: reactions.length ? headerText(record.reactionHeader) : undefined,
     reactions,
-    legendaryDescription: legendary ? legendaryDescription(record.legendaryActionsLair) : undefined,
+    legendaryDescription: legendary ? legendaryDescription(record) : undefined,
     legendaryActions,
+    mythicDescription: mythicActions.length ? mythicIntro.filter(Boolean).join('\n\n') : undefined,
+    mythicActions,
     legendary,
     spellcasting,
     tags,

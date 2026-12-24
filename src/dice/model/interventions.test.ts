@@ -247,7 +247,7 @@ describe('interventionRecord', () => {
     const roll = damageRoll()
     const offer = offersFor(roll, [effect({ mode: 'floor', to: 3 })], { rollType: 'damage' })[0]
     const after: RollState = { ...roll, total: 11 }
-    expect(interventionRecord(offer, roll, after)).toEqual({
+    expect(interventionRecord([offer], roll, after)).toEqual({
       mode: 'floor',
       source: 'Great Weapon Master',
       from: 9,

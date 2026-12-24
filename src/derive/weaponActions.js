@@ -86,6 +86,7 @@ import { poisonedBy } from './proficiency.js'
  *   id?: string | null,
  *   equipped?: boolean | null,
  *   attuned?: boolean | null,
+ *   quantity?: number | null,
  *   switch_mode?: number | null,
  *   content_item?: ContentItem | null,
  *   magic_item?: MagicItem | null,
@@ -568,6 +569,42 @@ export function damageToken(die, modifier, dmgType) {
   return `[${die}${mod}, damage${type}]`
 }
 
+// PHB 2024's Heavy property (MYDND-399): Disadvantage on attack rolls with a
+// Heavy weapon "if it's a Melee weapon and your Strength score isn't at least 13
+// or if it's a Ranged weapon and your Dexterity score isn't at least 13".
+//
+// It reads the **score**, and the weapon's kind rather than the swing's ability:
+// a pact weapon swung with Charisma is as heavy as any other. A score nobody
+// passed says nothing, so it costs nothing: the modifier cannot stand in for it,
+// since 12 and 13 share +1.
+const HEAVY_MINIMUM_SCORE = 13
+
+/**
+ * Why this weapon is too heavy for its wielder, or null.
+ *
+ * @param {Pick<Weapon, 'itemType' | 'data'>} weapon
+ * @param {readonly { key: string, score?: number | null }[] | null | undefined} abilityScores
+ * @returns {string | null}
+ */
+function heavyPenalty(weapon, abilityScores) {
+  if (!hasWeaponProperty(weapon, 'heavy')) return null
+  const [key, label] = weapon.itemType === 'Ranged Weapon' ? ['dex', 'Dex'] : ['str', 'Str']
+  const score = abilityScores?.find(a => a.key === key)?.score
+  return typeof score === 'number' && score < HEAVY_MINIMUM_SCORE
+    ? `Heavy (needs ${label} ${HEAVY_MINIMUM_SCORE})`
+    : null
+}
+
+/**
+ * How many of a weapon one row holds. An unstated count is one.
+ *
+ * @param {InventoryRow} row
+ * @returns {number}
+ */
+function heldCount(row) {
+  return typeof row.quantity === 'number' && row.quantity >= 1 ? row.quantity : 1
+}
+
 // `proficiency` is the resolved set from `resolveProficiencies`, or null. Null
 // means unknown for every weapon, which keeps `+PB` — the default has to be the
 // old behaviour, because this function is also called by `loadoutProjection` and
@@ -603,7 +640,7 @@ export function damageToken(die, modifier, dmgType) {
 // argument must never invent a penalty the character has not earned.
 /**
  * @param {{
- *   abilityScores?: readonly { key: string, mod?: number | null }[] | null,
+ *   abilityScores?: readonly { key: string, mod?: number | null, score?: number | null }[] | null,
  *   pb?: number,
  *   proficiency?: ResolvedProficiencies | null,
  *   itemEffectsApply?: (row: InventoryRow) => boolean,
@@ -639,10 +676,6 @@ export function deriveWeaponActions(
     .map(row => ({ row, weapon: resolveWeaponData(row) }))
     .filter(/** @returns {entry is { row: InventoryRow, weapon: Weapon }} */ entry => Boolean(entry.weapon))
 
-  // Dueling's "and no other weapons" — a Shield is armour, not a weapon, so it
-  // does not break the condition.
-  const sole = rows.length === 1
-
   // PHB 2024 hangs the extra attack on the **Light property**, not on the
   // Two-Weapon Fighting style: attack with a Light weapon and you may make one
   // extra attack as a Bonus Action "with a different Light weapon in your other
@@ -650,8 +683,18 @@ export function deriveWeaponActions(
   // candidate, because which one you swing off-hand is chosen at the table and
   // per turn. Each gets its own row rather than the app nominating one and
   // being wrong half the time.
+  //
+  // Weapons are counted, not rows (MYDND-399): the bag stacks two Daggers into
+  // one row of 2, and that is still a different Light weapon to attack with.
   const lightRows = rows.filter(({ weapon }) => hasWeaponProperty(weapon, 'light'))
-  const dualWielding = lightRows.length >= 2
+  const lightHeld = lightRows.reduce((n, { row }) => n + heldCount(row), 0)
+  const dualWielding = lightHeld >= 2
+
+  // Dueling's "and no other weapons" — a Shield is armour, not a weapon, so it
+  // does not break the condition. A row of two Light weapons is one in each hand,
+  // the same as two rows of one, unless a Shield has taken the other hand and
+  // the rest of the stack is on the belt.
+  const sole = rows.length === 1 && (hasShield || lightHeld < 2)
 
   // Martial Arts (MYDND-265): "while you are unarmed or wielding only Monk
   // weapons and you aren't wearing armor or wielding a Shield" — the stance
@@ -682,14 +725,16 @@ export function deriveWeaponActions(
     let defaultMod
     /** @type {string} */
     let defaultKey
-    if (isRanged) {
-      defaultMod = dexMod
-      defaultKey = 'dex'
-    } else if (isFinesse || maSides) {
-      // Dexterous Attacks is a "you can", the same shape as Finesse.
+    if (isFinesse || maSides) {
+      // Dexterous Attacks is a "you can", the same shape as Finesse. Asked before
+      // `isRanged`, because a Dart is a ranged weapon with Finesse (MYDND-399).
+      // A ranged weapon is no Monk weapon, so `maSides` is never set for one.
       const usesStr = strMod >= dexMod
       defaultMod = usesStr ? strMod : dexMod
       defaultKey = usesStr ? 'str' : 'dex'
+    } else if (isRanged) {
+      defaultMod = dexMod
+      defaultKey = 'dex'
     } else {
       defaultMod = strMod
       defaultKey = 'str'
@@ -788,6 +833,12 @@ export function deriveWeaponActions(
       ? matching(effects, 'damage_roll_bonus', weapon, { sole, twoHanded: true, ability: abilityKey })
       : []
 
+    const heavy = heavyPenalty(weapon, abilityScores)
+    const disadvantageSources = [
+      ...(armorPenalty?.active && ARMOR_PENALTY_ABILITIES.includes(abilityKey) ? [armorPenalty.source] : []),
+      ...(heavy ? [heavy] : []),
+    ]
+
     return {
       // The off-hand line is a second row for the *same* inventory row, so it
       // needs a key of its own or React renders one of the two.
@@ -827,10 +878,10 @@ export function deriveWeaponActions(
       // **pre-selects and never locks**: the panel lights the `D` in the roll
       // menu and the player is still free to roll flat, because a GM waiving
       // the penalty at the table must not require editing the sheet.
-      disadvantage: !!armorPenalty?.active && ARMOR_PENALTY_ABILITIES.includes(abilityKey),
-      disadvantageSources: armorPenalty?.active && ARMOR_PENALTY_ABILITIES.includes(abilityKey)
-        ? [armorPenalty.source]
-        : [],
+      //
+      // Two things can say so: the armour, and the weapon's own Heavy property.
+      disadvantage: disadvantageSources.length > 0,
+      disadvantageSources,
       // The item names itself as a contributor, so "+1" on the attack line is
       // explained by "Includes Flame Tongue" rather than being an unattributed
       // number the player has to take on trust — the same courtesy Archery and

@@ -8,11 +8,9 @@ import { copperLabel, kindLabel, kindOf, kindShelf, shelfOf } from '../../compen
 import { useCompendium } from '../../compendium/host'
 import type { ItemRow, MagicItemRow } from '../../compendium'
 import {
-  useCampaignValuePercent,
   useElementWidth,
   useCatalogRows,
   useVaultGeneration,
-  usePlatform,
 } from '../../platform/host'
 import { useRoster, useCharacters } from '../../characters/host'
 import type { CharacterInventory, InventoryCurrency, InventoryItem } from '../../characterModel'
@@ -33,8 +31,11 @@ import {
   tillPhrase,
   type TillLine,
 } from '../model/shopTill'
+import { logRefusal } from '../model/logRefusal'
 import { useGmStores } from './context'
-import { ShopCustomLine, type CustomLineDraft } from './ShopCustomLine'
+import { EMPTY_CUSTOM_LINE, ShopCustomLine, type CustomLineDraft } from './ShopCustomLine'
+import { useMagicEconomy, useCampaignHost } from '../../campaign/host'
+import { reported } from '../../platform'
 
 /**
  * The shop, at `/gm/shop` — `buy_item` and `sell_item` without a server.
@@ -46,7 +47,7 @@ import { ShopCustomLine, type CustomLineDraft } from './ShopCustomLine'
  * that *moves* both at once.
  *
  * Every price comes from `@vault/derive` — `magicItemBuyCp` out,
- * `inventoryValueCp` in, `canBeBought`/`unbuyableReason` for the refusals.
+ * `inventorySellCp` in, `canBeBought`/`unbuyableReason` for the refusals.
  * Nothing here computes one, and the spread is a single sentence: **the world
  * sells at twice what it pays.**
  *
@@ -80,8 +81,8 @@ export default function GmShopPage() {
   const compendium = useCompendium()
   const { inventory: inventoryStore } = useCharacters()
   const { shop: shopStore } = useGmStores()
-  const { activity, activeCampaignId } = usePlatform()
-  const percent = useCampaignValuePercent()
+  const { activity, activeCampaignId } = useCampaignHost()
+  const economy = useMagicEconomy()
   const { entries } = useRoster()
   const generation = useVaultGeneration()
   const items = useCatalogRows(() => compendium.items.list())
@@ -95,6 +96,7 @@ export default function GmShopPage() {
   const [busy, setBusy] = useState(false)
   const [side, setSide] = useState<'buy' | 'sell'>('buy')
   const [till, setTill] = useState<TillLine[]>([])
+  const [customForm, setCustomForm] = useState(EMPTY_CUSTOM_LINE)
   const [inventory, setInventory] = useState<{ key: string; value: CharacterInventory } | null>(null)
 
   // The first character, until the GM picks one. A shop with nobody at the
@@ -208,7 +210,7 @@ export default function GmShopPage() {
               characterPath: targetPath,
               itemId: line.itemId!,
               quantity: line.quantity,
-              percent,
+              economy,
               content: catalogs,
             })
             if (!outcome.ok) throw new Error(outcome.error ?? `Could not sell ${line.name}.`)
@@ -221,7 +223,7 @@ export default function GmShopPage() {
               characterPath: targetPath,
               item: line.item!,
               quantity: line.quantity,
-              percent,
+              economy,
             })
             if (!outcome.ok) throw new Error(outcome.error ?? `Could not buy ${line.name}.`)
             moved -= outcome.priceCp ?? 0
@@ -233,7 +235,7 @@ export default function GmShopPage() {
         new Notice(`Settled — ${moved >= 0 ? 'received' : 'paid'} ${shelfPriceLabel(Math.abs(moved), '0 cp')}.`)
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error)
-        new Notice(msg)
+        new Notice(reported('G8KQ9D', msg, error))
       } finally {
         // What went through leaves the till. Each trade is one write
         // (MYDND-371), so the line that failed changed nothing and stays.
@@ -249,13 +251,18 @@ export default function GmShopPage() {
           }
         }
         if (activeCampaignId && settledLogs.length > 0) {
+          const text = `${who?.name ?? 'Someone'} at the shop: ${settledLogs.map(s => s.phrase).join(' · ')}`
+          // The trades are done by now; only the log line can be missing, and
+          // a refused append (a broken day, MYDND-369) says so (MYDND-387).
           await activity
             .append(activeCampaignId, {
               kind: settledLogs.some(s => s.kind === 'buy') ? 'buy' : 'sell',
-              text: `${who?.name ?? 'Someone'} at the shop: ${settledLogs.map(s => s.phrase).join(' · ')}`,
+              text,
               character: who?.name ?? null,
             })
-            .catch(() => undefined)
+            .catch((error: unknown) => {
+              new Notice(reported('ZMQQ96', logRefusal(text, error), error))
+            })
         }
         setBusy(false)
       }
@@ -283,7 +290,7 @@ export default function GmShopPage() {
       <div className="bst-sh-list">
         {shelf.map(entry => {
           const item = entry.kind === 'magic' ? magicRowToShopItem(entry.row) : mundaneRowToShopItem(entry.row)
-          const price = shopStore.buyPrice(item, percent)
+          const price = shopStore.buyPrice(item, economy)
           const refusal = shopStore.refusal(item)
           const k = `buy:${entry.kind}:${entry.row.id}`
           const n = inTill(k)
@@ -335,7 +342,7 @@ export default function GmShopPage() {
   ) : (
     <div className="bst-sh-list">
       {purse.items.map(item => {
-        const unit = shopStore.sellPrice(item, percent, catalogs)
+        const unit = shopStore.sellPrice(item, economy, catalogs)
         const locked = item.equipped || Boolean(item.loadout_slot)
         const name = item.custom_name || item.name || item.content_item_id || item.magic_item_id || 'Item'
         const magicRow = item.magic_item_id ? magicItems.find(m => m.id === item.magic_item_id) : undefined
@@ -464,10 +471,15 @@ export default function GmShopPage() {
     </footer>
   )
 
+  const dmgPrices = economy.ladder === 'dmg-2024'
   const percentChip = (
     // Said out loud, because a campaign at 50% quietly halves every price on
     // the page and a GM who forgot would read the numbers as book prices.
-    <span className="bst-sh-percent">{narrow ? `magic ${percent}%` : `Magic at ${percent}% · sells at twice what it pays`}</span>
+    <span className="bst-sh-percent">
+      {narrow
+        ? `magic ${economy.percent}%${dmgPrices ? ' of DMG' : ''}`
+        : `Magic at ${economy.percent}%${dmgPrices ? ' of the 2024 DMG' : ''} · sells at twice what it pays`}
+    </span>
   )
 
   const shelfControls = (
@@ -496,7 +508,9 @@ export default function GmShopPage() {
     </div>
   )
 
-  const customLine = <ShopCustomLine disabled={busy || !active} onAdd={addCustomLine} />
+  const customLine = (
+    <ShopCustomLine form={customForm} onForm={setCustomForm} disabled={busy || !active} onAdd={addCustomLine} />
+  )
 
   const nobody =
     entries.length === 0 ? (

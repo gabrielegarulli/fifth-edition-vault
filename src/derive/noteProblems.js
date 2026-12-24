@@ -53,7 +53,10 @@ const SKILL_BY_LETTERS = new Map(
 )
 
 /** The effect types whose `skill` names a skill. */
-const SKILL_EFFECT_TYPES = new Set(['skill_proficiency', 'expertise', 'skill_bonus', 'passive_bonus'])
+const SKILL_EFFECT_TYPES = new Set([
+  'skill_proficiency', 'expertise', 'skill_bonus', 'passive_bonus',
+  'ability_check_advantage', 'ability_check_disadvantage',
+])
 
 /** The feature choices whose options are skills. */
 const SKILL_CHOICE_TYPES = new Set(['skill', 'expertise'])

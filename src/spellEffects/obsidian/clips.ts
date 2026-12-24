@@ -6,6 +6,7 @@ import type { App } from 'obsidian'
 
 import { CLIP_TAG, isClipToken } from '../model/beam'
 import { atlasPlaysClips, clipEntries, clipShownMs, isClipPath, type ClipEntry, type ClipPlacement } from '../model/clip'
+import { mapIsOff, trackOnMap } from './onTheMap'
 import { ATLAS_PLUGIN_ID, untracked, windowOf, type AtlasTab } from './scene'
 
 /** The Atlas version this vault runs, from its manifest, or null. */
@@ -34,10 +35,14 @@ export function clipSiblings(app: App, path: string): string[] {
   return (folder.children as { path?: unknown }[]).map(c => c.path).filter((p): p is string => typeof p === 'string')
 }
 
-/** Lengths already read, by path: a clip's length does not change between casts. */
+/**
+ * Lengths already read, by path: a clip's length does not change between casts.
+ * A null is a clip that loaded and has none. One that did not load in time is not
+ * here, so the next cast measures it again (MYDND-463).
+ */
 const lengths = new Map<string, number | null>()
 
-/** How long to wait for a clip's length before keeping it for the fallback. */
+/** How long a cast waits for a clip's length before playing it for the fallback. */
 const LENGTH_WAIT_MS = 1500
 
 /**
@@ -54,19 +59,19 @@ function clipSeconds(app: App, tab: AtlasTab, file: { path: string }): Promise<n
   return new Promise(resolve => {
     const video = doc.createElement('video')
     let settled = false
-    const settle = (seconds: number | null): void => {
+    const settle = (seconds: number | null, read = false): void => {
       if (settled) return
       settled = true
       view.clearTimeout(timer)
       video.removeAttribute('src')
       video.load()
-      lengths.set(file.path, seconds)
+      if (read) lengths.set(file.path, seconds)
       resolve(seconds)
     }
     const timer = view.setTimeout(() => settle(null), LENGTH_WAIT_MS)
     video.preload = 'metadata'
     video.muted = true
-    video.addEventListener('loadedmetadata', () => settle(Number.isFinite(video.duration) ? video.duration : null))
+    video.addEventListener('loadedmetadata', () => settle(Number.isFinite(video.duration) ? video.duration : null, true))
     video.addEventListener('error', () => settle(null))
     video.src = resource
   })
@@ -120,6 +125,8 @@ export function playClip(
   const add = tab.store.getState()?.addTokens
   if (!file || typeof add !== 'function') return null
   return clipSeconds(app, tab, file).then(seconds => {
+    // Turned off while the length was being read.
+    if (mapIsOff()) return
     const ids = untracked(tab.store, () =>
       add([
         {
@@ -142,12 +149,16 @@ export function playClip(
       removeTokens(tab, added)
       return
     }
-    return new Promise<void>(gone =>
-      view.setTimeout(() => {
+    return new Promise<void>(gone => {
+      const takeAway = (): void => {
+        forget()
+        view.clearTimeout?.(timer)
         removeTokens(tab, added)
         gone()
-      }, clipShownMs(seconds)),
-    )
+      }
+      const timer = view.setTimeout(takeAway, clipShownMs(seconds))
+      const forget = trackOnMap(takeAway)
+    })
   })
 }
 

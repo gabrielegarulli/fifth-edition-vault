@@ -427,7 +427,7 @@ describe('an overlapping volley on the fake 0.22 scene (MYDND-329)', () => {
       attack: () => Promise.resolve({ total: (faces.shift() ?? 10) + 11, modifier: 11 }),
       rollDamage: formula => Promise.resolve({ total: formula === '2d10' ? 12 : 6 }),
       play: (id, miss) => aim.play(id, miss) ?? undefined,
-      hurt: (id, amount, type) => aim.hurt(id, amount, type),
+      hurt: (id, strikes) => aim.hurt(id, strikes),
       push: id => aim.push(id, 10),
       condition: { conditions: ['poisoned'], save: null },
       inflict: (id, conds) => aim.inflict(id, conds),
@@ -515,7 +515,7 @@ describe('an overlapping volley on the fake 0.22 scene (MYDND-329)', () => {
       attack: () => Promise.resolve({ total: (faces.shift() ?? 10) + 11, modifier: 11 }),
       rollDamage: () => Promise.resolve({ total: 14 }),
       play: (id, miss) => aim.play(id, miss) ?? undefined,
-      hurt: (id, amount, type) => aim.hurt(id, amount, type),
+      hurt: (id, strikes) => aim.hurt(id, strikes),
       push: id => aim.push(id, 10),
       react: hit =>
         Promise.resolve({
@@ -547,5 +547,55 @@ describe('an overlapping volley on the fake 0.22 scene (MYDND-329)', () => {
     expect(snapshots.every(s => !s.clipsOnMap && s.measuresOnMap === 0)).toBe(true)
     expect(Object.keys(fake.tokens)).toEqual(['m', 'a'])
     expect(fake.measures).toEqual({})
+  })
+})
+
+describe('a clip’s length, read off the map’s own document (MYDND-463)', () => {
+  /** The map with a `<video>` to measure by: `answers` says, per cast, how long the clip is or that it never loads. */
+  const measured = (path: string, answers: (number | 'never')[]) => {
+    vi.useFakeTimers()
+    const fake = fakeAtlas(scene(), { clips: true })
+    const app = asApp(fake.app({ vault: { ...vault([path]), getResourcePath: () => 'app://clip' } }))
+    let asked = 0
+    const doc = fake.leaf.view.serviceManager!.getRendererService().getRenderer().getAppInstance().canvas!.ownerDocument
+    doc.createElement = ((): unknown => {
+      const answer = answers[asked]
+      asked += 1
+      return {
+        duration: answer,
+        load: () => {},
+        removeAttribute: () => {},
+        addEventListener: (type: string, heard: () => void) => {
+          if (type === 'loadedmetadata' && answer !== 'never') setTimeout(heard, 10)
+        },
+      }
+    }) as unknown as typeof doc.createElement
+    /** One cast to its end: how long the clip stood on the map. */
+    const shownFor = async (): Promise<number> => {
+      let gone = false
+      const before = fake.added.length
+      void ready(app, { ...effect('on-target'), clip: path }).play('a')?.then(() => (gone = true))
+      while (fake.added.length === before) await vi.advanceTimersByTimeAsync(10)
+      const start = Date.now()
+      while (!gone) await vi.advanceTimersByTimeAsync(10)
+      return Date.now() - start
+    }
+    return { shownFor, asked: () => asked }
+  }
+
+  it('is measured again after a cast it was not ready for, then kept', async () => {
+    const { shownFor, asked } = measured('fx/slow.webm', ['never', 7])
+    expect(await shownFor()).toBeCloseTo(CLIP_FALLBACK_MS, -2)
+    expect(await shownFor()).toBeCloseTo(clipModel.clipShownMs(7), -2)
+    expect(await shownFor()).toBeCloseTo(clipModel.clipShownMs(7), -2)
+    expect(asked()).toBe(2)
+    expect(clipModel.clipShownMs(7)).not.toBe(CLIP_FALLBACK_MS)
+  })
+
+  it('is read once for a clip that has loaded and has none', async () => {
+    const { shownFor, asked } = measured('fx/endless.webm', [Infinity])
+    await shownFor()
+    await shownFor()
+    expect(asked()).toBe(1)
   })
 })

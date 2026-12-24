@@ -3,7 +3,7 @@ import type { App } from 'obsidian'
 
 import { useObsidian } from '../../obsidian/ObsidianContext'
 import { vaultJournal } from '../../obsidian/vaultJournal'
-import { LOG_FOLDER } from '../../store/activity'
+import { LOG_FOLDER } from '../../model/folders'
 
 /** Options narrowing which vault edits bump a hook's generation. */
 export interface VaultGenerationOptions {

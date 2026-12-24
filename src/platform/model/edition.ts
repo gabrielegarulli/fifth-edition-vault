@@ -30,14 +30,14 @@ export const DEFAULT_RULES_ROOT = SRD
 
 /**
  * The campaign note's line for the crafting rule that only the full plugin
- * has, with its newline; empty in the SRD edition (`platform/store/campaigns`).
+ * has, with its newline; empty in the SRD edition (`campaign/store/campaigns`).
  */
 export const QUIRK_COSTS_NOTE_LINE = ''
 
 /**
  * The campaign note's line for the optional armour masteries rule that only
  * the full plugin has, with its newline; empty in the SRD edition
- * (`platform/store/campaigns`).
+ * (`campaign/store/campaigns`).
  */
 export const ARMOUR_MASTERIES_NOTE_LINE = ''
 
@@ -67,6 +67,25 @@ export const CORE_CLASS_SOURCES: ReadonlySet<string> = new Set([SRD])
  * classes page's shelves. Unlisted is third-party. The SRD edition names none.
  */
 export const OFFICIAL_CLASS_SOURCES: ReadonlySet<string> = new Set([])
+
+/**
+ * The single-target save spells whose own name is a book's mark, which the
+ * public source cannot hold (`spellEffects/model/condition`'s `SAVE_SPELLS`,
+ * MYDND-413). The rest of that table is the same in both editions.
+ */
+export const BOOK_SAVE_SPELLS: readonly string[] = []
+
+/**
+ * The classes outside the SRD that gain Evasion at 7th level, beside the Monk
+ * and the Rogue (`spellEffects/model/targetSave`, MYDND-409).
+ */
+export const BOOK_EVASION_CLASSES: readonly string[] = []
+
+/**
+ * The feats whose attacks ignore Half and Three-Quarters Cover, by what they
+ * attack with (`spellEffects/model/cover`, MYDND-409). The SRD has neither.
+ */
+export const COVER_FEATS: Readonly<Partial<Record<'spell' | 'ranged-weapon', string>>> = {}
 
 /**
  * A source's title, for people (MYDND-163, `catalogs/model/sourceNames`). The

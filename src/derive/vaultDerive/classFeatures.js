@@ -5,11 +5,13 @@
 
 import { martialArtsDie } from '../unarmedStrike.js'
 import { isActivated } from '../effects.js'
+import { hasCircleForms, wildShapeTempHp } from '../wildShape.js'
 import {
   data,
   rollNotation,
   vaultAbilityScores,
   vaultClassLevel,
+  vaultPb,
 } from './core.js'
 
 /** @typedef {import('./core.js').Effect} Effect */
@@ -156,9 +158,8 @@ export function vaultFavoredEnemy(char) {
 
 // PHB 5.5e Tireless (Ranger L10+): a Magic action granting 1d8 + WIS Temporary
 // Hit Points, usable a WIS-modifier number of times per Long Rest. The
-// "Exhaustion drops by 1 on a Short Rest" half is not here: the Vault tracks
-// Exhaustion as a level since MYDND-310 (`vault-vitals`' `exhaustion`), but no
-// effect type yet says a short rest lowers it, so the table steps it by hand.
+// "Exhaustion drops by 1 on a Short Rest" half is not here: it is a
+// `rest_recovery` effect on the feature itself (MYDND-405), read at the rest.
 /**
  * @param {VaultChar} char
  * @param {readonly Effect[]} [effects]
@@ -244,6 +245,11 @@ export function vaultUncannyMetabolism(char) {
 // damage by 1d10 + DEX + Monk level. Not a pool — a Reaction is rationed by the
 // round rather than by uses — so it carries no `uses` and renders as a rollable
 // chip, the same shape Sneak Attack takes.
+//
+// The redirect is a save, not an attack (MYDND-399): reduced to 0, the damage can
+// be sent for 1 Focus Point at a creature the Monk chooses, which makes a Dex
+// save against the Focus save DC (8 + WIS + PB) or takes two Martial Arts dice
+// + DEX. It must be within 5 ft for a melee attack and 60 ft for a ranged one.
 /**
  * @param {VaultChar} char
  * @param {readonly Effect[]} [effects]
@@ -251,19 +257,24 @@ export function vaultUncannyMetabolism(char) {
 export function vaultDeflectAttacks(char, effects = []) {
   const level = vaultClassLevel(char, 'Monk')
   if (level < 3) return null
-  const dexMod = vaultAbilityScores(char, effects).find(a => a.key === 'dex')?.mod ?? 0
+  const scores = vaultAbilityScores(char, effects)
+  const dexMod = scores.find(a => a.key === 'dex')?.mod ?? 0
+  const wisMod = scores.find(a => a.key === 'wis')?.mod ?? 0
   const modifier = dexMod + level
+  // A die at every Monk level from 1, and this is level 3 or more.
+  const die = /** @type {number} */ (martialArtsDie(level))
+  // Deflect Energy (L13) widens the damage types it answers; the redirect itself
+  // is unchanged.
+  const reduces = level >= 13 ? 'any damage' : 'Bludgeoning, Piercing or Slashing damage'
   return {
     key: 'deflect_attacks',
     name: 'Deflect Attacks',
     notation: rollNotation(1, 10, modifier),
     dice: [{ count: 1, sides: 10 }],
     modifier,
-    // Deflect Energy (L13) widens the damage types it answers; the redirect
-    // itself is unchanged, so only the first half of the caption moves.
-    detail: level >= 13
-      ? 'Reduce any damage type; 1 Focus Point redirects it as a ranged attack'
-      : 'Reduce Bludgeoning, Piercing or Slashing damage; 1 Focus Point redirects it',
+    detail: `Reduces ${reduces}. If that leaves 0, 1 Focus Point redirects it: a creature within 5 ft `
+      + `(60 ft for a ranged attack) makes a DC ${8 + wisMod + vaultPb(char)} Dex save `
+      + `or takes ${rollNotation(2, die, dexMod)}`,
     note: 'Reaction',
   }
 }
@@ -274,8 +285,8 @@ export function vaultDeflectAttacks(char, effects = []) {
 //
 // The 2024 Archdruid does NOT make this unlimited (that was the 2014 feature):
 // at level 20 it regains one use when you roll Initiative empty, which the pips
-// cannot express, so the caption says it instead. Form selection is still out of
-// scope — the pool is the only part modelled.
+// cannot express, so the caption says it instead. The temporary hit points are
+// `wildShapeTempHp`'s, so Circle Forms' 3 × level is the caption's too (MYDND-400).
 /**
  * @param {VaultChar} char
  * @returns {FeatureResource | null}
@@ -285,7 +296,9 @@ export function vaultWildShape(char) {
   if (!druid?.level || druid.level < 2) return null
   const level = druid.level
   const hours = Math.floor(level / 2)
-  const base = `Bonus Action: Beast form for ${hours} hour${hours === 1 ? '' : 's'}, ${level} temp HP`
+  const subclass = typeof druid.subclass === 'object' ? druid.subclass?.name : druid.subclass
+  const tempHp = wildShapeTempHp(level, { moon: hasCircleForms([subclass], level) })
+  const base = `Bonus Action: Beast form for ${hours} hour${hours === 1 ? '' : 's'}, ${tempHp} temp HP`
   return {
     key: 'wild_shape',
     name: 'Wild Shape',
@@ -443,7 +456,10 @@ export function vaultSecondWind(char) {
     uses: level >= 10 ? 4 : level >= 4 ? 3 : 2,
     resets: 'long_rest',
     shortRestRegain: 1,
-    detail: 'Bonus Action: regain HP',
+    // Tactical Mind (L2) spends the same pool on something else, so it is a line here.
+    detail: level >= 2
+      ? 'Bonus Action: regain HP. Tactical Mind: add 1d10 to a failed ability check instead; a check that still fails spends no use'
+      : 'Bonus Action: regain HP',
     roll: { notation: rollNotation(1, 10, level), dice: [{ count: 1, sides: 10 }], modifier: level },
   }
 }
@@ -549,21 +565,28 @@ export function vaultSorcerousRestoration(char) {
 // PHB 5.5e Sneak Attack (L1+): the Rogue Features table grants ceil(level / 2)
 // d6, once per turn. Not a spendable resource — no pips, just the current dice
 // pool plus the Cunning Strike allowance that spends dice from it (L5 one
-// effect, L11 two). Returns null for non-Rogue characters.
+// effect, L11 two), with the save DC its effects ask for: 8 + DEX + PB. Returns
+// null for non-Rogue characters.
 /**
  * @param {VaultChar} char
+ * @param {readonly Effect[]} [effects]
  */
-export function vaultSneakAttack(char) {
+export function vaultSneakAttack(char, effects = []) {
   const rogue = (data(char).classes ?? []).find(c => c?.name === 'Rogue')
   if (!rogue?.level) return null
   const dice = Math.ceil(rogue.level / 2)
+  const strikes = rogue.level >= 11 ? 2 : rogue.level >= 5 ? 1 : 0
+  const dexMod = vaultAbilityScores(char, effects).find(a => a.key === 'dex')?.mod ?? 0
   return {
     key: 'sneak_attack',
     name: 'Sneak Attack',
     dice,
     die: 6,
     notation: `${dice}d6`,
-    cunningStrikeEffects: rogue.level >= 11 ? 2 : rogue.level >= 5 ? 1 : 0,
+    cunningStrikeEffects: strikes,
+    ...(strikes > 0
+      ? { detail: `Cunning Strike: give up dice for ${strikes === 1 ? 'one effect' : 'up to two effects'}, save DC ${8 + dexMod + vaultPb(char)}` }
+      : {}),
   }
 }
 
@@ -582,7 +605,9 @@ export function vaultArcaneRecovery(char) {
     name: 'Arcane Recovery',
     uses: 1,
     resets: 'long_rest',
+    // Memorize Spell (L5) has no uses to count; it happens at the same rest.
     detail: `Recover up to ${Math.ceil(wizard.level / 2)} slot level${
-      Math.ceil(wizard.level / 2) === 1 ? '' : 's'} (none above level 5) on a Short Rest`,
+      Math.ceil(wizard.level / 2) === 1 ? '' : 's'} (none above level 5) on a Short Rest${
+      wizard.level >= 5 ? '. Memorize Spell: on any Short Rest, swap one prepared spell for another in your book' : ''}`,
   }
 }

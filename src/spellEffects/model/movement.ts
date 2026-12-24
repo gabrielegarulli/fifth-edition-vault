@@ -3,6 +3,7 @@
 // token footprints, and Prone crawling cost.
 
 import { standsOnMap, type Point, type RawToken, type SceneScale } from './beam'
+import type { SpaceRule } from './passing'
 import { crosses, onFloor, stopsMovement, widthOf, type RawWall } from './push'
 export { effectiveSpeeds, type EffectiveMovement } from './movementSpeed'
 
@@ -322,6 +323,7 @@ export function reachableCells({
   diagonalRule = 'equidistant',
   prone = false,
   includeDash = true,
+  spaces = {},
 }: {
   tokens: Readonly<Record<string, RawToken>>
   walls?: Readonly<Record<string, RawWall>>
@@ -337,6 +339,8 @@ export function reachableCells({
   diagonalRule?: DiagonalRule
   prone?: boolean
   includeDash?: boolean
+  /** How the mover meets each other token's space (`spaceRule`); one not named here is blocked. */
+  spaces?: Readonly<Record<string, SpaceRule>>
 }): ReachableResult | null {
   const token = tokens[tokenId]
   if (!token || !Number.isFinite(token.x) || !Number.isFinite(token.y)) return null
@@ -394,16 +398,23 @@ export function reachableCells({
   const difficultPolys =
     normalizedMode === 'fly' ? [] : indexDifficultFeatures(mapFeatures, floor, first)
 
-  // Occupied cells on the same floor, keyed by "col,row".
-  const occupied = new Set<string>()
+  // Occupied cells on the same floor, keyed by "col,row". Two tokens in one
+  // cell are as hard to pass as the harder of them.
+  const occupied = new Map<string, SpaceRule>()
+  const HARDNESS: Record<SpaceRule, number> = { clear: 0, difficult: 1, blocked: 2 }
+  const occupy = (cell: string, rule: SpaceRule): void => {
+    const held = occupied.get(cell)
+    if (held === undefined || HARDNESS[rule] > HARDNESS[held]) occupied.set(cell, rule)
+  }
   const cellKey = (c: number, r: number): string => `${c},${r}`
   for (const [id, other] of Object.entries(tokens)) {
     if (id === tokenId || !standsOnMap(other) || !onFloor(other, floor, first)) continue
     if (!Number.isFinite(other.x) || !Number.isFinite(other.y)) continue
     const otherPos: Point = { x: other.x as number, y: other.y as number }
+    const rule = spaces[id] ?? 'blocked'
     if (hex) {
       const a = pixelToAxial(gridType, scale.cell, offsetX, offsetY, otherPos)
-      occupied.add(cellKey(a.col, a.row))
+      occupy(cellKey(a.col, a.row), rule)
     } else {
       const w = Math.max(1, Math.round(widthOf(other)))
       const shift = w % 2 === 0 ? scale.cell / 2 : 0
@@ -413,7 +424,7 @@ export function reachableCells({
       const high = Math.floor(w / 2)
       for (let dy = low; dy <= high; dy++) {
         for (let dx = low; dx <= high; dx++) {
-          occupied.add(cellKey(baseCol + dx, baseRow + dy))
+          occupy(cellKey(baseCol + dx, baseRow + dy), rule)
         }
       }
     }
@@ -477,13 +488,16 @@ export function reachableCells({
     return false
   }
 
-  const footprintOccupied = (col: number, row: number): boolean => {
+  /** The hardest space the footprint would stand in here, or null where nobody is. */
+  const footprintOccupied = (col: number, row: number): SpaceRule | null => {
+    let hardest: SpaceRule | null = null
     for (let dy = fpLow; dy <= fpHigh; dy++) {
       for (let dx = fpLow; dx <= fpHigh; dx++) {
-        if (occupied.has(cellKey(col + dx, row + dy))) return true
+        const rule = occupied.get(cellKey(col + dx, row + dy))
+        if (rule !== undefined && (hardest === null || HARDNESS[rule] > HARDNESS[hardest])) hardest = rule
       }
     }
-    return false
+    return hardest
   }
 
   const footprintDifficult = (col: number, row: number): boolean => {
@@ -498,77 +512,91 @@ export function reachableCells({
 
   // Dijkstra over (col, row, diagParity).
   const stateKey = (c: number, r: number, p: number): string => `${c},${r},${p}`
-  const dist = new Map<string, number>()
   const bestPlacement = new Map<string, { col: number; row: number; cost: number; difficult: boolean }>()
-  const heap = new MinHeap()
-
-  dist.set(stateKey(originCol, originRow, 0), 0)
-  heap.push({ col: originCol, row: originRow, parity: 0, cost: 0 })
-
   const isFly = normalizedMode === 'fly'
   const eps = 1e-6
-  let settled = 0
+  let truncated = false
 
-  while (heap.size > 0) {
-    if (settled >= MAX_SEARCH_STATES) break
-    const cur = heap.pop()!
-    const sk = stateKey(cur.col, cur.row, cur.parity)
-    const best = dist.get(sk)
-    if (best === undefined || cur.cost > best + eps) continue
-    settled += 1
+  /** Fills outward from the origin with `spent` feet already gone, keeping the cheapest way to each placement. */
+  const flood = (spent: number, crawling: boolean): void => {
+    const dist = new Map<string, number>()
+    const heap = new MinHeap()
+    dist.set(stateKey(originCol, originRow, 0), spent)
+    heap.push({ col: originCol, row: originRow, parity: 0, cost: spent })
+    let settled = 0
 
-    const neighbors = hex
-      ? HEX_DIRS.map(([dc, dr]) => [dc, dr, false] as const)
-      : SQUARE_DIRS
-
-    for (const [dc, dr, isDiag] of neighbors) {
-      // Under Manhattan rules on a square grid, skip diagonals (2 straight steps reach the same square).
-      if (!hex && diagonalRule === 'manhattan' && isDiag) continue
-
-      const nc = cur.col + dc
-      const nr = cur.row + dr
-
-      // Ground speeds cannot pass through another creature's occupied footprint.
-      const landsOnOccupied = footprintOccupied(nc, nr)
-      if (landsOnOccupied && !isFly) continue
-
-      if (stepCrossesWall(cur.col, cur.row, nc, nr)) continue
-
-      let baseCells = 1
-      let nextParity = cur.parity
-      if (!hex && isDiag) {
-        if (diagonalRule === 'alternating') {
-          baseCells = cur.parity === 1 ? 2 : 1
-          nextParity = cur.parity === 0 ? 1 : 0
-        } else if (diagonalRule === 'euclidean') {
-          baseCells = Math.SQRT2
-        }
+    while (heap.size > 0) {
+      if (settled >= MAX_SEARCH_STATES) {
+        truncated = true
+        break
       }
+      const cur = heap.pop()!
+      const sk = stateKey(cur.col, cur.row, cur.parity)
+      const best = dist.get(sk)
+      if (best === undefined || cur.cost > best + eps) continue
+      settled += 1
 
-      const difficult = footprintDifficult(nc, nr)
-      const multiplier = 1 + (difficult ? 1 : 0) + (prone ? 1 : 0)
-      const stepCost = baseCells * multiplier * scale.feetPerCell
-      const nextCost = cur.cost + stepCost
+      const neighbors = hex
+        ? HEX_DIRS.map(([dc, dr]) => [dc, dr, false] as const)
+        : SQUARE_DIRS
 
-      if (nextCost > dashSpeed + eps) continue
+      for (const [dc, dr, isDiag] of neighbors) {
+        // Under Manhattan rules on a square grid, skip diagonals (2 straight steps reach the same square).
+        if (!hex && diagonalRule === 'manhattan' && isDiag) continue
 
-      const nsk = stateKey(nc, nr, nextParity)
-      const prev = dist.get(nsk)
-      if (prev !== undefined && prev <= nextCost + eps) continue
+        const nc = cur.col + dc
+        const nr = cur.row + dr
 
-      dist.set(nsk, nextCost)
-      heap.push({ col: nc, row: nr, parity: nextParity, cost: nextCost })
+        // Only some creatures' spaces can be walked through (`spaceRule`); a flyer passes over them all.
+        const space = footprintOccupied(nc, nr)
+        if (space === 'blocked' && !isFly) continue
 
-      // Record valid end placements (cannot end on an occupied cell).
-      if (!landsOnOccupied) {
-        const pk = cellKey(nc, nr)
-        const existing = bestPlacement.get(pk)
-        if (!existing || nextCost < existing.cost - eps) {
-          bestPlacement.set(pk, { col: nc, row: nr, cost: nextCost, difficult })
+        if (stepCrossesWall(cur.col, cur.row, nc, nr)) continue
+
+        let baseCells = 1
+        let nextParity = cur.parity
+        if (!hex && isDiag) {
+          if (diagonalRule === 'alternating') {
+            baseCells = cur.parity === 1 ? 2 : 1
+            nextParity = cur.parity === 0 ? 1 : 0
+          } else if (diagonalRule === 'euclidean') {
+            baseCells = Math.SQRT2
+          }
+        }
+
+        // Difficult Terrain is not cumulative: a creature standing in mud costs what the mud does.
+        const difficult = footprintDifficult(nc, nr) || (space === 'difficult' && !isFly)
+        const multiplier = 1 + (difficult ? 1 : 0) + (crawling ? 1 : 0)
+        const stepCost = baseCells * multiplier * scale.feetPerCell
+        const nextCost = cur.cost + stepCost
+
+        if (nextCost > dashSpeed + eps) continue
+
+        const nsk = stateKey(nc, nr, nextParity)
+        const prev = dist.get(nsk)
+        if (prev !== undefined && prev <= nextCost + eps) continue
+
+        dist.set(nsk, nextCost)
+        heap.push({ col: nc, row: nr, parity: nextParity, cost: nextCost })
+
+        // Record valid end placements (nobody ends a move in another creature's space).
+        if (space === null) {
+          const pk = cellKey(nc, nr)
+          const existing = bestPlacement.get(pk)
+          if (!existing || nextCost < existing.cost - eps) {
+            bestPlacement.set(pk, { col: nc, row: nr, cost: nextCost, difficult })
+          }
         }
       }
     }
   }
+
+  // Prone, a creature crawls or stands up, for half its Speed rounded down, and
+  // each square takes the cheaper. Within one move crawling is never the worse
+  // of the two; with a Dash, standing goes further. There is no crawling through
+  // the air, so a flyer stands.
+  if (!prone || !isFly) flood(0, prone)
+  if (prone) flood(Math.floor(effectiveSpeed / 2), false)
 
   // Expand valid placements to highlighted grid cells, excluding the token's starting footprint.
   const originFootprint = new Set<string>()
@@ -613,6 +641,6 @@ export function reachableCells({
     dashSpeed,
     mode: normalizedMode,
     cells: [...cellBest.values()],
-    truncated: heap.size > 0 && settled >= MAX_SEARCH_STATES,
+    truncated,
   }
 }

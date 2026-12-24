@@ -7,7 +7,7 @@ import type { ReactNode } from 'react'
 import { fmtMod } from '../../../characterModel'
 import type { Sheet, WildShapeForm } from '../../../characterModel'
 import type { RollContext } from '../../../dice/host'
-import { useAtlasReady, Rollable } from '../../../dice/host'
+import { useRollPlace, Rollable, type RollPlace } from '../../../dice/host'
 import type { RollTarget } from '../../../dice'
 import { MovementSpeedCell } from '../../../spellEffects/host'
 
@@ -46,6 +46,12 @@ export const LABEL = 'text-smallest font-semibold uppercase tracking-wide text-f
 
 /** Every attack roll is one target for the roll-mode markers (MYDND-45). */
 export const ATTACK: RollTarget = { kind: 'attack' }
+
+/** A spell attack, and whose spell: what `spell_attack_advantage` reaches (MYDND-438). */
+export const spellAttackTarget = (casting: { class?: string } | null | undefined): RollTarget => ({
+  kind: 'attack',
+  spell: { class: casting?.class || null },
+})
 
 const ABILITY_NAMES: Record<string, string> = {
   STR: 'Strength',
@@ -214,7 +220,7 @@ export function StatGrid({
           label="Spell attack"
           character={character}
           rollType="attack"
-          target={ATTACK}
+          target={spellAttackTarget(sheet.spellcasting)}
           what="attack rolls"
         />
       </StatCell>,
@@ -273,13 +279,14 @@ export function ProfMark({ kind, title }: { kind: Proficiency; title?: string })
 }
 
 /** Where rolls go, and what the modifier keys do — or that there is nowhere yet. */
-export function RollHint() {
-  const atlasReady = useAtlasReady()
-  return (
-    <p className={atlasReady ? 'text-smallest text-faint' : 'text-smallest text-warning'}>
-      {atlasReady
-        ? 'Click a number to roll it in the open Atlas scene. Shift = advantage, Alt = disadvantage.'
-        : 'No Atlas VTT scene open — rolls have nowhere to go yet.'}
-    </p>
-  )
+export function RollHint({ notePath }: { notePath?: string }) {
+  const place = useRollPlace(notePath)
+  return <p className={place === 'none' ? 'text-smallest text-warning' : 'text-smallest text-faint'}>{ROLL_HINTS[place]}</p>
+}
+
+const ROLL_HINTS: Record<RollPlace, string> = {
+  scene: 'Click a number to roll it in the open Atlas scene. Shift = advantage, Alt = disadvantage.',
+  table: 'Click a number to roll it at the GM’s table. Shift = advantage, Alt = disadvantage.',
+  elsewhere: 'Click a number to roll it here. While the GM is live, your rolls land on their table. Shift = advantage, Alt = disadvantage.',
+  none: 'No Atlas VTT scene open — rolls have nowhere to go yet.',
 }

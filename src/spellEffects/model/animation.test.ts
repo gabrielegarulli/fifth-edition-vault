@@ -22,7 +22,7 @@ describe('a spell note as an animation spec (MYDND-338)', () => {
 
   it('reads Chain Lightning as a chain of four, one more per slot above 6th', () => {
     const body =
-      'You launch a lightning bolt toward a target you can see within range. Three bolts then leap from that target to as many as three other targets of your choice, each of which must be within 30 feet of the first target.'
+      'You launch a lightning bolt toward a target you can see within range. Three bolts then leap from that target to as many as three other targets of your choice, each of which must be within 30 feet of the first target.\n\n**Using a Higher-Level Spell Slot.** One additional bolt leaps from the first target to another target for each spell slot level above 6.'
     expect(spell('Chain Lightning', '150 feet', ['lightning'], body, { rank: 6 })).toEqual({
       shape: 'chain',
       type: 'lightning',

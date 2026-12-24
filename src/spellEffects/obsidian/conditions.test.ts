@@ -37,6 +37,30 @@ const NOTES: Record<string, string> = {
     '    value: restrained',
     '```',
   ].join('\n'),
+  'bestiary/imp.md':
+    '```statblock\nname: Imp\nstats: [6, 17, 13, 11, 12, 14]\ntraits:\n  - name: "Magic Resistance"\n    desc: "Advantage."\n```',
+  'characters/Held.md': [
+    '```charsheet',
+    'name: Held',
+    'saves:',
+    '  - label: "DEX"',
+    '    total: 4',
+    '```',
+    '```vault-vitals',
+    'conditions: ["paralyzed"]',
+    '```',
+  ].join('\n'),
+  'characters/Worn.md': [
+    '```charsheet',
+    'name: Worn',
+    'saves:',
+    '  - label: "DEX"',
+    '    total: 4',
+    '```',
+    '```vault-vitals',
+    'exhaustion: 3',
+    '```',
+  ].join('\n'),
   'spells/entangle.md':
     'Grasping plants sprout in a 20-foot square. Each creature must succeed on a Strength saving throw or have the [[Restrained]] condition.',
 }
@@ -144,7 +168,7 @@ describe('Atlas token conditions & PC vitals sync (MYDND-323)', () => {
       imm: { name: 'Immune', notePath: 'characters/ImmunePc.md', x: 420, y: 0 },
     })
     const synced: [string, readonly string[]][] = []
-    const entangle = parseSpellArea(NOTES['spells/entangle.md'], 'Entangle', '90 feet')!
+    const entangle = parseSpellArea(NOTES['spells/entangle.md'], '90 feet')!
     const aim = aimArea(makeApp(fake), CASTER, entangle, { look: 'mist', color: '#22c55e' }, '90 feet', async (p, c) => {
       synced.push([p, c])
     })
@@ -154,6 +178,52 @@ describe('Atlas token conditions & PC vitals sync (MYDND-323)', () => {
     expect(await aim.inflict('imm', ['restrained'])).toEqual([{ condition: 'restrained', status: 'immune' }])
     expect(fake.conditionWrites).toEqual([])
     expect(synced).toEqual([])
+  })
+
+  describe('what a token brings to a save (MYDND-403)', () => {
+    const at = (x: number, over: Record<string, unknown>) => ({ x, y: 0, ...over })
+    const IMP = { name: 'Imp', statblockPath: 'bestiary/imp.md' }
+    const aimed = (tokens: Record<string, Record<string, unknown>>, options: Parameters<typeof fakeAtlas>[1] = {}) => {
+      const fake = fakeAtlas({ ilse: at(0, { name: 'Ilse', notePath: CASTER.notePath }), ...tokens }, options)
+      const aim = aimSpell(makeApp(fake), CASTER, null, '60 feet', { allowNoEffect: true })
+      if (aim.kind !== 'ready') throw new Error(`expected ready, got ${aim.kind}`)
+      return aim
+    }
+
+    it("fails a token under a condition in the map's own rules, and only then", async () => {
+      const aim = aimed(
+        { held: at(140, { ...IMP, conditions: ['sys-hold'] }), free: at(280, { ...IMP, conditions: ['sys-prone'] }) },
+        { conditionDefinitions: [{ id: 'sys-hold', name: 'Paralyzed' }, { id: 'sys-prone', name: 'Prone' }] },
+      )
+      expect(await aim.saveOf('held', 'DEX', true)).toMatchObject({ saveMod: 3, fails: 'Paralyzed' })
+      expect(await aim.saveOf('held', 'WIS', true)).toMatchObject({ saveMod: 1, fails: null })
+      expect(await aim.saveOf('free', 'DEX', true)).toMatchObject({ saveMod: 3, fails: null })
+    })
+
+    it("reads a character's own conditions, set on its sheet and not on the token", async () => {
+      const aim = aimed({ held: at(140, { name: 'Held', notePath: 'characters/Held.md' }) })
+      expect(await aim.saveOf('held', 'DEX', true)).toEqual({ saveMod: 4, fails: 'Paralyzed', mode: null })
+    })
+
+    it("takes a character's Exhaustion off the save, 2 a level, against a spell or not", async () => {
+      const aim = aimed({ worn: at(140, { name: 'Worn', notePath: 'characters/Worn.md' }) })
+      expect(await aim.saveOf('worn', 'DEX', true)).toEqual({ saveMod: -2, fails: null, mode: null })
+      expect((await aim.saveOf('worn', 'DEX', false)).saveMod).toBe(-2)
+      // A save the sheet does not list still has no modifier to take it off.
+      expect((await aim.saveOf('worn', 'CHA', true)).saveMod).toBeNull()
+    })
+
+    it('counts the token alone where there is no note to read', async () => {
+      const aim = aimed({ crate: at(140, { name: 'Statue', conditions: ['dnd5e-petrified'] }) })
+      expect(await aim.saveOf('crate', 'STR', true)).toEqual({ saveMod: null, fails: 'Petrified', mode: null })
+    })
+
+    it('gives Magic Resistance Advantage against a spell, and not against a weapon', async () => {
+      const aim = aimed({ imp: at(140, IMP), goblin: at(280, { name: 'Goblin', statblockPath: 'bestiary/goblin.md' }) })
+      expect((await aim.saveOf('imp', 'CON', true)).mode).toBe('advantage')
+      expect((await aim.saveOf('imp', 'CON', false)).mode).toBeNull()
+      expect((await aim.saveOf('goblin', 'CON', true)).mode).toBeNull()
+    })
   })
 
   it('keeps the Atlas token condition if PC vitals sync fails, and reads area+condition in one pass', async () => {

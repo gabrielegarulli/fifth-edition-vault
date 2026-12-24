@@ -19,10 +19,12 @@ import {
   type SheetResource,
   type SheetSave,
   type SheetSkill,
+  type SheetClassCasting,
   type SheetSpellcasting,
   type SheetSpellLevel,
 } from '../sheet/sheet'
-import { pactOnlyRanksFor, slotMapFor, type CasterEntry } from '../spells/slots'
+import { featureOwner } from '../spells/characterSpells'
+import { pactMapFor, pactOnlyRanksFor, slotMapFor, type CasterEntry } from '../spells/slots'
 import type { BakeResult } from './bake'
 import type { VaultCharacterJson } from './fence'
 
@@ -77,8 +79,21 @@ export interface Derived {
   passives: { perception: number; insight: number; investigation: number }
   feats: Array<{ name?: string }>
   spellBonusEffects: Array<Record<string, unknown>>
-  sneakAttack: { name: string; notation: string } | null
-  grantedSpells?: Array<{ spellName: string; spellId: string | null; mode: string; ability?: string | null; source: string | null; detail?: string }>
+  /** `detail` is Cunning Strike's allowance and DC, which the overlay lays over the row (MYDND-406). */
+  sneakAttack: { name: string; notation: string; detail?: string } | null
+  /** The Monk's Reaction, which the overlay lays over the sheet (MYDND-399). */
+  deflectAttacks?: { name: string; notation: string; detail: string } | null
+  /** Divine Spark and the Monk's Bonus Actions, laid over the same way (MYDND-406). */
+  classActions?: Array<{ name: string; notation: string | null; activation: string; detail: string }>
+  grantedSpells?: Array<{
+    spellName: string
+    spellId: string | null
+    mode: string
+    ability?: string | null
+    source: string | null
+    featureId?: string
+    detail?: string
+  }>
   freeCastSpells?: Array<{
     key: string
     label: string
@@ -87,6 +102,7 @@ export interface Derived {
     spellLevel: number
     uses: number | null
     resets: string | null
+    classId?: string
   }> | null
   bonusCantrips?: number
   spellListClasses?: string[]
@@ -123,6 +139,8 @@ export interface ScoreLines {
   passives: Sheet['passives']
   initiative: number
   spellcasting: SheetSpellcasting | null
+  /** Every casting class's line, when there is more than one (MYDND-401). */
+  casting_classes?: SheetClassCasting[]
   /** Never zero: a character with no class or no hit die has no derivable maximum. */
   hpMax: number
 }
@@ -152,18 +170,30 @@ export function scoreLines(json: VaultCharacterJson, derived: Derived): ScoreLin
     total: s.total,
   }))
 
-  let spellcasting: SheetSpellcasting | null = null
-  const caster = firstCaster(json)
-  if (caster) {
+  const casters = castersOf(json)
+  const lineOf = (caster: CastingClass): SheetSpellcasting => {
     const mod = abilities.find(a => a.label === upper(caster.ability))?.mod ?? 0
-    const { spellAttack, saveDc } = deriveSpellcasting({
-      abilityMod: mod,
-      pb: derived.pb,
-      className: caster.className,
-      effects: derived.spellBonusEffects,
-    }) as { spellAttack: number; saveDc: number }
-    spellcasting = { ability: upper(caster.ability), mod, attack: spellAttack, dc: saveDc }
+    // By class, because an item may name one: a Rod of the Pact Keeper's DC
+    // bonus is the Warlock's alone.
+    const line = { abilityMod: mod, pb: derived.pb, effects: derived.spellBonusEffects }
+    const { spellAttack, saveDc, saveDcBonus } = deriveSpellcasting({ ...line, className: caster.className }) as {
+      spellAttack: number
+      saveDc: number
+      saveDcBonus: number
+    }
+    // What the DC owes to effects that name this class: a feat's spell, which
+    // no class casts, leaves it behind (`grantCasting`, MYDND-438).
+    const own = saveDcBonus - deriveSpellcasting(line).saveDcBonus
+    return {
+      ability: upper(caster.ability),
+      mod,
+      attack: spellAttack,
+      dc: saveDc,
+      ...(caster.className ? { class: caster.className } : {}),
+      ...(own === 0 ? {} : { dc_own: own }),
+    }
   }
+  const identified = casters.filter((c): c is CastingClass & { id: string } => c.id !== null)
 
   return {
     abilities,
@@ -171,14 +201,17 @@ export function scoreLines(json: VaultCharacterJson, derived: Derived): ScoreLin
     skills,
     passives: derived.passives,
     initiative: derived.initiative,
-    spellcasting,
+    spellcasting: casters[0] ? lineOf(casters[0]) : null,
+    ...(identified.length > 1
+      ? { casting_classes: identified.map(c => ({ class_id: c.id, class: c.className ?? c.id, ...lineOf(c) })) }
+      : {}),
     // A sheet at 0/0 reads as dead rather than as unfinished.
     hpMax: Math.max(1, derived.hp?.max ?? 0),
   }
 }
 
-/** The effect types that grant a defence — `defenseGrants.js`' own set. */
-const DEFENSE_TYPES = new Set(['resistance', 'immunity', 'vulnerability', 'condition_immunity'])
+/** The effect types that grant a defence — `defenseGrants.js`' own set, and what comes off a hit first (MYDND-438). */
+const DEFENSE_TYPES = new Set(['damage_reduction', 'resistance', 'immunity', 'vulnerability', 'condition_immunity'])
 
 /**
  * The effect types the roller reads at click time (MYDND-279): `rollModes`'
@@ -194,7 +227,10 @@ const ROLL_TYPES = new Set([
   'saving_throw_disadvantage',
   'attack_roll_advantage',
   'attack_roll_disadvantage',
+  'spell_attack_advantage',
   'dice_intervention',
+  // Not a roll, but read at the same remove: at the rest itself (MYDND-405).
+  'rest_recovery',
 ])
 
 /**
@@ -236,21 +272,26 @@ function proficienciesOf(derived: Derived, json: VaultCharacterJson, speciesLang
   }
 }
 
+interface CastingClass {
+  id: string | null
+  ability: string
+  className: string | null
+}
+
 /**
- * The first class that casts, with its ability resolved.
+ * The classes that cast, in class order, each with its ability resolved.
  *
- * The sheet has room for one spellcasting line, and the web app's Spell Panel
- * shows one per class. The first casting class is the one a single-class
- * character has and the one a multiclass character took first, so it is the
- * least surprising single answer; a multiclass caster's second line is a gap,
- * not a wrong number.
+ * The first is the sheet's one `spellcasting` line: the one a single-class
+ * character has and the one a multiclass character took first. The rest are
+ * `casting_classes`' (MYDND-401), which the Spells tab casts by.
  */
-function firstCaster(json: VaultCharacterJson): { ability: string; className: string | null } | null {
-  for (const cls of json.classes ?? []) {
+function castersOf(json: VaultCharacterJson): CastingClass[] {
+  return (json.classes ?? []).flatMap(cls => {
     const ability = typeof cls?.spellcastingAbility === 'string' ? cls.spellcastingAbility.toLowerCase() : null
-    if (ability && (STAT_ORDER as readonly string[]).includes(ability)) return { ability, className: cls.name ?? null }
-  }
-  return null
+    return ability && (STAT_ORDER as readonly string[]).includes(ability)
+      ? [{ id: cls.id ?? null, ability, className: cls.name ?? null }]
+      : []
+  })
 }
 
 /**
@@ -264,6 +305,8 @@ function spellLevels(json: VaultCharacterJson): SheetSpellLevel[] {
   const byLevel = new Map<number, string[]>()
   const add = (level: number, name: unknown): void => {
     if (typeof name !== 'string' || name.trim() === '') return
+    // Two classes may each have the same spell (MYDND-401); the list says it once.
+    if (byLevel.get(level)?.includes(name)) return
     byLevel.set(level, [...(byLevel.get(level) ?? []), name])
   }
   for (const s of spells.cantrips ?? []) add(0, (s as { name?: unknown })?.name)
@@ -274,18 +317,38 @@ function spellLevels(json: VaultCharacterJson): SheetSpellLevel[] {
   return [...byLevel.entries()].sort(([a], [b]) => a - b).map(([level, names]) => ({ level, spells: names }))
 }
 
+/**
+ * A class id when it names one of several casting classes, or null when the
+ * sheet's one line already answers: a single caster, or a class that does not cast.
+ */
+function castingOwner(json: VaultCharacterJson, classId: string | null | undefined): string | null {
+  const casters = castersOf(json)
+  return classId && casters.length > 1 && casters.some(c => c.id === classId) ? classId : null
+}
+
 /** `vaultGrantedSpells`, in the sheet's spelling. */
-function grantedSpells(derived: Derived): SheetGrantedSpell[] {
-  return (derived.grantedSpells ?? []).flatMap(g =>
-    g.mode === 'prepared' || g.mode === 'cantrip' || g.mode === 'spellbook'
-      ? [{ name: g.spellName, id: g.spellId ?? null, mode: g.mode, source: g.source ?? null, ...(g.ability ? { ability: g.ability } : {}), ...(g.detail ? { detail: g.detail } : {}) }]
-      : [],
-  )
+function grantedSpells(derived: Derived, json: VaultCharacterJson): SheetGrantedSpell[] {
+  return (derived.grantedSpells ?? []).flatMap((g): SheetGrantedSpell[] => {
+    if (g.mode !== 'prepared' && g.mode !== 'cantrip' && g.mode !== 'spellbook') return []
+    const owner = castingOwner(json, featureOwner(g.featureId, json.classes ?? []))
+    return [
+      {
+        name: g.spellName,
+        id: g.spellId ?? null,
+        mode: g.mode,
+        source: g.source ?? null,
+        ...(g.ability ? { ability: g.ability } : {}),
+        ...(owner ? { class_id: owner } : {}),
+        ...(g.detail ? { detail: g.detail } : {}),
+      },
+    ]
+  })
 }
 
 /** `vaultFreeCastSpells`, in the sheet's spelling. */
-function freeCasts(derived: Derived): SheetFreeCast[] {
+function freeCasts(derived: Derived, json: VaultCharacterJson): SheetFreeCast[] {
   return (derived.freeCastSpells ?? []).map(f => ({
+    ...(castingOwner(json, f.classId) ? { class_id: f.classId } : {}),
     key: f.key,
     label: f.label,
     name: f.spellName,
@@ -354,7 +417,7 @@ export function projectVaultSheet(
     {},
   ) as Derived
 
-  const { abilities, saves, skills, passives, initiative, spellcasting, hpMax } = scoreLines(json, derived)
+  const { abilities, saves, skills, passives, initiative, spellcasting, casting_classes, hpMax } = scoreLines(json, derived)
 
   const hit_dice: SheetHitDie[] = (json.classes ?? [])
     .filter(c => c?.name && typeof c.hit_die === 'number' && c.level > 0)
@@ -370,8 +433,9 @@ export function projectVaultSheet(
 
   const feats = derived.feats.map(f => f?.name).filter((n): n is string => typeof n === 'string' && n !== '')
 
-  const granted = grantedSpells(derived)
-  const free = freeCasts(derived)
+  const granted = grantedSpells(derived, json)
+  const free = freeCasts(derived, json)
+  const pact = casters ? pactMapFor(casters) : null
   const listClasses = derived.spellListClasses ?? []
   const class_resources = classResources(derived)
 
@@ -394,6 +458,7 @@ export function projectVaultSheet(
     skills,
     passives,
     spellcasting,
+    ...(casting_classes ? { casting_classes } : {}),
     attacks: [],
     feature_dice,
     spells: spellLevels(json),
@@ -407,6 +472,7 @@ export function projectVaultSheet(
     // Written even when empty — `{}` is "no slots", absent is "projected before
     // MYDND-36". See `Sheet.spell_slots`.
     ...(casters ? { spell_slots: slotMapFor(casters), short_rest_slot_ranks: pactOnlyRanksFor(casters) } : {}),
+    ...(pact ? { pact_slots: pact } : {}),
     ...(granted.length > 0 ? { granted_spells: granted } : {}),
     ...(free.length > 0 ? { free_cast_spells: free } : {}),
     // Written even when empty, like `spell_slots`: `[]` is "none", absent is

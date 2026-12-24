@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Notice } from 'obsidian'
 
 import type { RosterEntry, Sheet, Vitals } from '../../../characterModel'
-import type { ActivityEntry, SessionNoteRow } from '../../../platform'
 import type { EncounterState } from '../../store/encounter'
 import {
   deleteEncounterPreset,
@@ -13,11 +12,14 @@ import {
   type EncounterPreset,
   type PresetCombatant,
 } from '../../store/encounterPresets'
-import { dayKey, touchesFolder } from '../../../platform'
+import { reasonOf, reported, touchesFolder } from '../../../platform'
 import { emptyEncounter } from '../../store/encounter'
+import { logRefusal } from '../../model/logRefusal'
 import { useCharacters } from '../../../characters/host'
 import { useGmStores } from '../context'
-import { usePlatform, useVaultGeneration } from '../../../platform/host'
+import { useVaultGeneration } from '../../../platform/host'
+import { type ActivityEntry, type SessionNoteRow, dayKey } from '../../../campaign'
+import { useCampaignHost } from '../../../campaign/host'
 
 /**
  * The GM surfaces' data, keyed by the active campaign.
@@ -31,7 +33,8 @@ import { usePlatform, useVaultGeneration } from '../../../platform/host'
  * empty for *and says so*, rather than inventing a campaign.
  *
  * Loading is derived from the vault generation, the same shape as `useDetail`,
- * `useRoster` and `useVitals`.
+ * `useRoster` and `useVitals`, and so is a failed read: `error` says it, and
+ * `loading` stays true with nothing to show (MYDND-459).
  */
 
 export interface GmLogState {
@@ -39,13 +42,14 @@ export interface GmLogState {
   days: string[]
   today: string
   loading: boolean
+  error: string | null
   append: (entry: { kind: ActivityEntry['kind']; text: string; character?: string | null }) => void
 }
 
 export function useActivityLog(limitDays = 14): GmLogState {
-  const { activity, activeCampaignId } = usePlatform()
+  const { activity, activeCampaignId } = useCampaignHost()
   const generation = useVaultGeneration({ includeLog: true })
-  const [loaded, setLoaded] = useState<{ key: string; entries: ActivityEntry[] } | null>(null)
+  const [loaded, setLoaded] = useState<{ key: string; entries: ActivityEntry[]; error: string | null } | null>(null)
 
   const key = `${activeCampaignId ?? ''}:${generation}`
 
@@ -54,8 +58,12 @@ export function useActivityLog(limitDays = 14): GmLogState {
     const campaign = activeCampaignId
     let cancelled = false
     async function run() {
-      const entries = await activity.recent(campaign, limitDays)
-      if (!cancelled) setLoaded({ key, entries })
+      try {
+        const entries = await activity.recent(campaign, limitDays)
+        if (!cancelled) setLoaded({ key, entries, error: null })
+      } catch (err) {
+        if (!cancelled) setLoaded({ key, entries: [], error: reported('ZN59AM', `Could not read the log: ${reasonOf(err)}`, err) })
+      }
     }
     void run()
     return () => {
@@ -69,18 +77,20 @@ export function useActivityLog(limitDays = 14): GmLogState {
       // The Log page has cleared its box by now, so a failure names the line
       // rather than losing it without a word (MYDND-376).
       activity.append(activeCampaignId, entry).catch((error: unknown) => {
-        new Notice(`Could not write "${entry.text}" to the log: ${(error as Error).message}`)
+        new Notice(reported('NTNE4V', logRefusal(entry.text, error), error))
       })
     },
     [activeCampaignId, activity],
   )
 
-  const ready = activeCampaignId === null || loaded?.key === key
+  const answered = activeCampaignId === null || loaded?.key === key
+  const error = activeCampaignId !== null && loaded?.key === key ? loaded.error : null
   return {
     entries: activeCampaignId === null ? [] : (loaded?.entries ?? []),
     days: activeCampaignId === null ? [] : activity.days(activeCampaignId),
     today: dayKey(new Date()),
-    loading: !ready,
+    loading: !answered || error !== null,
+    error,
     append,
   }
 }
@@ -91,7 +101,7 @@ export interface GmSessionsState {
 }
 
 export function useSessions(): GmSessionsState {
-  const { activity, activeCampaignId } = usePlatform()
+  const { activity, activeCampaignId } = useCampaignHost()
   const generation = useVaultGeneration({ match: path => touchesFolder(activity.sessionsFolder(), path) })
 
   // Synchronous — session notes are listed from frontmatter, so this costs no
@@ -114,17 +124,19 @@ export function useSessions(): GmSessionsState {
 
 export interface GmEncounterState {
   encounter: EncounterState
+  /** No encounter in hand. False once one was read, so a later failed read leaves it up beside `error`. */
   loading: boolean
+  error: string | null
   busy: boolean
   /** Apply a pure transform from `gm/store/encounter.ts` and write it. */
   update: (transform: (state: EncounterState) => EncounterState) => Promise<boolean>
 }
 
 export function useEncounter(): GmEncounterState {
-  const { activeCampaignId } = usePlatform()
+  const { activeCampaignId } = useCampaignHost()
   const { encounters } = useGmStores()
   const generation = useVaultGeneration()
-  const [loaded, setLoaded] = useState<{ key: string; value: EncounterState } | null>(null)
+  const [loaded, setLoaded] = useState<{ campaign: string; value: EncounterState | null; error: string | null } | null>(null)
   const [busy, setBusy] = useState(false)
 
   const key = `${activeCampaignId ?? ''}:${generation}`
@@ -134,8 +146,14 @@ export function useEncounter(): GmEncounterState {
     const campaign = activeCampaignId
     let cancelled = false
     async function run() {
-      const value = await encounters.read(campaign)
-      if (!cancelled) setLoaded({ key, value })
+      try {
+        const value = await encounters.read(campaign)
+        if (!cancelled) setLoaded({ campaign, value, error: null })
+      } catch (err) {
+        if (cancelled) return
+        const error = reported('PKFG8X', `Could not read the encounter: ${reasonOf(err)}`, err)
+        setLoaded(prev => ({ campaign, value: prev?.campaign === campaign ? prev.value : null, error }))
+      }
     }
     void run()
     return () => {
@@ -149,72 +167,92 @@ export function useEncounter(): GmEncounterState {
       setBusy(true)
       try {
         const next = await encounters.mutate(activeCampaignId, transform)
-        setLoaded({ key, value: next })
+        setLoaded({ campaign: activeCampaignId, value: next, error: null })
         return true
       } catch (error) {
-        new Notice(`Could not update the encounter: ${(error as Error).message}`)
+        new Notice(reported('X3F6MP', `Could not update the encounter: ${reasonOf(error)}`, error))
         return false
       } finally {
         setBusy(false)
       }
     },
-    [activeCampaignId, busy, encounters, key],
+    [activeCampaignId, busy, encounters],
   )
 
-  const ready = activeCampaignId === null || loaded?.key === key
+  // Loading is this campaign's first read, not every one after it (MYDND-404).
+  // Each write changes the vault, which reads the note again; calling that
+  // loading too took the whole turn order down and rebuilt it, and dropped the
+  // focus out of whichever row the GM was in.
+  const own = activeCampaignId !== null && loaded?.campaign === activeCampaignId ? loaded : null
   return {
-    encounter: (activeCampaignId === null ? null : loaded?.value) ?? emptyEncounter(),
-    loading: !ready,
+    encounter: own?.value ?? emptyEncounter(),
+    loading: activeCampaignId !== null && !own?.value,
+    error: own?.error ?? null,
     busy,
     update,
   }
 }
 
+/** One array, so a hook with nothing to say does not hand its reader a new list each render. */
+const NO_PRESETS: EncounterPreset[] = []
+
 export interface GmEncounterPresetsState {
   presets: EncounterPreset[]
   loading: boolean
+  error: string | null
   busy: boolean
-  savePreset: (name: string, combatants: readonly PresetCombatant[]) => Promise<void>
+  /** Whether it was saved: a refusal has said why, and the caller keeps the name (MYDND-462). */
+  savePreset: (name: string, combatants: readonly PresetCombatant[]) => Promise<boolean>
   removePreset: (id: string) => Promise<void>
 }
 
-export function useEncounterPresets(): GmEncounterPresetsState {
-  const { activeCampaignId } = usePlatform()
+/**
+ * The active campaign's saved encounters. **`enabled` false reads nothing**: the
+ * vault search is on every page, and asks only once a query is typed (MYDND-425).
+ */
+export function useEncounterPresets(enabled = true): GmEncounterPresetsState {
+  const { activeCampaignId } = useCampaignHost()
   const { encounters } = useGmStores()
   // Exclude `log/` and only re-read when the presets folder itself is touched.
   const generation = useVaultGeneration({
     match: path => !path.startsWith('log/') && touchesFolder(ENCOUNTER_PRESETS_FOLDER, path),
   })
-  const [loaded, setLoaded] = useState<{ key: string; value: EncounterPreset[] } | null>(null)
+  const [loaded, setLoaded] = useState<{ campaign: string; key: string; value: EncounterPreset[]; error: string | null } | null>(null)
   const [busy, setBusy] = useState(false)
 
   const key = `${activeCampaignId ?? ''}:${generation}`
 
   useEffect(() => {
-    if (!activeCampaignId) return
+    if (!enabled || !activeCampaignId) return
     const campaign = activeCampaignId
     let cancelled = false
     async function run() {
-      const value = await encounters.readPresets(campaign)
-      if (!cancelled) setLoaded({ key, value })
+      try {
+        const value = await encounters.readPresets(campaign)
+        if (!cancelled) setLoaded({ campaign, key, value, error: null })
+      } catch (err) {
+        if (!cancelled) setLoaded({ campaign, key, value: NO_PRESETS, error: reported('RJVX2K', `Could not read the saved encounters: ${reasonOf(err)}`, err) })
+      }
     }
     void run()
     return () => {
       cancelled = true
     }
-  }, [activeCampaignId, key, encounters])
+  }, [enabled, activeCampaignId, key, encounters])
 
   const savePreset = useCallback(
-    async (name: string, combatants: readonly PresetCombatant[]) => {
-      if (!activeCampaignId || busy) return
+    async (name: string, combatants: readonly PresetCombatant[]): Promise<boolean> => {
+      if (!activeCampaignId || busy) return false
       setBusy(true)
       try {
         const next = await encounters.mutatePresets(activeCampaignId, list =>
           upsertEncounterPreset(list, name, combatants),
         )
-        setLoaded({ key, value: next })
+        setLoaded({ campaign: activeCampaignId, key, value: next, error: null })
+        return true
       } catch (error) {
-        new Notice(`Could not save encounter preset: ${(error as Error).message}`)
+        new Notice(reported('CAXR78', `Could not save encounter preset: ${reasonOf(error)}`, error))
+        return false
       } finally {
         setBusy(false)
       }
@@ -228,9 +266,9 @@ export function useEncounterPresets(): GmEncounterPresetsState {
       setBusy(true)
       try {
         const next = await encounters.mutatePresets(activeCampaignId, list => deleteEncounterPreset(list, id))
-        setLoaded({ key, value: next })
+        setLoaded({ campaign: activeCampaignId, key, value: next, error: null })
       } catch (error) {
-        new Notice(`Could not delete encounter preset: ${(error as Error).message}`)
+        new Notice(reported('AGVD9K', `Could not delete encounter preset: ${reasonOf(error)}`, error))
       } finally {
         setBusy(false)
       }
@@ -238,18 +276,50 @@ export function useEncounterPresets(): GmEncounterPresetsState {
     [activeCampaignId, busy, encounters, key],
   )
 
-  const ready = activeCampaignId === null || loaded?.key === key
+  const answered = activeCampaignId === null || loaded?.key === key
+  const error = activeCampaignId !== null && loaded?.key === key ? loaded.error : null
   return {
-    presets: activeCampaignId === null ? [] : (loaded?.value ?? []),
-    loading: !ready,
+    // Never another campaign's, while this one's are still being read.
+    presets: loaded !== null && loaded.campaign === activeCampaignId ? loaded.value : NO_PRESETS,
+    loading: !answered || error !== null,
+    error,
     busy,
     savePreset,
     removePreset,
   }
 }
 
+/** A party's vitals by note, and why any of them could not be read. */
+export interface PartyVitals {
+  byPath: Record<string, Vitals>
+  errors: Record<string, string>
+}
+
+/** Every character's vitals, one read each. One that fails is in `errors`, and the rest still load (MYDND-459). */
+export async function readPartyVitals(
+  store: { read: (path: string) => Promise<Vitals> },
+  entries: readonly RosterEntry[],
+): Promise<PartyVitals> {
+  const out: PartyVitals = { byPath: {}, errors: {} }
+  for (const entry of entries) {
+    try {
+      out.byPath[entry.path] = await store.read(entry.path)
+    } catch (err) {
+      out.errors[entry.path] = reported('S5VFA5', `Could not read ${entry.name}'s hit points: ${reasonOf(err)}`, err)
+    }
+  }
+  return out
+}
+
+/** `errors` once `path` has been written, so read. */
+export function without(errors: Readonly<Record<string, string>>, path: string): Record<string, string> {
+  return Object.fromEntries(Object.entries(errors).filter(([p]) => p !== path))
+}
+
 export interface EncounterVitalsState {
   byPath: Readonly<Record<string, Vitals>>
+  /** Why a character's vitals could not be read, by note: one of them, not the party. */
+  errors: Readonly<Record<string, string>>
   loading: boolean
   busy: boolean
   mutate: (
@@ -268,7 +338,7 @@ export interface EncounterVitalsState {
 export function useEncounterVitals(entries: readonly RosterEntry[]): EncounterVitalsState {
   const { vitals: vitalsStore } = useCharacters()
   const generation = useVaultGeneration()
-  const [loaded, setLoaded] = useState<{ key: string; byPath: Record<string, Vitals> } | null>(null)
+  const [loaded, setLoaded] = useState<({ key: string } & PartyVitals) | null>(null)
   const [busy, setBusy] = useState(false)
 
   const paths = entries.map(e => e.path).join('|')
@@ -278,11 +348,8 @@ export function useEncounterVitals(entries: readonly RosterEntry[]): EncounterVi
     if (entries.length === 0) return
     let cancelled = false
     async function run() {
-      const byPath: Record<string, Vitals> = {}
-      for (const entry of entries) {
-        byPath[entry.path] = await vitalsStore.read(entry.path)
-      }
-      if (!cancelled) setLoaded({ key, byPath })
+      const read = await readPartyVitals(vitalsStore, entries)
+      if (!cancelled) setLoaded({ key, ...read })
     }
     void run()
     return () => {
@@ -303,10 +370,11 @@ export function useEncounterVitals(entries: readonly RosterEntry[]): EncounterVi
         setLoaded(prev => ({
           key: prev?.key ?? key,
           byPath: { ...(prev?.byPath ?? {}), [entry.path]: next },
+          errors: without(prev?.errors ?? {}, entry.path),
         }))
         return next
       } catch (error) {
-        new Notice(`Could not update ${entry.name}: ${(error as Error).message}`)
+        new Notice(reported('5T57SS', `Could not update ${entry.name}: ${reasonOf(error)}`, error))
         return null
       } finally {
         setBusy(false)
@@ -318,6 +386,7 @@ export function useEncounterVitals(entries: readonly RosterEntry[]): EncounterVi
   const ready = entries.length === 0 || loaded?.key === key
   return {
     byPath: entries.length === 0 ? {} : (loaded?.byPath ?? {}),
+    errors: entries.length === 0 ? {} : (loaded?.errors ?? {}),
     loading: !ready,
     busy,
     mutate,

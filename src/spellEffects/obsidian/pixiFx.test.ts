@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { App } from 'obsidian'
 
 import { FakeContainer, FakeGraphics, FakeSprite, fakeAtlas } from '../../test-support/atlasScene.stub.test'
 import type { RawToken } from '../model/beam'
+import { Engine } from '../model/fxEngine'
 import { parseSpellArea } from '../model/area'
 import { aimArea, areaCast } from './areaBridge'
 import { aimSpell, playAura } from './bridge'
@@ -20,12 +21,13 @@ const scene = (hidden = false): Record<string, RawToken & Record<string, unknown
 
 const asApp = (app: unknown): App => app as App
 
+afterEach(() => void vi.restoreAllMocks())
+
 const FIREBALL = parseSpellArea(
   'Each creature in a 20-foot-radius Sphere centered on that point makes a Dexterity saving throw, taking 8d6 Fire damage on a failed save or half as much damage on a successful one.',
-  'Fireball',
   '150 feet',
 )!
-const CONE_OF_COLD = parseSpellArea('Each creature in a 60-foot Cone must make a Constitution saving throw, taking 8d8 Cold damage.', 'Cone of Cold', 'Self')!
+const CONE_OF_COLD = parseSpellArea('Each creature in a 60-foot Cone must make a Constitution saving throw, taking 8d8 Cold damage.', 'Self')!
 
 const FIRE = { type: 'fire', types: ['fire'] } as const
 const BOLT: MapCast = { shape: 'single', type: 'force', types: ['force'], caster: { x: 70, y: 70 }, aim: { x: 910, y: 70 }, hits: [{ x: 910, y: 70 }] }
@@ -133,6 +135,48 @@ describe('a procedural effect on Atlas’ Pixi stage (MYDND-339)', () => {
     await run
     expect(fake.pixi!.layers()).toHaveLength(0)
     expect(fake.pixi!.running()).toBe(0)
+  })
+
+  it('leaves nothing on the map where the first frame throws, and draws the next cast (MYDND-463)', () => {
+    const fake = fakeAtlas(scene(), { pixi: true })
+    const tab = atlasTab(asApp(fake.app()))!
+    vi.spyOn(FakeGraphics.prototype, 'clear').mockImplementationOnce(() => {
+      throw new Error('broken drawing')
+    })
+    expect(playSpellFx(tab, BOLT)).toBeNull()
+    expect(fake.pixi!.layers()).toHaveLength(0)
+    expect(fake.pixi!.running()).toBe(0)
+
+    expect(playSpellFx(tab, BOLT)).not.toBeNull()
+    expect(fake.pixi!.layers()).toHaveLength(1)
+  })
+
+  it('takes only the failed cast out from among others still running (MYDND-463)', async () => {
+    const fake = fakeAtlas(scene(), { pixi: true })
+    const tab = atlasTab(asApp(fake.app()))!
+    const updates = vi.spyOn(Engine.prototype, 'update')
+    let settled = false
+    const run = playSpellFx(tab, BOLT)
+    void run?.then(() => (settled = true))
+    fake.pixi!.tick(5)
+    const engine = updates.mock.contexts[0] as Engine<unknown>
+    const inUse = () => [engine.effects, engine.particles, engine.lights, engine.decals].map(kind => kind.length)
+    const before = inUse()
+    expect(before[0]).toBeGreaterThan(0)
+
+    vi.spyOn(FakeGraphics.prototype, 'clear').mockImplementationOnce(() => {
+      throw new Error('broken drawing')
+    })
+    expect(playSpellFx(tab, { ...BOLT, shape: 'wall', sizeFeet: 60 })).toBeNull()
+    expect(inUse()).toEqual(before)
+    expect(fake.pixi!.layers()).toHaveLength(1)
+    expect(fake.pixi!.running()).toBe(1)
+    await Promise.resolve()
+    expect(settled).toBe(false)
+
+    fake.pixi!.tick(500)
+    await run
+    expect(fake.pixi!.layers()).toHaveLength(0)
   })
 })
 

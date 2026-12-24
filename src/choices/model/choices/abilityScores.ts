@@ -1,7 +1,9 @@
 import { ABILITY_SCORE_CAP, increasesLost } from '@vault/derive/abilityIncreases.js'
-import { effectiveScore, multiclassPrereqsMet, scoreIncreases, uncappedScore } from '@vault/derive/builderDraft.js'
+import { effectiveScore, multiclassPrereqsUnmet, scoreIncreases, uncappedScore } from '@vault/derive/builderDraft.js'
 import { ABILITY_FULL } from '@vault/derive/speciesChoices.js'
 
+import { ADJUSTMENT_CAP } from '../../../characterModel'
+import { baseClassName } from '../../../compendium'
 import { ABILITY_KEYS, type AbilityKey, type BuilderDraft } from '../draft'
 
 import type { FeatData } from './types'
@@ -9,7 +11,7 @@ import type { FeatData } from './types'
 // Ability scores: effective scores, the cap, multiclass prerequisites.
 // One module of the builder's choices (MYDND-197); index.ts says what the folder is.
 
-// --- Multiclass ---------------------------------------------------------------
+// --- Scores -------------------------------------------------------------------
 
 export function effectiveScores(draft: BuilderDraft, feats: readonly FeatData[]): Record<AbilityKey, number> {
   return Object.fromEntries(ABILITY_KEYS.map(k => [k, effectiveScore(draft, k, [...feats])])) as Record<
@@ -70,7 +72,54 @@ export function scoreOverCapText({ ability, score, lost }: ScoreOverCap): string
   return `${name} stops at ${score}: ${lost} point${lost === 1 ? '' : 's'} of increase ${lost === 1 ? 'is' : 'are'} lost`
 }
 
-/** Whether the scores allow taking `className` as an extra class. Homebrew always may. */
-export function prereqsMet(draft: BuilderDraft, className: string, feats: readonly FeatData[]): boolean {
-  return multiclassPrereqsMet(effectiveScores(draft, feats), className)
+/** A score with the player's modifier lines on it (MYDND-216): penalties first, then bonuses held to 30. */
+export function adjustedScore(draft: BuilderDraft, ability: AbilityKey, score: number): number {
+  const values = (draft.abilityAdjustments ?? []).filter(a => a.ability === ability).map(a => a.value)
+  let total = score
+  for (const v of values) if (v < 0) total += v
+  for (const v of values) if (v > 0) total = Math.max(total, Math.min(total + v, ADJUSTMENT_CAP))
+  return total
+}
+
+/**
+ * The scores a prerequisite is judged on (MYDND-402), or null while they are not
+ * set: a standard array still unassigned is all 0s, and untouched point buy all
+ * 8s. Classes and feats are asked before the Abilities step, so judging those
+ * would warn every new character about scores nobody chose.
+ */
+export function judgedScores(draft: BuilderDraft, feats: readonly FeatData[]): Record<AbilityKey, number> | null {
+  const base = ABILITY_KEYS.map(k => draft.abilityScores[k])
+  if (base.some(s => !s) || base.every(s => s === 8)) return null
+  const scores = effectiveScores(draft, feats)
+  return Object.fromEntries(
+    ABILITY_KEYS.map(k => [k, draft.abilityOverrides?.[k] ?? adjustedScore(draft, k, scores[k])]),
+  ) as Record<AbilityKey, number>
+}
+
+// --- Multiclass ---------------------------------------------------------------
+
+export interface MulticlassProblem {
+  /** The class's name as the draft holds it. */
+  className: string
+  text: string
+}
+
+/**
+ * The classes whose prerequisite the scores do not meet (MYDND-402). The rule
+ * asks it of the new class **and of every class already held**, the first one
+ * included, so a single-class character is asked nothing until `adding` names a
+ * second. Homebrew always passes, and so does a score not set yet.
+ */
+export function multiclassProblems(
+  draft: BuilderDraft,
+  feats: readonly FeatData[],
+  adding: string | null = null,
+): MulticlassProblem[] {
+  const names = [...draft.classes.flatMap(c => (c.id && c.name ? [c.name] : [])), ...(adding ? [adding] : [])]
+  const scores = names.length > 1 ? judgedScores(draft, feats) : null
+  if (!scores) return []
+  return names.flatMap(className => {
+    const unmet = multiclassPrereqsUnmet(scores, baseClassName(className))
+    return unmet ? [{ className, text: `${className}: multiclass prerequisite not met. It needs ${unmet}` }] : []
+  })
 }

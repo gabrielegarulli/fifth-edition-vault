@@ -113,6 +113,11 @@ const ELDRITCH_OPTION: CastOption = {
   rank: 0,
 }
 
+/** The Archmage's Counterspell is asked about first (MYDND-409); these suites are about what follows. */
+const letItBeCast = async (): Promise<void> => {
+  fireEvent.click(await screen.findByRole('button', { name: 'Let it be cast' }))
+}
+
 afterEach(() => {
   Notice.shown.length = 0
   vi.restoreAllMocks()
@@ -162,6 +167,7 @@ describe('ReactionPrompt before damage (MYDND-324)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cast Eldritch Blast' }))
     const menu = screen.getByRole('group', { name: 'Cast Eldritch Blast at' })
     fireEvent.click(within(menu).getByRole('button', { name: /Archmage/ }))
+    await letItBeCast()
 
     // Prompt appears BEFORE damage rolls, HP changes, or Push happens.
     const prompt = await screen.findByRole('alert', { name: 'Reaction prompt' })
@@ -226,6 +232,7 @@ describe('ReactionPrompt before damage (MYDND-324)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Cast Fire Bolt' }))
     fireEvent.click(within(screen.getByRole('group', { name: 'Cast Fire Bolt at' })).getByRole('button', { name: /Archmage/ }))
+    await letItBeCast()
 
     const prompt = await screen.findByRole('alert', { name: 'Reaction prompt' })
     fireEvent.click(within(prompt).getByRole('button', { name: 'Let it hit' }))
@@ -369,6 +376,7 @@ describe('ReactionPrompt before damage (MYDND-324)', () => {
     const menu = screen.getByRole('group', { name: 'Cast Eldritch Blast at' })
     fireEvent.click(within(menu).getByRole('button', { name: /Archmage/ }))
     fireEvent.click(within(menu).getByRole('button', { name: /Archmage/ }))
+    await letItBeCast()
 
     const prompt = await screen.findByRole('alert', { name: 'Reaction prompt' })
     fireEvent.click(within(prompt).getByRole('button', { name: /Use Shield \(\+5 AC → 22\)/ }))
@@ -431,6 +439,7 @@ describe('ReactionPrompt before damage (MYDND-324)', () => {
     const menu = screen.getByRole('group', { name: 'Cast Eldritch Blast at' })
     fireEvent.click(within(menu).getByRole('button', { name: /Archmage/ }))
     fireEvent.click(within(menu).getByRole('button', { name: /Archmage/ }))
+    await letItBeCast()
 
     const prompt = await screen.findByRole('alert', { name: 'Reaction prompt' })
     fireEvent.click(within(prompt).getByRole('button', { name: /Use Shield \(\+5 AC → 22\)/ }))

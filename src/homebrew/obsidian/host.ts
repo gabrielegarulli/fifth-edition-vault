@@ -1,7 +1,7 @@
 import { TFolder, type App } from 'obsidian'
 
 import { homebrewFolder, isUnderFolder, type NoteFoldersSettings } from '../../platform'
-import { ObsidianStateVault, openNote } from '../../platform/host'
+import { ObsidianStateVault, openNote, waitUntilIndexed } from '../../platform/host'
 import { createHomebrewNote } from '../store/create'
 import { createImportedNotes, type ImportedNoteRequest, type ImportedNotesInput, type ImportedOutcome } from '../store/imported'
 import { replaceHomebrewNote } from '../store/replace'
@@ -19,15 +19,21 @@ export interface HomebrewPlugin {
 /**
  * A conversion's missing notes, written on its save (MYDND-273): into the
  * homebrew folder from the settings, as each kind's remembered source.
+ *
+ * It answers once Obsidian has indexed what it wrote (`waitUntilIndexed`): the
+ * conversion bakes the character from these notes next, through the catalogs.
  */
 export function obsidianImportedNotes(plugin: HomebrewPlugin) {
   const vault = new ObsidianStateVault(plugin.app)
-  return (requests: readonly ImportedNoteRequest[], rows: ImportedNotesInput['rows']): Promise<ImportedOutcome[]> =>
-    createImportedNotes(vault, {
+  return async (requests: readonly ImportedNoteRequest[], rows: ImportedNotesInput['rows']): Promise<ImportedOutcome[]> => {
+    const outcomes = await createImportedNotes(vault, {
       homebrewFolder: homebrewFolder(plugin.noteFolders()),
       source: kind => builderDefaults(plugin.settings.homebrewBuilders, kind).source,
       rows,
     }, requests)
+    await waitUntilIndexed(plugin.app, outcomes.flatMap(o => (o.outcome === 'created' ? [o.path] : [])))
+    return outcomes
+  }
 }
 
 /**

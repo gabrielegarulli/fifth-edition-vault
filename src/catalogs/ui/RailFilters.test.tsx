@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
+import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 
 import { ActiveFilters, Check, facetFilters, FilterGroup, FilterMenu, flagFilter } from './RailFilters'
@@ -218,5 +219,50 @@ describe('FilterMenu', () => {
 
     expect(screen.queryByRole('region', { name: 'Filters' })).toBeNull()
     expect(document.activeElement).toBe(trigger)
+  })
+
+  /** A page in small: a search that Escape clears, and one filter, on. */
+  function Page() {
+    const [query, setQuery] = useState('fire')
+    const [ritual, setRitual] = useState(true)
+    const filters = flagFilter('Has: Ritual', ritual, () => setRitual(false))
+    const search = (
+      <input
+        aria-label="Search"
+        value={query}
+        onChange={e => setQuery(e.target.value)}
+        onKeyDown={e => {
+          if (e.key === 'Escape') setQuery('')
+        }}
+      />
+    )
+    return (
+      <FilterMenu search={search} activeCount={filters.length} activeFilters={filters} onClear={ritual ? () => setRitual(false) : null}>
+        <Check label="Ritual" count={1} checked={ritual} onChange={setRitual} />
+      </FilterMenu>
+    )
+  }
+
+  it('leaves Escape in the search to the search: the panel and the focus stay (MYDND-420)', () => {
+    render(<Page />)
+    fireEvent.click(screen.getByRole('button', { name: /Filters/ }))
+    const search = screen.getByRole<HTMLInputElement>('textbox', { name: 'Search' })
+    search.focus()
+    fireEvent.keyDown(search, { key: 'Escape' })
+
+    expect(search.value).toBe('')
+    expect(screen.queryByRole('region', { name: 'Filters' })).not.toBeNull()
+    expect(document.activeElement).toBe(search)
+  })
+
+  it.each(['Remove filter Has: Ritual', 'Clear filters'])('%s, the last one, leaves the focus in the panel (MYDND-420)', name => {
+    render(<Page />)
+    fireEvent.click(screen.getByRole('button', { name: /Filters/ }))
+    const chip = screen.getByRole('button', { name })
+    chip.focus()
+    fireEvent.click(chip)
+
+    expect(screen.queryByRole('button', { name })).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('group', { name: 'Selected filters' }))
   })
 })

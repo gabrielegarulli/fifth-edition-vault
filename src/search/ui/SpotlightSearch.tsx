@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useRef, type ReactNode } from 'react'
 
 import { openNote, useElementWidth, useGo, useObsidian, useOpenInTab, useSearchRequest } from '../../platform/host'
-import type { SearchEntry } from '../model/search'
+import { noteToOpen, type SearchEntry } from '../model/search'
 import { SearchChips, SearchField, SearchFooter, SearchPreview, SearchResults } from './SearchParts'
 import { type ActVia, useVaultSearch } from './useVaultSearch'
 
@@ -11,8 +11,8 @@ import { type ActVia, useVaultSearch } from './useVaultSearch'
 const BESIDE_WIDTH = 760
 
 /**
- * Takes an entry's main action: a session note opens in Obsidian, anything
- * else is a route, in this pane unless `via` asks for another. `back` names
+ * Takes an entry's main action: a session note or a rule opens in Obsidian,
+ * anything else is a route, in this pane unless `via` asks for another. `back` names
  * where the page's Back returns; another tab has nothing to go back to.
  */
 export function useSearchAct(back?: string, after?: () => void): (entry: SearchEntry, via?: ActVia) => void {
@@ -21,7 +21,8 @@ export function useSearchAct(back?: string, after?: () => void): (entry: SearchE
   const openInTab = useOpenInTab()
   return useCallback(
     (entry: SearchEntry, via: ActVia = null) => {
-      if (entry.kind === 'session' && entry.notePath) openNote(app, entry.notePath)
+      const note = noteToOpen(entry)
+      if (note) openNote(app, note)
       else if (via === 'tab') openInTab(entry.route)
       else go(entry.route, via, back ? { back } : undefined)
       after?.()
@@ -73,7 +74,8 @@ export function SpotlightSearch({ builderKinds, children }: { builderKinds: read
             search.typed ? (
               <button
                 type="button"
-                aria-label="Clear search"
+                // Starts with the text it shows, or "click Esc" by voice finds nothing (2.5.3, MYDND-426).
+                aria-label="Esc, clear search"
                 onClick={() => {
                   search.clear()
                   inputRef.current?.focus()

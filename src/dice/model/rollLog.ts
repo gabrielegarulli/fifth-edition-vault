@@ -39,8 +39,14 @@ export interface LoggedDie {
   sides: number
   /** It was thrown and set aside — an advantage discard. Struck through. */
   dropped?: boolean
-  /** Its face was changed by an intervention. `from` stays legible. */
+  /**
+   * Its face was changed by an intervention. `from` stays legible, and is the
+   * first face it showed. With `dropped` it is a die of an advantage pair that
+   * was rerolled and still lost (MYDND-405).
+   */
   from?: number
+  /** The faces between `from` and `face`, for a die rerolled more than once. */
+  via?: number[]
 }
 
 export interface RollLogEntry {
@@ -68,7 +74,7 @@ export const ROLL_LOG_LIMIT = 50
 export interface EngineDieGroup extends DiceTerm {
   results: number[]
   dropped?: number[]
-  replaced?: { index: number; from: number; to: number }[]
+  replaced?: { index: number; from: number; to: number; dropped?: true }[]
 }
 
 /**
@@ -93,18 +99,19 @@ export function logEntry(input: {
   const dice: LoggedDie[] = []
 
   for (const group of input.dice) {
-    const replacedAt = new Map((group.replaced ?? []).map(r => [r.index, r.from]))
+    const history = (index: number, dropped: boolean): Pick<LoggedDie, 'from' | 'via'> => {
+      const faces = (group.replaced ?? []).filter(r => r.index === index && !!r.dropped === dropped).map(r => r.from)
+      if (faces.length === 0) return {}
+      return faces.length === 1 ? { from: faces[0] } : { from: faces[0], via: faces.slice(1) }
+    }
     group.results.forEach((face, index) => {
-      const die: LoggedDie = { face, sides: group.sides }
-      const from = replacedAt.get(index)
-      if (from !== undefined) die.from = from
-      dice.push(die)
+      dice.push({ face, sides: group.sides, ...history(index, false) })
     })
     // A dropped die has no index in `results` — it is gone from them, which is
     // what being dropped means — so it is appended rather than positioned.
-    for (const face of group.dropped ?? []) {
-      dice.push({ face, sides: group.sides, dropped: true })
-    }
+    ;(group.dropped ?? []).forEach((face, index) => {
+      dice.push({ face, sides: group.sides, dropped: true, ...history(index, true) })
+    })
   }
 
   return {
@@ -130,14 +137,22 @@ export function appendRoll(log: readonly RollLogEntry[], entry: RollLogEntry): R
   return [entry, ...log].slice(0, ROLL_LOG_LIMIT)
 }
 
+/** Every face a die has shown, in order: `4→17`, or just `17`. */
+export function facesShown(die: LoggedDie): string {
+  return [...(die.from === undefined ? [] : [die.from]), ...(die.via ?? []), die.face].join('→')
+}
+
 /** `18 ̶4̶ + 7 = 25`, as text — for a Notice, and for a test to assert on. */
 export function describeRoll(entry: RollLogEntry): string {
   const faces = entry.dice
-    .map(d => (d.dropped ? `(${d.face})` : d.from !== undefined ? `${d.from}→${d.face}` : String(d.face)))
+    .map(d => (d.dropped ? `(${facesShown(d)})` : facesShown(d)))
     .join(' ')
   const mod = entry.modifier === 0 ? '' : ` ${entry.modifier > 0 ? '+' : '-'} ${Math.abs(entry.modifier)}`
   const tail = entry.mode === 'normal' ? '' : ` (${entry.mode})`
-  return `${entry.label}: ${faces}${mod} = ${entry.total}${tail}`
+  // Named here too, because this text is what `/gm/log` shows: a `4→17` alone
+  // does not say Heroic Inspiration did it (MYDND-405).
+  const by = entry.intervention?.source ? ` [${entry.intervention.source}]` : ''
+  return `${entry.label}: ${faces}${mod} = ${entry.total}${tail}${by}`
 }
 
 /**
@@ -149,8 +164,8 @@ export function describeRoll(entry: RollLogEntry): string {
  * happened when the dice landed, not when the player answered.
  *
  * **`dropped` and `replaced` stay two keys in the file**, for the reason this
- * module's header gives. A die carries `dropped: true` *or* `from: n`, never a
- * shared "changed" flag — the day's note is read back by a person, and a Great
+ * module's header gives. Never a shared "changed" flag. A die carries both only
+ * when it was rerolled out of an advantage pair and still lost (MYDND-405) — the day's note is read back by a person, and a Great
  * Weapon Fighting floor must not read as an advantage discard there either.
  */
 export function rollActivity(entry: RollLogEntry): {
@@ -169,6 +184,7 @@ export function rollActivity(entry: RollLogEntry): {
       const die: Record<string, unknown> = { face: d.face, sides: d.sides }
       if (d.dropped) die.dropped = true
       if (d.from !== undefined) die.from = d.from
+      if (d.via) die.via = d.via
       return die
     }),
   }

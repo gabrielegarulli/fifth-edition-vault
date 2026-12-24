@@ -1,3 +1,5 @@
+// The sheet's Defences tab: damage and condition defences, reductions, senses, speeds and proficiencies.
+
 import { useMemo, type ReactNode } from 'react'
 
 import { resolveDefenseGrants } from '@vault/derive/defenseGrants.js'
@@ -5,7 +7,7 @@ import { conditionSections, damageSections } from '@vault/derive/defenseSections
 
 import type { ResolvedEffect } from '../../compendium'
 import type { Sheet, DefenseType, StoredDefense, Vitals } from '../../characterModel'
-import { isLocalId } from '../../characterModel'
+import { damageReductions, isLocalId, type DamageReduction } from '../../characterModel'
 import { Block, LABEL } from './CharacterSheet'
 import { Icon, MenuButton, openNote, SetMark, useCatalogRows, useObsidian } from '../../platform/host'
 import { artKey } from '../../platform'
@@ -54,6 +56,13 @@ const DAMAGE_TYPES = [
 
 const titled = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
 
+/** "4 off an attack's Bludgeoning, Piercing or Slashing damage, in Heavy armor". */
+function reductionLine(r: DamageReduction): string {
+  const types = r.types.map(titled)
+  const named = types.length < 2 ? types.join('') : `${types.slice(0, -1).join(', ')} and ${types[types.length - 1]}`
+  return `${r.amount} off ${r.attackOnly ? "an attack's" : 'any'} ${named ? `${named} ` : ''}damage${r.heavyArmor ? ', in Heavy armor' : ''}`
+}
+
 interface Entry {
   value: string
   sources: string[]
@@ -92,6 +101,10 @@ export function DefencesTab({
         vaultState: { activeEffects: vitals.activeEffects },
       }),
     ],
+    [sheet, effects, vitals.activeEffects],
+  )
+  const reductions = useMemo(
+    () => damageReductions(sheet, effects, vitals.activeEffects),
     [sheet, effects, vitals.activeEffects],
   )
   const stored: StoredDefense[] = vitals.defenses
@@ -195,6 +208,25 @@ export function DefencesTab({
           chips(damage.vulnerability, DAMAGE_TYPES),
           add('vulnerability', DAMAGE_TYPES, claimedDamage, 'a vulnerability'),
         )}
+        {/* Only a character with one (MYDND-438): nothing here can be set by hand. */}
+        {reductions.length > 0
+          ? section(
+              'Reductions',
+              reductions.map((r, i) => (
+                <span key={`${r.source ?? ''}-${i}`} className={r.applies ? 'text-normal' : 'text-muted'}>
+                  {reductionLine(r)}
+                  {r.source ? <span className="text-smallest text-faint"> {r.source}</span> : null}
+                  {r.applies ? null : (
+                    <span className="block text-smallest text-muted">
+                      {sheet.worn_armor === undefined
+                        ? 'Not counted: this sheet does not say which armor is worn'
+                        : 'Not counted: no Heavy armor worn'}
+                    </span>
+                  )}
+                </span>
+              )),
+            )
+          : null}
         {section(
           'Condition immunities',
           chips(conditions.immunity, STANDARD_CONDITIONS, 'conditions'),

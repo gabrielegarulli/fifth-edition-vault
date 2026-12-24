@@ -16,7 +16,8 @@ import {
 } from '../../choices'
 import { buildVaultSheet, type Sheet } from '../../characterModel'
 import { Field, Section, SourceSelect } from '../../choices/host'
-import { RECONVERT_KEEPS } from '../../platform'
+import { ReadFailed, useVaultGeneration } from '../../platform/host'
+import { reasonOf, reported, RECONVERT_KEEPS } from '../../platform'
 import { newNoteKey, type NewNote, type NoteOutcome } from '../model/missing'
 
 /** A pick the GM made, marked as theirs rather than as a guess. */
@@ -208,7 +209,7 @@ export function Holes({ holes }: { holes: Hole[] }) {
 }
 
 /** The sheet D&D Beyond showed beside the one the Vault will derive. */
-export function Numbers({ plan, preview }: { plan: ConversionPlan; preview: Sheet | null }) {
+export function Numbers({ plan, preview, error }: { plan: ConversionPlan; preview: Sheet | null; error: string | null }) {
   const before = plan.ddbSheet
   const rows: Array<[string, string, string]> = [
     ['Hit points', String(before.hp.max), preview ? String(preview.hp.max) : '…'],
@@ -220,6 +221,7 @@ export function Numbers({ plan, preview }: { plan: ConversionPlan; preview: Shee
   ]
   return (
     <Section title="Before and after">
+      {error ? <ReadFailed error={error} canvas /> : null}
       <table className="w-full">
         <thead>
           <tr>
@@ -314,11 +316,13 @@ export async function loadSources(compendium: Compendium, plan: ConversionPlan):
 
 /**
  * The sheet the Vault will derive, for the plan as it stands. Keyed on the
- * picks rather than the plan object, which is rebuilt on every change.
+ * picks rather than the plan object, which is rebuilt on every change. A note
+ * that cannot be read is `error`, and is read again when the vault changes.
  */
-export function usePreview(plan: ConversionPlan | null): Sheet | null {
+export function usePreview(plan: ConversionPlan | null): { sheet: Sheet | null; error: string | null } {
   const compendium = useCompendium()
-  const [preview, setPreview] = useState<Sheet | null>(null)
+  const [preview, setPreview] = useState<{ sheet: Sheet | null; error: string | null }>({ sheet: null, error: null })
+  const generation = useVaultGeneration({ match: () => preview.error !== null })
   const key = plan
     ? JSON.stringify([
         plan.race.chosen?.id,
@@ -331,14 +335,18 @@ export function usePreview(plan: ConversionPlan | null): Sheet | null {
     if (!plan || !planIsConvertible(plan)) return
     let live = true
     void (async () => {
-      const json = planToVaultJson(plan, await loadSources(compendium, plan))
-      const { sheet } = await buildVaultSheet(json, compendium, 'local:preview')
-      if (live) setPreview(sheet)
+      try {
+        const json = planToVaultJson(plan, await loadSources(compendium, plan))
+        const { sheet } = await buildVaultSheet(json, compendium, 'local:preview')
+        if (live) setPreview({ sheet, error: null })
+      } catch (err) {
+        if (live) setPreview({ sheet: null, error: reported('28Z3KE', `Could not work out the sheet: ${reasonOf(err)}`, err) })
+      }
     })()
     return () => {
       live = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the key stands for the plan's picks; see above
-  }, [key, compendium])
-  return plan && planIsConvertible(plan) ? preview : null
+  }, [key, compendium, generation])
+  return plan && planIsConvertible(plan) ? preview : { sheet: null, error: null }
 }

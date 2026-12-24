@@ -24,6 +24,8 @@ import {
   readCharacterDetails,
   writeCharacterDetails,
   DEFAULT_DDB_SETTINGS,
+  type KnownForm,
+  withKnownForm,
 } from '../../characterModel'
 import { withAtlasMirror } from './atlasMirror'
 import { choicesBeforeReconvert, withPreservedReconvertChoices } from './reconvert'
@@ -298,6 +300,19 @@ export function withSceneEffectInNote(markdown: string, key: string, effect: Sce
 }
 
 /**
+ * A note with one Beast form learned or forgotten (MYDND-408). Pure, and its
+ * rules are `withSceneEffectInNote`'s: one key of the fence, or a refusal.
+ */
+export function withKnownFormInNote(markdown: string, form: KnownForm, known: boolean): string {
+  const json = readVaultCharacterOrThrow(markdown)
+  const { frontmatter, body } = parseNote(markdown)
+  return serialiseNote({
+    frontmatter,
+    body: setFence(body, VAULT_CHARACTER_FENCE, persistedVaultCharacter(withKnownForm(json, form, known))),
+  })
+}
+
+/**
  * A note with one top-level key in its ` ```vault-character ` fence set, or
  * removed when `value === undefined` (MYDND-344).
  *
@@ -455,6 +470,8 @@ export interface CharacterStore {
    * usable vault-character fence.
    */
   setSceneEffect(path: string, key: string, effect: SceneEffect | null): Promise<void>
+  /** Learn or forget one of a Druid's known forms (MYDND-408), in one file write, as `setSceneEffect`. */
+  setKnownForm(path: string, form: KnownForm, known: boolean): Promise<void>
   /**
    * Set or remove (`value === undefined`) one top-level key inside a note's
    * ` ```vault-character ` fence in one file write that touches nothing else
@@ -676,6 +693,10 @@ export function createCharacterStore(
     await vault.write(path, markdown => withSceneEffectInNote(markdown, key, effect))
   }
 
+  const setKnownForm = async (path: string, form: KnownForm, known: boolean): Promise<void> => {
+    await vault.write(path, markdown => withKnownFormInNote(markdown, form, known))
+  }
+
   const setVaultCharacterKey = async (path: string, key: string, value: unknown): Promise<void> => {
     await vault.write(path, markdown => withVaultCharacterKeyInNote(markdown, key, value))
   }
@@ -689,6 +710,7 @@ export function createCharacterStore(
     convertFromDdb,
     applyAtlasSettings,
     setSceneEffect,
+    setKnownForm,
     setVaultCharacterKey,
   }
 }

@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ReactNode } from 'react'
+import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 
 import type { FacetSet } from '../../platform/host'
 
@@ -161,16 +161,15 @@ export function FilterMenu({
     triggerRef.current?.focus()
   }
 
+  // On the trigger and the panel, not the search: Escape there clears the search.
+  const closeOnEscape = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape' || !open) return
+    e.stopPropagation()
+    close()
+  }
+
   return (
-    <div
-      className="bst-filter-menu"
-      onKeyDown={e => {
-        if (e.key === 'Escape' && open) {
-          e.stopPropagation()
-          close()
-        }
-      }}
-    >
+    <div className="bst-filter-menu">
       <div className="bst-narrow-bar">
         {search}
         <button
@@ -179,6 +178,7 @@ export function FilterMenu({
           aria-expanded={open}
           aria-controls={open ? panelId : undefined}
           onClick={() => setOpen(o => !o)}
+          onKeyDown={closeOnEscape}
           className="bst-plain bst-filter-trigger"
         >
           <Icon name="sliders-horizontal" className="bst-filter-icon" />
@@ -189,10 +189,8 @@ export function FilterMenu({
       </div>
 
       {open ? (
-        <div id={panelId} role="region" aria-label="Filters" className="my-dnd-vault__scroll bst-filter-panel">
-          {activeFilters.length > 0 || onClear ? (
-            <ActiveFilters filters={activeFilters} onClear={onClear} />
-          ) : null}
+        <div id={panelId} role="region" aria-label="Filters" onKeyDown={closeOnEscape} className="my-dnd-vault__scroll bst-filter-panel">
+          <ActiveFilters filters={activeFilters} onClear={onClear} />
           {children}
         </div>
       ) : null}

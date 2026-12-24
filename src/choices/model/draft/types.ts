@@ -34,7 +34,11 @@ export interface DraftRace {
   subrace: string | null
   size: string | null
   spellcastingAbility: string | null
-  cantrip: unknown
+  /**
+   * The cantrip held in place of the lineage's own: a High Elf's, for
+   * Prestidigitation (MYDND-402). `null` keeps the lineage's.
+   */
+  cantrip: SpellPick | null
   /**
    * The answer to the species' `versions` question — "Red", "Fire Giant
    * Ancestry" (MYDND-242). Optional: a character saved before it has none,
@@ -134,6 +138,8 @@ export interface SpellPick {
   source: string | null
   /** The spell's level, stored since MYDND-124 so the sheet files it under its rank; absent on older picks. */
   level?: number
+  /** The casting class it was picked for, by id (MYDND-401); absent on older picks, which `withSpellOwners` settles. */
+  class?: string
 }
 
 /**

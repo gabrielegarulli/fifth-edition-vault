@@ -128,11 +128,42 @@ describe('a spell’s procedural effect, from spell-animations.html (MYDND-339)'
     expect(impact!.t).toBeGreaterThan(0.2)
   })
 
-  it('strikes every target of several, and hops a chain from one to the next in order', () => {
+  it('strikes every target of several, and those of a chain in order', () => {
     const several = run(castOf('several', 'force')).lights.filter(l => HITS.some(h => h.x === l.x && h.y === l.y))
     expect(several).toHaveLength(3)
     const chain = run(castOf('chain', 'lightning')).lights.filter(l => HITS.some(h => h.x === l.x && h.y === l.y))
     expect(chain.map(l => HITS.findIndex(h => h.x === l.x))).toEqual([0, 1, 2])
+  })
+
+  it('leaps every bolt of a chain after the first from the first target (MYDND-419)', () => {
+    const engine = new Engine<Draw>()
+    castSpell(engine, castOf('chain', 'lightning'))
+    for (let t = 0; t < 1; t += 1 / 60) engine.update(1 / 60)
+    expect(engine.decals.map(d => [d.cast.caster, d.cast.aim])).toEqual([
+      [CASTER, HITS[0]],
+      [HITS[0], HITS[1]],
+      [HITS[0], HITS[2]],
+    ])
+  })
+
+  it('raises a wall’s panels with the wall, not behind it (MYDND-463)', () => {
+    const engine = new Engine<Draw>()
+    castSpell(engine, castOf('wall', 'fire', { sizeFeet: 60 }))
+    // Part way up: a panel at `erect` squared stood well short of the end.
+    for (let t = 0; t < 0.25; t += 1 / 60) engine.update(1 / 60)
+    const lines: { x1: number; y1: number; x2: number; y2: number }[] = []
+    const { painter } = fakePainter()
+    painter.strokeLine = (_add, x1, y1, x2, y2) => void lines.push({ x1, y1, x2, y2 })
+    for (const fx of engine.effects) fx.draw(painter)
+    // The baseline is drawn last, from the wall's start to where it has got to, and
+    // its panels, one every 8 feet, just before it; the caster's sigil before those.
+    const base = lines[lines.length - 1]
+    const panels = lines.slice(-10, -1)
+    const length = Math.hypot(base.x2 - base.x1, base.y2 - base.y1)
+    const reach = Math.max(...panels.map(l => Math.hypot(l.x1 - base.x1, l.y1 - base.y1)))
+    expect(length).toBeGreaterThan(0)
+    expect(length).toBeLessThan(0.95 * 60 * DESIGN_PX_PER_FT)
+    expect(reach).toBeCloseTo(length, 5)
   })
 
   it('mixes in the second type of a spell that deals two', () => {

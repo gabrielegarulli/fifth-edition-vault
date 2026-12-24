@@ -1,4 +1,4 @@
-import type { Sheet } from '../../characterModel'
+import type { Sheet, SheetOverlay } from '../../characterModel'
 import {
   extractInventoryForWrite,
   extractVitalsForWrite,
@@ -25,11 +25,21 @@ export interface VitalsStore {
   /** Read one character's vitals. */
   read(characterPath: string): Promise<Vitals>
   /**
+   * Read one character's sheet as its fence has it, or null where the note has
+   * none. For what a transform needs looked up first, in a catalog this layer
+   * does not hold: the feats whose effects grant a damage defence (MYDND-412).
+   * **Without what is worn**, so never a maximum to count from.
+   */
+  readSheet(characterPath: string): Promise<Sheet | null>
+  /**
    * Apply a pure transform and write the result — one `vault.write`, which is
    * one file write.
    *
    * Every mutation below goes through this, so "one mutation is one file write"
    * is structural here too and not a convention per method.
+   *
+   * **The sheet has what is worn on it** (MYDND-449), from the note as it is in
+   * the write, so its hit point maximum is the one on screen.
    */
   mutate(characterPath: string, transform: (vitals: Vitals, sheet: Sheet | null) => Vitals): Promise<Vitals>
   /**
@@ -60,14 +70,52 @@ export type ItemSpend = { quantity: 1 } | { charges: number; max: number }
  */
 export type SheetReader = (markdown: string) => Sheet | null
 
+/**
+ * Reads what laying the worn gear over a note's sheet takes, before the write,
+ * and answers the synchronous overlay the write applies (`prepareOverlay`).
+ */
+export type OverlayReader = (markdown: string) => Promise<SheetOverlay>
+
+const BARE: SheetOverlay = sheet => sheet
+
 export function createVitals(
   vault: StateVault,
   readSheet: SheetReader,
   now: () => Date = () => new Date(),
+  readOverlay?: OverlayReader,
 ): VitalsStore {
+  /**
+   * The sheet a transform counts from: the fence's, with what is worn laid over
+   * it (MYDND-449). The fence is the character without gear, so an Amulet of
+   * Health's hit points were missing from it: damage stopped at the lower
+   * maximum, and every hit after that was a failed death save on a character
+   * the sheet showed standing.
+   *
+   * A catalog that cannot be read costs the gear, never the write.
+   */
+  const sheetReaderFor = async (characterPath: string): Promise<SheetReader> => {
+    let overlay = BARE
+    if (readOverlay) {
+      try {
+        overlay = await readOverlay((await vault.read(characterPath)) ?? '')
+      } catch (error) {
+        console.warn(`[my-dnd-vault] ${characterPath}: what is worn could not be read, so its hit points are counted without it`, error)
+      }
+    }
+    return markdown => {
+      const sheet = readSheet(markdown)
+      return sheet && overlay(sheet, markdown)
+    }
+  }
+
   const read = async (characterPath: string): Promise<Vitals> => {
     const markdown = await vault.read(characterPath)
     return extractVitalsFromNote(markdown ?? '')
+  }
+
+  const readSheetOf = async (characterPath: string): Promise<Sheet | null> => {
+    const markdown = await vault.read(characterPath)
+    return markdown === null ? null : readSheet(markdown)
   }
 
   const mutate = async (
@@ -79,10 +127,11 @@ export function createVitals(
     // underneath, and a `new Date()` in there would write a different value on
     // the retry than the one this call reports back.
     const updatedAt = now().toISOString()
+    const readWornSheet = await sheetReaderFor(characterPath)
     let result: Vitals | null = null
 
     await vault.write(characterPath, markdown => {
-      const sheet = readSheet(markdown)
+      const sheet = readWornSheet(markdown)
       // Seeded unconditionally and idempotently, so the *first* mutation starts
       // the overlay where the import left off rather than at full health. See
       // the `present` note at the top of `characterModel/model/vitals.ts`.
@@ -106,6 +155,7 @@ export function createVitals(
     transform?: (vitals: Vitals, sheet: Sheet | null) => Vitals,
   ): Promise<boolean> => {
     const updatedAt = now().toISOString()
+    const readWornSheet = transform ? await sheetReaderFor(characterPath) : readSheet
     let done = false
     await vault.write(characterPath, markdown => {
       done = false
@@ -127,7 +177,7 @@ export function createVitals(
       }
       let next = writeInventoryToNote(markdown, inv)
       if (transform) {
-        const sheet = readSheet(next)
+        const sheet = readWornSheet(next)
         next = writeVitalsToNote(next, transform(seedFromSheet(extractVitalsForWrite(next, characterPath), sheet), sheet), updatedAt)
       }
       done = true
@@ -136,5 +186,5 @@ export function createVitals(
     return done
   }
 
-  return { read, mutate, spendItem }
+  return { read, readSheet: readSheetOf, mutate, spendItem }
 }

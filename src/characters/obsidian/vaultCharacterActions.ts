@@ -1,7 +1,5 @@
 import { type App, Notice } from 'obsidian'
 
-import type { NoteFoldersSettings } from '../../platform'
-import { createVaultCompendium } from '../../compendium/host'
 import { planInventoryRows, planToVaultJson, type ConversionPlan, type PlanSources } from '../../choices'
 import type { DdbSettings, Sheet } from '../../characterModel'
 import { DDB_ID_KEY } from '../store/characters'
@@ -14,9 +12,8 @@ import {
   readVaultCharacterOrThrow,
   type VaultCharacterJson,
 } from '../../characterModel'
-import { parseNote } from '../../platform'
-import { createCharacterStores } from '../store/characterStores'
-import { ObsidianStateVault } from '../../platform/host'
+import { parseNote, reasonOf, reported } from '../../platform'
+import { characterNoteStores, type NoteStoresHost } from './noteStores'
 
 /**
  * Saving and rebuilding a Vault character, given a host `App`.
@@ -28,6 +25,14 @@ import { ObsidianStateVault } from '../../platform/host'
  * delegations.
  */
 
+/** What a save reads from its host. The character folder is `ddb.folder`. */
+export interface CharacterSaveHost extends Omit<NoteStoresHost, 'characterFolder'> {
+  ddb: DdbSettings
+}
+
+const storesFor = (app: App, host: CharacterSaveHost) =>
+  characterNoteStores(app, { ...host, characterFolder: () => host.ddb.folder })
+
 /**
  * Bake, project and write a Vault character (MYDND-23, ADR 0007).
  *
@@ -36,24 +41,27 @@ import { ObsidianStateVault } from '../../platform/host'
  * place rather than minting a second identity for it. Content and state are
  * built per call, the way the view builds them per mount — both are stateless.
  *
+ * Two writes: the choices with the sheet they project to, which has no gear on,
+ * then the numbers Atlas reads with it on, as every inventory change writes them
+ * (MYDND-450).
+ *
  * Returns the note's path, or `null` when the write was refused; the reason
  * is always on screen.
  */
 export async function saveVaultCharacter(
   app: App,
-  ddb: DdbSettings,
+  host: CharacterSaveHost,
   json: VaultCharacterJson,
   targetPath: string | null = null,
-  folders?: () => NoteFoldersSettings,
 ): Promise<string | null> {
+  const { ddb } = host
   try {
-    const content = createVaultCompendium(app, folders)
-    const state = createCharacterStores(new ObsidianStateVault(app), () => ddb.folder, undefined, content)
+    const { compendium, characters, syncAfterSave } = storesFor(app, host)
     const existingId = targetPath ? await noteId(app, targetPath) : null
     const id = isLocalId(existingId) ? String(existingId) : mintLocalId()
-    const { sheet, missing } = await buildVaultSheet(json, content, id)
-    const result = await state.characters.saveVaultCharacter(json, sheet, ddb, targetPath)
-    await state.inventory.syncSheet(result.path, content)
+    const { sheet, missing } = await buildVaultSheet(json, compendium, id)
+    const result = await characters.saveVaultCharacter(json, sheet, ddb, targetPath)
+    await syncAfterSave(result.path, sheet.name)
     // Saved either way: a missing note is a gap in the catalog, not a broken
     // character, and refusing would block every save on an unexported book.
     // But it is said, because the sheet is short of whatever that note grants.
@@ -66,8 +74,7 @@ export async function saveVaultCharacter(
     }
     return result.path
   } catch (err) {
-    console.error('[my-dnd-vault] saving a Vault character failed', err)
-    new Notice(`Could not save the character: ${err instanceof Error ? err.message : String(err)}`, 20000)
+    new Notice(reported('4FVUUZ', `Could not save the character: ${reasonOf(err)}`, err), 20000)
     return null
   }
 }
@@ -89,9 +96,8 @@ async function noteId(app: App, path: string): Promise<unknown> {
 /** Re-project a Vault character's charsheet from its own vault-character fence. */
 export async function rebuildVaultCharacter(
   app: App,
-  ddb: DdbSettings,
+  host: CharacterSaveHost,
   path: string,
-  folders?: () => NoteFoldersSettings,
 ): Promise<boolean> {
   let json: VaultCharacterJson
   try {
@@ -101,10 +107,10 @@ export async function rebuildVaultCharacter(
   } catch (err) {
     // Refused rather than rebuilt from nothing: an empty json would replace a
     // whole sheet with a blank one and look like success.
-    new Notice(`Could not rebuild ${path}: ${err instanceof Error ? err.message : String(err)}`, 20000)
+    new Notice(reported('34XSKG', `Could not rebuild ${path}: ${reasonOf(err)}`, err), 20000)
     return false
   }
-  const written = await saveVaultCharacter(app, ddb, json, path, folders)
+  const written = await saveVaultCharacter(app, host, json, path)
   if (written) new Notice(`Rebuilt ${json.name}'s sheet from its choices.`)
   return written !== null
 }
@@ -139,26 +145,25 @@ export interface ConvertInput {
  */
 export async function convertDdbCharacter(
   app: App,
-  ddb: DdbSettings,
+  host: CharacterSaveHost,
   input: ConvertInput,
-  folders?: () => NoteFoldersSettings,
 ): Promise<string | null> {
+  const { ddb } = host
   const { plan } = input
   try {
-    const content = createVaultCompendium(app, folders)
-    const state = createCharacterStores(new ObsidianStateVault(app), () => ddb.folder, undefined, content)
+    const { compendium, characters, syncAfterSave } = storesFor(app, host)
 
     // The id is decided before the sheet is built, because the sheet carries
     // it. A Re-convert keeps the local id the character already has.
-    const existingPath = input.targetPath || state.characters.findByDdbSource(plan.ddbId)
-    const existingId: unknown = existingPath ? app.metadataCache.getCache(existingPath)?.frontmatter?.[DDB_ID_KEY] : null
+    const existingPath = input.targetPath || characters.findByDdbSource(plan.ddbId)
+    const existingId = existingPath ? await noteId(app, existingPath) : null
     const id = isLocalId(existingId) ? String(existingId) : mintLocalId()
 
     const file = existingPath && isLocalId(existingId) ? app.vault.getFileByPath(existingPath) : null
     const before = file ? choicesBeforeReconvert(await app.vault.read(file)) : null
 
     let json = planToVaultJson(plan, input.sources)
-    const first = await buildVaultSheet(json, content, id)
+    const first = await buildVaultSheet(json, compendium, id)
     json = { ...json, ddbImport: { ...(json.ddbImport as object), finalizedBonusSources: first.abilityBonusSources } }
 
     if (ddb.downloadAvatar && input.savePortrait) {
@@ -172,8 +177,8 @@ export async function convertDdbCharacter(
     }
 
     json = withPreservedReconvertChoices(json, before, input.preserveKeys)
-    const { sheet, missing } = await buildVaultSheet(json, content, id)
-    const result = await state.characters.convertFromDdb(
+    const { sheet, missing } = await buildVaultSheet(json, compendium, id)
+    const result = await characters.convertFromDdb(
       {
         json,
         sheet,
@@ -187,6 +192,8 @@ export async function convertDdbCharacter(
       ddb,
       existingPath ?? null,
     )
+    // A Re-convert, or an import converted where it sits, can be wearing something.
+    await syncAfterSave(result.path, sheet.name)
     new Notice(
       `${sheet.name} ${result.firstConversion ? 'is now a Vault character' : 're-converted from D&D Beyond'}.` +
         (missing.length > 0 ? ` No note was found for: ${missing.join(', ')}.` : ''),
@@ -194,8 +201,7 @@ export async function convertDdbCharacter(
     )
     return result.path
   } catch (err) {
-    console.error('[my-dnd-vault] converting a D&D Beyond character failed', err)
-    new Notice(`Could not convert the character: ${err instanceof Error ? err.message : String(err)}`, 20000)
+    new Notice(reported('VEA3K3', `Could not convert the character: ${reasonOf(err)}`, err), 20000)
     return null
   }
 }

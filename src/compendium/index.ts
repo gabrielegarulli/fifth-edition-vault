@@ -14,7 +14,6 @@ export {
   type SubclassRow,
 } from './model/classes'
 export {
-  type ClassGroup,
   type FeatureCell,
   featuresByLevel,
   groupClasses,
@@ -29,12 +28,10 @@ export {
   booksInPlay,
   booksOf,
   isLegacyEdition,
-  isOfficialSource,
   searchShelfRows,
   type Shelf,
   type ShelfKind,
   type ShelfRow,
-  sourceShelfOf,
   shelvesBySource,
 } from './model/shelves'
 export { sourceLabel, sourceMatches } from './model/sourceNames'
@@ -78,7 +75,6 @@ export {
   type ItemFence,
   type ItemRow,
   type MagicItemCatalog,
-  type MagicItemFence,
   type MagicItemRow,
   packContentsFrom,
 } from './model/items'
@@ -97,6 +93,7 @@ export {
   type ItemIcon,
   itemShelfWhen,
   itemValueCp,
+  valuedItemOf,
   kindLabel,
   parseCast,
   type RarityShelf,
@@ -119,32 +116,22 @@ export {
   schoolLabel,
 } from './model/labels'
 export {
-  type ConditionCatalog,
   type ConditionRow,
   conditionsByName,
-  type DiseaseCatalog,
   type DiseaseRow,
   isStandardCondition,
   STANDARD_CONDITIONS,
 } from './model/conditions'
-export {
-  createLanguages,
-  languageCategory,
-  type LanguageCatalog,
-  type LanguageCategory,
-  type LanguageRow,
-  languagesByName,
-} from './model/languages'
+export { type LanguageCatalog, type LanguageRow, languagesByName } from './model/languages'
+export { ruleSection, type RuleSection, ruleTypeLabel, type VariantRuleCatalog, type VariantRuleRow } from './model/variantRules'
+export { MASTERY_CUE, PROPERTY_CUE } from './model/weaponRules'
 export {
   optionalFeatureFamily,
   type OptionalFeatureCatalog,
-  type OptionalFeatureFamily,
   type OptionalFeatureFence,
-  type OptionalFeaturePrerequisiteFence,
   type OptionalFeatureRow,
 } from './model/optionalFeatures'
 export {
-  type BackgroundCatalog,
   type BackgroundRow,
   backgroundToolsOf,
   type LineageFence,
@@ -152,6 +139,7 @@ export {
   type SpeciesRow,
   type ToolChoice,
 } from './model/lineage'
+export { initiativeMod, initiativePassiveShift, type MonsterInitiative, monsterInitiative } from './model/monsterInitiative'
 export {
   abilitiesOf,
   flattenSaves,
@@ -160,6 +148,7 @@ export {
   MOVE_MODES,
   type MoveMode,
   parseCr,
+  statblockAc,
   type StatblockFence,
 } from './model/monsters'
 export {
@@ -176,8 +165,10 @@ export {
   scaledMonsterName,
   SKILL_TO_ABILITY,
 } from './model/scaleMonsterTables'
-export { type ScaledStatblock, scaleStatblock } from './model/scaleMonster'
+export { scaleStatblock } from './model/scaleMonster'
+export { statblockArt, statblockImage, withStatblockImage } from './model/statblockArt'
 export { cantripTier, diceAtRank } from './model/spellRanks'
+export { spellResolution } from './model/spellResolution'
 export type { SpellCatalog, SpellRow } from './model/spells'
 export {
   cardLine,
@@ -197,14 +188,13 @@ export {
 export { SRD_PAYLOAD } from './store/srd/payload'
 export {
   bodyHash,
-  decideStampedWrite,
   describeSeedReport,
   inflateSrdArchive,
   noteFields,
   type SeedReport,
   seedSrdNotes,
-  type StampedOutcome,
+  stampedWrite,
 } from './store/srd/seed'
 export { DEFAULT_TEMPLATES_FOLDER, templateFolderProblem } from './model/homebrewTemplates'
-export { NOTE_KINDS, type NoteKind } from './model/noteTemplates'
-export { describeTemplatesReport, type TemplatesReport, writeHomebrewTemplates } from './store/templates'
+export { type NoteKind } from './model/noteTemplates'
+export { describeTemplatesReport, writeHomebrewTemplates } from './store/templates'

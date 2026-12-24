@@ -75,6 +75,7 @@ export async function collectImportPaths(adapter: VaultAdapter, inputPath: strin
     throw new Error(`The path was not found: ${path}`)
   }
 
+  if (isFoundryData(path)) throw new Error(`${path} holds Foundry VTT data, not 5etools records.`)
   if (isJson(path)) return [path]
 
   const jsonFiles = await collectJsonFilesRecursively(adapter, path)
@@ -163,11 +164,12 @@ function metaFeatureTypeLabels(meta: unknown): Record<string, string> | undefine
 }
 
 /**
- * Recursively traverses a folder and returns all `.json` file paths, skipping non-JSON files.
+ * Recursively traverses a folder and returns all `.json` file paths, skipping
+ * non-JSON files and 5etools' Foundry VTT data.
  */
 async function collectJsonFilesRecursively(adapter: VaultAdapter, dirPath: string): Promise<string[]> {
   const listed = await adapter.list(dirPath)
-  const results: string[] = listed.files.filter(isJson)
+  const results: string[] = listed.files.filter(path => isJson(path) && !isFoundryData(path))
 
   for (const subFolder of listed.folders) {
     const nested = await collectJsonFilesRecursively(adapter, subFolder)
@@ -179,6 +181,16 @@ async function collectJsonFilesRecursively(adapter: VaultAdapter, dirPath: strin
 
 export function isJson(path: string): boolean {
   return path.toLowerCase().endsWith('.json')
+}
+
+/**
+ * 5etools' data for Foundry VTT: `class/foundry.json`, `foundry-items.json`.
+ * Each file reuses the array keys, names and sources of the real records and
+ * holds automation instead of their text, so indexed it *replaces* them: 425
+ * class and subclass features came out blank (MYDND-451).
+ */
+function isFoundryData(path: string): boolean {
+  return /(?:^|\/)foundry(?:-[^/]*)?\.json$/i.test(path)
 }
 
 /**

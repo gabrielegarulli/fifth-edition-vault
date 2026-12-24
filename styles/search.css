@@ -56,7 +56,7 @@
   --vs-pill-fg: #4c2fb8;
   --vs-scrim: rgba(28, 28, 33, 0.38);
   --vs-shadow: 0 24px 60px -12px rgba(28, 28, 33, 0.35);
-  --vs-tone-violet: #7c5ce6;
+  --vs-tone-violet: #6d4bdb;
   --vs-tone-rose: #ae4257;
   --vs-tone-gold: #866913;
   --vs-tone-orange: #a35a1f;
@@ -77,15 +77,23 @@
 .my-dnd-vault .vs-tone--feat { --vs-tone: var(--vs-tone-orange); }
 .my-dnd-vault .vs-tone--class { --vs-tone: var(--vs-tone-teal); }
 .my-dnd-vault .vs-tone--subclass { --vs-tone: var(--vs-tone-teal); }
+.my-dnd-vault .vs-tone--classFeature { --vs-tone: var(--vs-tone-teal); }
 .my-dnd-vault .vs-tone--species { --vs-tone: var(--vs-tone-teal); }
+.my-dnd-vault .vs-tone--trait { --vs-tone: var(--vs-tone-teal); }
 .my-dnd-vault .vs-tone--background { --vs-tone: var(--vs-tone-orange); }
 .my-dnd-vault .vs-tone--condition { --vs-tone: var(--vs-tone-orange); }
 .my-dnd-vault .vs-tone--disease { --vs-tone: var(--vs-tone-rose); }
 .my-dnd-vault .vs-tone--optionalFeature { --vs-tone: var(--vs-tone-violet); }
 .my-dnd-vault .vs-tone--language { --vs-tone: var(--vs-tone-blue); }
+.my-dnd-vault .vs-tone--rule { --vs-tone: var(--vs-tone-blue); }
+.my-dnd-vault .vs-tone--mastery { --vs-tone: var(--vs-tone-gold); }
+.my-dnd-vault .vs-tone--property { --vs-tone: var(--vs-tone-gold); }
+.my-dnd-vault .vs-tone--damageType { --vs-tone: var(--vs-tone-rose); }
 .my-dnd-vault .vs-tone--component { --vs-tone: var(--vs-tone-rose); }
 .my-dnd-vault .vs-tone--recipe { --vs-tone: var(--vs-tone-orange); }
+.my-dnd-vault .vs-tone--quirk { --vs-tone: var(--vs-tone-violet); }
 .my-dnd-vault .vs-tone--character { --vs-tone: var(--vs-tone-teal); }
+.my-dnd-vault .vs-tone--encounter { --vs-tone: var(--vs-tone-rose); }
 .my-dnd-vault .vs-tone--session { --vs-tone: var(--vs-tone-grey); }
 .my-dnd-vault .vs-tone--page { --vs-tone: var(--vs-tone-blue); }
 .my-dnd-vault .vs-tone--builder { --vs-tone: var(--vs-tone-grey); }

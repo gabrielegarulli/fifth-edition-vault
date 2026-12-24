@@ -3,6 +3,6 @@
 // `app/obsidian/hostProviders.tsx` and nothing the web build reaches (ADR 0014,
 // `web/noBuilders.test.ts`). Rules: scripts/eslint-domain-order.mjs.
 
-export { type HomebrewPlugin, obsidianHomebrewHost, obsidianImportedNotes } from './obsidian/host'
-export { type HomebrewHost, HomebrewProvider, useHomebrew } from './ui/context'
-export { NARROW_WIDTH, NoteBuilderPage } from './ui/NoteBuilderPage'
+export { obsidianHomebrewHost, obsidianImportedNotes } from './obsidian/host'
+export { HomebrewProvider } from './ui/context'
+export { NoteBuilderPage } from './ui/NoteBuilderPage'

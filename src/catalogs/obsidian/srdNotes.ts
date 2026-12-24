@@ -9,6 +9,7 @@ import {
   seedSrdNotes,
   type SeedReport,
 } from '../../compendium'
+import { reasonOf, reported } from '../../platform'
 
 /**
  * The SRD edition's notes, installed from the bundle (MYDND-185): the command,
@@ -80,7 +81,7 @@ export class SrdNotes {
       return report
     } catch (e) {
       notice.hide()
-      new Notice(`The SRD notes could not be installed: ${e instanceof Error ? e.message : String(e)}`, 0)
+      new Notice(reported('4QRGAU', `The SRD notes could not be installed: ${reasonOf(e)}`, e), 0)
       return null
     }
   }

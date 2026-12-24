@@ -185,7 +185,7 @@ export function ddbConvertFor(plugin: MyDndVaultPlugin) {
     : {
         fetchDdbPayload: (id: string) => fetchDdbPayload(plugin.requestUrl, id),
         convertDdbCharacter: (input: ConvertWithoutPortrait) =>
-          convertDdbCharacter(plugin.app, plugin.settings.ddb, { ...input, preserveKeys }, plugin.noteFolders),
+          convertDdbCharacter(plugin.app, plugin.characterSaveHost(), { ...input, preserveKeys }),
         createNotes,
       }
   ddbConvertCache.set(plugin, props)

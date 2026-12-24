@@ -8,6 +8,7 @@ import { ABILITY_FULL } from '@vault/derive/speciesChoices.js'
 import type { FeatData, OpenChoice } from '../../choices'
 import {
   ABILITY_KEYS,
+  adjustedScore,
   MANUAL_MAX,
   MANUAL_MIN,
   standardOptions,
@@ -22,7 +23,7 @@ import {
   type BuilderDraft,
 } from '../../choices'
 import type { BackgroundRow } from '../../compendium'
-import { ADJUSTMENT_CAP, OVERRIDE_MAX, OVERRIDE_MIN, fmtMod } from '../../characterModel'
+import { OVERRIDE_MAX, OVERRIDE_MIN, fmtMod } from '../../characterModel'
 import { Message, type SetDraft } from '../../choices/host'
 
 const METHODS: Array<{ value: AbilityMethod; label: string }> = [
@@ -155,9 +156,7 @@ function AbilityBlock({
   const stacking = withFeats - base - bg
   const lines = (draft.abilityAdjustments ?? []).map((a, index) => ({ ...a, index })).filter(a => a.ability === ability)
 
-  let total = withFeats
-  for (const l of lines) if (l.value < 0) total += l.value
-  for (const l of lines) if (l.value > 0) total = Math.max(total, Math.min(total + l.value, ADJUSTMENT_CAP))
+  let total = adjustedScore(draft, ability, withFeats)
   if (set !== null) total = Math.max(total, set)
   const override = draft.abilityOverrides?.[ability] ?? null
   if (override !== null) total = override

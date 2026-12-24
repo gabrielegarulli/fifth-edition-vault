@@ -3,6 +3,7 @@
 
 import { toolName } from '@vault/derive/tools.js'
 
+import { withStatblockImage } from '../../compendium'
 import { parseNote } from '../../platform'
 import { fenceLineCount, noteCompendium } from './check'
 import { ABILITIES, emptyEffect, EFFECT_LABEL, type Ability, type EffectForm, type EffectType } from './effects'
@@ -343,10 +344,19 @@ export function differences(
  * its catalog does not list it, or while anything in it would not survive a
  * save. A refusal is a list of sentences, the page shows them all.
  */
-export async function loadNote(kind: BuilderKind, path: string, text: string): Promise<LoadedNote> {
+export async function loadNote(kind: BuilderKind, path: string, saved: string): Promise<LoadedNote> {
+  let text = saved
   let doc: ReturnType<typeof parseNote>
   try {
-    doc = parseNote(text)
+    doc = parseNote(saved)
+    // A monster saved before MYDND-442 names its art in the frontmatter only.
+    // The save adds it to the block, which loses nothing, so it is compared as
+    // if it were there rather than refused as something the form cannot hold.
+    const image = doc.frontmatter.image
+    if (kind === 'monster' && typeof image === 'string' && image.trim() !== '') {
+      text = withStatblockImage(saved, image, { replace: false }) ?? saved
+      doc = parseNote(text)
+    }
   } catch (e) {
     return { ok: false, reasons: [e instanceof Error ? e.message : String(e)] }
   }

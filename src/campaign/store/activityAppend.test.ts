@@ -3,15 +3,15 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { extractFence } from '../model/fence'
-import { MemoryVault } from './__fixtures__/memoryVault'
+import { extractFence } from '../../platform'
+import { MemoryVault } from '../../platform/store/__fixtures__/memoryVault'
 import { createActivity, LOG_FENCE, parseEntries, type ActivityEntry } from './activity'
-import { FenceUnreadableError } from './fenceForWrite'
-import * as fenceForWrite from './fenceForWrite'
-import { fromYaml, parseNote } from './note'
+import { FenceUnreadableError } from '../../platform/store/fenceForWrite'
+import * as fenceForWrite from '../../platform/store/fenceForWrite'
+import { fromYaml, parseNote } from '../../platform/store/note'
 
-vi.mock('./fenceForWrite', async importOriginal => {
-  const actual = await importOriginal<typeof import('./fenceForWrite')>()
+vi.mock('../../platform/store/fenceForWrite', async importOriginal => {
+  const actual = await importOriginal<typeof import('../../platform/store/fenceForWrite')>()
   return { ...actual, readFenceForWrite: vi.fn(actual.readFenceForWrite) }
 })
 

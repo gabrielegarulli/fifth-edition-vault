@@ -21,6 +21,10 @@ import { combinedSlotMax } from './casterProgression.js'
 // pact slots and three Wizard slots in the same counter, and nothing records
 // which of the spent ones were which.
 //
+// The plugin's `vault-vitals` does record it since MYDND-401
+// (`characterModel/model/vitals/pactSlots.ts`), and uses this only for a sheet
+// that does not say which of its slots are pact ones.
+//
 // So this restores slots only when Pact Magic is the character's *only* source
 // of them, where every spent slot is necessarily a pact slot. A mixed caster
 // keeps the pips, which have always been clickable. Guessing in that case would

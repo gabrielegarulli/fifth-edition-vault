@@ -44,13 +44,18 @@ export interface RollState {
   dice: EngineDieGroup[]
   total: number
   modifier: number
+  /** How a d20 pair was kept, so a reroll of one die is compared again (MYDND-405). */
+  mode?: 'normal' | 'advantage' | 'disadvantage'
 }
+
+/** What accepting an offer costs the character, for the sheet to write (MYDND-405). */
+export type OfferCost = { kind: 'inspiration' } | { kind: 'use'; key: string; max: number }
 
 export interface EngineDieGroup extends EngineGroup {
   count: number
   results: number[]
   dropped?: number[]
-  replaced?: { index: number; from: number; to: number }[]
+  replaced?: { index: number; from: number; to: number; dropped?: true }[]
 }
 
 export interface InterventionTarget {
@@ -59,6 +64,8 @@ export interface InterventionTarget {
   face: number
   sides: number
   damageType: string | null
+  /** The die advantage set aside, which a reroll may take (MYDND-405). */
+  dropped?: true
 }
 
 export interface InterventionOffer {
@@ -70,6 +77,13 @@ export interface InterventionOffer {
   prompt: string | null
   to: number | null
   targets: InterventionTarget[]
+  /** The dice the player picks from, or empty when the engine named the die. */
+  choices: InterventionTarget[]
+  /** Applied without a prompt: Reliable Talent (MYDND-405). */
+  automatic: boolean
+  /** What a reroll adds to the modifier: Indomitable's Fighter level. */
+  bonus: number
+  spends: OfferCost | null
   total: number
   /** The total if accepted — only knowable up front for a `floor`. */
   nextTotal: number | null
@@ -98,14 +112,16 @@ export interface InterventionContext {
   /** Keys of activated effects switched on, from the vitals fence. */
   activeKeys?: Iterable<string>
   modifier?: number
+  /** The check adds a proficiency, which Reliable Talent asks (MYDND-405). */
+  proficient?: boolean
 }
 
 /**
  * What a roll may be offered, most-preferred first.
  *
- * **The head of the list is the one prompted**, which is the engine's own rule:
- * at most one intervention per roll, in bake order, because ranking them by
- * gain would be the app choosing which of a player's feats they use.
+ * **All of them are shown, in bake order** (MYDND-405): ranking them by gain
+ * would be the app choosing which of a player's features they use, and showing
+ * only the head hid Heroic Inspiration behind Halfling Luck.
  *
  * `applicableEffects` is the activation gate — an activated effect nobody has
  * switched on is not on offer. With no active keys, only passive effects pass,
@@ -124,6 +140,7 @@ export function offersFor(
   return interventions(roll.dice, gated, {
     rollType: ctx.rollType,
     modifier: ctx.modifier ?? roll.modifier,
+    proficient: ctx.proficient === true,
     ...(swing
       ? {
           // `weaponMatches` reads only these fields; the engine's `Weapon` is
@@ -168,7 +185,7 @@ export async function applyOffer(
 ): Promise<{ roll: RollState; applied: boolean }> {
   if (offer.mode === 'floor') {
     const next = applyFloor({ dice: roll.dice, modifier: roll.modifier }, offer)
-    return { roll: { ...next, modifier: roll.modifier }, applied: true }
+    return { roll: { ...roll, ...next }, applied: true }
   }
 
   const groups = diceToRethrow(roll, offer)
@@ -177,8 +194,9 @@ export async function applyOffer(
 
   if (offer.mode === 'reroll') {
     const faces = rolled.map(r => r.results[0]).filter((n): n is number => typeof n === 'number')
-    const next = applyReroll({ dice: roll.dice, modifier: roll.modifier }, offer, faces)
-    return { roll: { ...next, modifier: roll.modifier }, applied: true }
+    // The modifier that comes back is not always the roll's: Indomitable adds to it.
+    const next = applyReroll({ dice: roll.dice, modifier: roll.modifier, mode: roll.mode }, offer, faces)
+    return { roll: { ...roll, ...next }, applied: true }
   }
 
   // `twice` — the whole bundle again, and the engine keeps the second.
@@ -190,7 +208,34 @@ export async function applyOffer(
     results: rolled[i]?.results ?? [],
   }))
   const next = applyTwice({ dice: roll.dice, modifier: roll.modifier }, second)
-  return { roll: { ...next, modifier: roll.modifier }, applied: true }
+  return { roll: { ...roll, ...next }, applied: true }
+}
+
+/**
+ * The roll with every automatic floor applied, and what each was (MYDND-405).
+ *
+ * **Last, after any reroll.** Reliable Talent reads the d20 that counts, so a
+ * reroll into a 4 is still a 10, and a prompt can state the total as it stands.
+ */
+export function applyAutomatic(
+  roll: RollState,
+  effects: readonly ResolvedEffect[],
+  ctx: InterventionContext,
+): { roll: RollState; sources: string[] } {
+  let next = roll
+  const sources: string[] = []
+  for (;;) {
+    const offer = offersFor(next, effects, { ...ctx, modifier: next.modifier }).find(o => o.automatic)
+    if (!offer) return { roll: next, sources }
+    // Ends: a floor leaves no die below its `to`, so it is never offered twice.
+    next = { ...next, ...applyFloor({ dice: next.dice, modifier: next.modifier }, offer) }
+    sources.push(offer.source ?? 'floor')
+  }
+}
+
+/** One offer's identity within a roll, so each is used at most once. */
+export function offerId(offer: InterventionOffer): string {
+  return offer.key || `${offer.source ?? ''}:${offer.mode}`
 }
 
 /** A one-line description of an offer, for the prompt's title. */
@@ -209,15 +254,20 @@ export function describeOffer(offer: InterventionOffer): string {
   }
 }
 
-/** What the roll log records about an accepted offer. */
+/**
+ * What the roll log records about what changed a roll: one record however many
+ * did, naming each in order, because it is one roll (MYDND-405).
+ */
 export function interventionRecord(
-  offer: InterventionOffer,
+  used: readonly { mode: string; source: string | null }[],
   before: RollState,
   after: RollState,
-): { mode: string; source: string | null; from: number; to: number } {
+): { mode: string; source: string | null; from: number; to: number } | null {
+  if (used.length === 0) return null
+  const names = used.map(u => u.source).filter((s): s is string => !!s)
   return {
-    mode: offer.mode,
-    source: offer.source ?? null,
+    mode: used[used.length - 1].mode,
+    source: names.length > 0 ? names.join(', ') : null,
     from: before.total,
     to: after.total,
   }

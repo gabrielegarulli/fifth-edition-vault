@@ -7,8 +7,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 
 import { useCompendium } from '../../compendium/host'
-import { countValues, isUnderFolder, NOTE_BUILDER_PREFIX, NOTE_EDIT_PREFIX } from '../../platform'
-import { useCatalogRows, useElementWidth, useGo } from '../../platform/host'
+import { countValues, isUnderFolder, NOTE_BUILDER_PREFIX, NOTE_EDIT_PREFIX, reasonOf, reported } from '../../platform'
+import { ReadFailed, useCatalogRows, useElementWidth, useGo, useVaultGeneration } from '../../platform/host'
 import { formProblems, readBackProblems } from '../model/check'
 import { nameClash, suggestName, type NamedRow } from '../model/destination'
 import { buildNote, slugOf } from '../model/emit'
@@ -79,36 +79,46 @@ export function NoteBuilderPage() {
   return <Builder key={kind + search} kind={kind} prefill={search} />
 }
 
-type Loaded = { state: 'loading' } | { state: 'refused'; reasons: string[] } | { state: 'ready'; form: BuilderForm; text: string }
+type Loaded = { state: 'loading' } | { state: 'unread'; error: string } | { state: 'refused'; reasons: string[] } | { state: 'ready'; form: BuilderForm; text: string }
 
 /**
  * `/homebrew/edit/<kind>?path=…` (MYDND-272): the note read, checked that a
  * save would keep everything in it (`loadNote`), then the same builder over
  * it. A note that is not a homebrew one, or that a save would change, is
- * refused with every reason, and the form never opens.
+ * refused with every reason, and the form never opens. One that could not be
+ * read says so, and is read again when it changes (MYDND-459); an open form is
+ * never read over.
  */
 function EditNote({ kind, path }: { kind: BuilderKind; path: string }) {
   const host = useHomebrew()
   const [loaded, setLoaded] = useState<Loaded>({ state: 'loading' })
+  const generation = useVaultGeneration({ match: p => p === path && loaded.state === 'unread' })
 
   useEffect(() => {
     let cancelled = false
     const settle = (next: Loaded) => {
-      if (!cancelled) setLoaded(next)
+      // An open form keeps the text it was opened on: a save compares the note to it.
+      if (!cancelled) setLoaded(prev => (prev.state === 'ready' ? prev : next))
     }
     if (!isUnderFolder(host.homebrewFolder(), path)) {
       settle({ state: 'refused', reasons: [`${path || 'This note'} is not under your homebrew folder, “${host.homebrewFolder()}”. Only a homebrew note opens in its builder; an exported note stays read-only.`] })
       return
     }
-    void host.read(path).then(async text => {
-      if (text === null) return settle({ state: 'refused', reasons: [`There is no note at ${path}.`] })
-      const result = await loadNote(kind, path, text)
-      settle(result.ok ? { state: 'ready', form: result.form, text } : { state: 'refused', reasons: result.reasons })
-    })
+    async function run() {
+      try {
+        const text = await host.read(path)
+        if (text === null) return settle({ state: 'refused', reasons: [`There is no note at ${path}.`] })
+        const result = await loadNote(kind, path, text)
+        settle(result.ok ? { state: 'ready', form: result.form, text } : { state: 'refused', reasons: result.reasons })
+      } catch (err) {
+        if (!cancelled) settle({ state: 'unread', error: reported('G6GB3K', `Could not read ${path}: ${reasonOf(err)}`, err) })
+      }
+    }
+    void run()
     return () => {
       cancelled = true
     }
-  }, [host, kind, path])
+  }, [host, kind, path, generation])
 
   if (loaded.state === 'ready') return <Builder kind={kind} prefill="" edit={{ path, form: loaded.form, text: loaded.text }} />
   return (
@@ -116,6 +126,8 @@ function EditNote({ kind, path }: { kind: BuilderKind; path: string }) {
       <h1 className="text-ui-larger font-bold text-normal">Edit homebrew {BUILDER_LABEL[kind]}</h1>
       {loaded.state === 'loading' ? (
         <p className="mt-1 text-muted">Reading {path}…</p>
+      ) : loaded.state === 'unread' ? (
+        <ReadFailed error={loaded.error} />
       ) : (
         <div role="alert" className="bst-banner bst-banner--err bst-nb-col mt-2">
           <p>
@@ -228,7 +240,7 @@ function Builder({ kind, prefill, edit }: { kind: BuilderKind; prefill: string; 
       setBaseline(built.text)
       setSaved(edit.path)
     } catch (e) {
-      setSaveError(e instanceof Error ? e.message : String(e))
+      setSaveError(reported('W8VJ8Y', reasonOf(e), e))
     } finally {
       setReplacing(false)
     }

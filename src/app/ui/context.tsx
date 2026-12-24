@@ -8,12 +8,13 @@ import { CompendiumProvider } from '../../compendium/host'
 import { DdbConvertProvider, FileImport, LinkImport } from '../../ddbConvert/host'
 import { GmProvider, useMonsterEncounter } from '../../gm/host'
 import { CatalogsProvider } from '../../catalogs/host'
-import { DeviceProvider, type DeviceStore, LookProvider, type LookHost, PlatformProvider } from '../../platform/host'
+import { DeviceProvider, type DeviceStore, LookProvider, type LookHost } from '../../platform/host'
 import { RailProvider } from './railState'
 import { NativeSettingsContext, type NativeSettings } from './settings/native'
 import type { FiveEToolsCategory, ImportProgress, ImportReport } from '../../importers'
 import type { TokenArtHost } from '../../catalogs'
 import { ClipLibraryProvider, SpellAnimationsProvider, type ClipLibrary } from '../../spellEffects/host'
+import { CampaignProvider } from '../../campaign/host'
 
 /**
  * Every domain's provider, nested once (MYDND-199).
@@ -171,7 +172,7 @@ export function DomainProviders({
     {/* Above `App` and the web build's portalled bar, which both read it. */}
     <RailProvider>
     <NativeSettingsContext.Provider value={nativeSettings ?? null}>
-    <PlatformProvider
+    <CampaignProvider
       campaigns={state.campaigns}
       activity={state.activity}
       initialCampaignId={initialCampaignId}
@@ -225,7 +226,7 @@ export function DomainProviders({
         </SpellAnimationsProvider>
         </ClipLibraryProvider>
       </CompendiumProvider>
-    </PlatformProvider>
+    </CampaignProvider>
     </NativeSettingsContext.Provider>
     </RailProvider>
     </DeviceProvider>

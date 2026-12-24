@@ -18,12 +18,12 @@ import {
   type StatblockFence,
 } from '../../compendium'
 import { stripPreamble } from '../../platform'
-import { actionRolls, initiativeMod } from '../model/statblockRolls'
+import { actionRolls } from '../model/statblockRolls'
 import { useCompendium } from '../../compendium/host'
 import type { RollContext } from '../../dice/host'
 import { isRollable } from '../../dice'
-import { useCatalogRows, useDetail, openNote, useObsidian, Markdown } from '../../platform/host'
-import { languagesByName } from '../../compendium'
+import { useCatalogRows, useDetail, openNote, useObsidian, Markdown, ReadFailed } from '../../platform/host'
+import { languagesByName, monsterInitiative } from '../../compendium'
 import { languageSegments } from '../model/languageLinks'
 import { MonsterToken } from './BestiaryCards'
 import { CrScaleIcon, CrScalerTray } from './CrScaler'
@@ -38,8 +38,8 @@ import type { MonsterEncounter } from './context'
  * Header: token, name, `size type · alignment · source`; chips for CR and XP,
  * initiative and senses; AC / HP / Speed tiles; the six abilities; saves,
  * skills and defences as lines. Body: every list the fence has — traits,
- * actions, bonus actions, reactions, legendary actions — numbered, each with
- * its rolls as chips. Footer: add it to the encounter, or open the note.
+ * actions, bonus actions, reactions, legendary and mythic actions — numbered,
+ * each with its rolls as chips. Footer: add it to the encounter, or open the note.
  *
  * **Every number the GM rolls is still a roll** (MYDND-16): the same `Rollable`
  * with the same labels the old stat block used, so Atlas' log reads the same.
@@ -64,7 +64,7 @@ export function MonsterDetail({
 }) {
   const app = useObsidian()
   const compendium = useCompendium()
-  const { detail, loading } = useDetail(compendium.monsters, monster.id)
+  const { detail, loading, error } = useDetail(compendium.monsters, monster.id)
   const baseFence = detail?.fence ?? null
   const [adding, setAdding] = useState(false)
   const [scalerOpen, setScalerOpen] = useState(false)
@@ -174,7 +174,9 @@ export function MonsterDetail({
       </div>
 
       <div className="my-dnd-vault__scroll bst-detail-scroll">
-        {loading ? (
+        {error ? (
+          <ReadFailed error={error} canvas />
+        ) : loading ? (
           <p className="bst-prose">Reading the note…</p>
         ) : !fence ? (
           <p className="bst-prose">
@@ -185,13 +187,26 @@ export function MonsterDetail({
             <Entries title="Traits" entries={entryList(fence.traits)} path={monster.path} creature={creature} />
             <Entries title="Actions" entries={entryList(fence.actions)} path={monster.path} creature={creature} />
             <Entries title="Bonus actions" entries={entryList(fence.bonus_actions)} path={monster.path} creature={creature} />
-            <Entries title="Reactions" entries={entryList(fence.reactions)} path={monster.path} creature={creature} />
+            <Entries
+              title="Reactions"
+              entries={entryList(fence.reactions)}
+              path={monster.path}
+              creature={creature}
+              intro={scalar(fence.reaction_description)}
+            />
             <Entries
               title="Legendary actions"
               entries={entryList(fence.legendary_actions)}
               path={monster.path}
               creature={creature}
               intro={scalar(fence.legendary_description)}
+            />
+            <Entries
+              title="Mythic actions"
+              entries={entryList(fence.mythic_actions)}
+              path={monster.path}
+              creature={creature}
+              intro={scalar(fence.mythic_description)}
             />
           </>
         )}
@@ -232,9 +247,12 @@ export function MonsterDetail({
   )
 }
 
-/** `Initiative +7`, the modifier rollable; the bracketed passive score stays out of the button. */
+/**
+ * `Initiative +7`, the modifier rollable; the bracketed passive score stays out
+ * of the button. A block with no Initiative line shows its Dexterity modifier.
+ */
 function InitiativeChip({ fence, creature }: { fence: StatblockFence; creature: RollContext }) {
-  const mod = initiativeMod(fence.initiative)
+  const { mod } = monsterInitiative(fence)
   if (mod === null) return null
   return (
     <li className="bst-chip">

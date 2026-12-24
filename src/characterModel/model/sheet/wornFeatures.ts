@@ -3,10 +3,10 @@
 
 import type { Effect } from '@vault/derive/effects.js'
 
-import type { ActiveCampaignRules } from '../../../platform'
 import type { VaultCharacterJson } from '../vaultCharacter/fence'
 import type { EquippedRow, ItemBenefitOpts } from './equipment'
 import type { SheetAbility, SheetAttack } from './sheet'
+import type { ActiveCampaignRules } from '../../../campaign'
 
 /**
  * Features that depend on what a character wears (MYDND-345): a technique that
@@ -31,8 +31,8 @@ export interface WornFeatures {
 export interface WornFeatureNumbers {
   abilities: readonly SheetAbility[]
   proficiencyBonus: number
-  /** The character's Unarmed Strike: what it adds to hit, and to its die. */
-  unarmed: { attack: number; damageBonus: number } | null
+  /** The character's Unarmed Strike: what it adds to hit and to its die, and what puts it at Disadvantage. */
+  unarmed: { attack: number; damageBonus: number; disadvantage: readonly string[] } | null
 }
 
 /** Synchronous, because a write's transform is: whatever it reads was read by `load`. */

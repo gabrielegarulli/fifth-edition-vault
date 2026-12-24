@@ -5,6 +5,7 @@ import {
   type RosterEntry,
   fmtMod,
   concentrationDc,
+  deathSaveBonus,
   type WildShapeForm,
   isLocalId,
 } from '../../characterModel'
@@ -21,7 +22,7 @@ import {
 } from '../../platform/host'
 import { useCharacters } from './context'
 import { convertPath } from '../../platform'
-import { ATTACK, Avatar, LABEL, PassiveLine, rollContextOf, StatGrid } from './CharacterSheet'
+import { Avatar, LABEL, PassiveLine, rollContextOf, spellAttackTarget, StatGrid } from './CharacterSheet'
 import { HpPanel } from './HpPanel'
 import { Rollable, InterventionPrompt } from '../../dice/host'
 import { ReactionPrompt } from '../../spellEffects/host'
@@ -93,8 +94,8 @@ export function PlayStrip({
   // and it goes away with the concentration — a drop to 0 ends it outright.
   const hpActions: VitalsState['actions'] = {
     ...actions,
-    damage: (amount: number) => {
-      actions.damage(amount)
+    damage: (amount: number, critical?: boolean) => {
+      actions.damage(amount, critical)
       if (concentration) setCheck({ dc: concentrationDc(amount), spell: concentration })
     },
   }
@@ -188,6 +189,7 @@ export function PlayStrip({
             character={character}
             busy={busy}
             aside={menuOnHpLine ? menuButton : undefined}
+            deathSaveBonus={deathSaveBonus(sheet)}
           />
           <StatGrid sheet={sheet} width={width} form={form} />
         </>
@@ -233,21 +235,23 @@ export function PlayStrip({
         {stateRow}
         <span className="flex-1" />
         {compact ? (
-          sheet.spellcasting ? (
-            <span className="flex items-center gap-2">
+          // One pair per casting class (MYDND-401), named only when there are two.
+          (sheet.casting_classes ?? (sheet.spellcasting ? [{ ...sheet.spellcasting, class_id: '', class: '' }] : [])).map(c => (
+            <span key={c.class_id} className="flex items-center gap-2">
+              {c.class ? <span className="text-smaller text-muted">{c.class}</span> : null}
               <span className={LABEL}>DC</span>
-              <span className="font-mono font-semibold tabular-nums text-normal">{sheet.spellcasting.dc}</span>
+              <span className="font-mono font-semibold tabular-nums text-normal">{c.dc}</span>
               <span className={LABEL}>Atk</span>
               <Rollable
-                value={fmtMod(sheet.spellcasting.attack)}
-                label="Spell attack"
+                value={fmtMod(c.attack)}
+                label={c.class ? `${c.class} spell attack` : 'Spell attack'}
                 character={character}
                 rollType="attack"
-                target={ATTACK}
+                target={spellAttackTarget(c.class ? c : sheet.spellcasting)}
                 what="attack rolls"
               />
             </span>
-          ) : null
+          ))
         ) : (
           <PassiveLine sheet={sheet} />
         )}

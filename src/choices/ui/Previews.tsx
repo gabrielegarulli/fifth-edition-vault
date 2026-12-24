@@ -11,7 +11,7 @@ import {
 } from '../../compendium/host'
 import type { FeatRow, ItemRow, LineageFence, SpellRow } from '../../compendium'
 import type { Catalog, CatalogRow } from '../../platform'
-import { useDetail, Markdown } from '../../platform/host'
+import { useDetail, Markdown, ReadFailed } from '../../platform/host'
 
 /**
  * What a pick does, in the builder (MYDND-155): the catalog's own feat, spell
@@ -38,36 +38,38 @@ function Frame({ name, children }: { name: string; children: ReactNode }) {
 /** A feat's benefits, each marked as on the sheet or prose only. */
 export function FeatPreview({ feat }: { feat: FeatRow | null | undefined }) {
   const compendium = useCompendium()
-  const { detail, loading } = useDetail(compendium.feats, feat?.id ?? null)
+  const { detail, loading, error } = useDetail(compendium.feats, feat?.id ?? null)
   if (!feat) return null
   return (
     <Frame name={feat.name}>
-      <FeatBenefits feat={feat} detail={detail} loading={loading} />
+      <FeatBenefits feat={feat} detail={detail} loading={loading} error={error} />
     </Frame>
   )
 }
 
 export function SpellPreview({ spell }: { spell: SpellRow | null | undefined }) {
   const compendium = useCompendium()
-  const { detail, loading } = useDetail(compendium.spells, spell?.id ?? null)
+  const { detail, loading, error } = useDetail(compendium.spells, spell?.id ?? null)
   if (!spell) return null
   return (
     <Frame name={spell.name}>
       <SpellFacts spell={spell} />
-      <SpellText spell={spell} detail={detail} loading={loading} />
+      <SpellText spell={spell} detail={detail} loading={loading} error={error} />
     </Frame>
   )
 }
 
 export function ItemPreview({ item }: { item: ItemRow }) {
   const compendium = useCompendium()
-  const { detail, loading } = useDetail(compendium.items, item.id)
+  const { detail, loading, error } = useDetail(compendium.items, item.id)
   const prose = detail ? stripPreamble(detail.prose) : ''
   return (
     <Frame name={item.name}>
       <ItemFacts item={item} />
       <ItemNotes item={item} />
-      {loading ? (
+      {error ? (
+        <ReadFailed error={error} canvas />
+      ) : loading ? (
         <p className="bst-note">Reading the note…</p>
       ) : prose ? (
         <Markdown markdown={prose} sourcePath={item.path} className="bst-prose bst-entry-desc" />
@@ -89,13 +91,15 @@ export function TraitsPreview<R extends CatalogRow>({
   catalog: Catalog<R, LineageFence>
   row: R | null
 }) {
-  const { detail, loading } = useDetail(catalog, row?.id ?? null)
+  const { detail, loading, error } = useDetail(catalog, row?.id ?? null)
   if (!row) return null
   const traits = (detail?.fence?.traits ?? []).filter(t => t.text)
   const prose = detail ? stripPreamble(detail.prose) : ''
   return (
     <Frame name={row.name}>
-      {loading ? (
+      {error ? (
+        <ReadFailed error={error} canvas />
+      ) : loading ? (
         <p className="bst-note">Reading the note…</p>
       ) : traits.length > 0 ? (
         traits.map((t, i) => (

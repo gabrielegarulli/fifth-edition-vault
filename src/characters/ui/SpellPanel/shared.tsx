@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-import { slotTable } from '../../../characterModel'
+import { slotCounts, slotTable } from '../../../characterModel'
 
 import type { SpellPanelProps } from './types'
 
@@ -16,12 +16,13 @@ export const PLAIN_BUTTON = 'h-auto border-none bg-transparent p-0 shadow-none'
 
 export const ORDINAL = ['', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th']
 
-/** "3 of 4 left" — what a level card says about its own slots. */
+/** "3 of 4 left" — what a level card says about its own slots, "2 of 2 Pact left" among them. */
 export function slotsLeft(props: SpellPanelProps, rank: number): string {
-  const max = slotTable(props.sheet)?.max?.[rank - 1] ?? 0
-  if (max === 0) return 'no slots'
-  const used = Math.min(props.vitals.spellSlotsUsed[String(rank)] ?? 0, max)
-  return `${max - used} of ${max} left`
+  const counts = slotCounts(slotTable(props.sheet), props.vitals)
+  const mixed = counts.some(c => !c.pact)
+  const here = counts.filter(c => c.rank === rank)
+  if (here.length === 0) return 'no slots'
+  return here.map(c => `${c.left} of ${c.max}${c.pact && mixed ? ' Pact' : ''} left`).join(' · ')
 }
 
 /**
@@ -31,11 +32,14 @@ export function slotsLeft(props: SpellPanelProps, rank: number): string {
  */
 export function LevelCard({
   title,
+  of,
   sub,
   action,
   children,
 }: {
   title: string
+  /** The class whose section the card is in (MYDND-401): its heading is one level down, and named for it. */
+  of?: string
   sub?: string
   action?: ReactNode
   children: ReactNode
@@ -43,13 +47,14 @@ export function LevelCard({
   // The frame of `.panel-container` without its `overflow-hidden` (MYDND-55):
   // a row's ▾ cast menu opens downward out of the card, and a clipping card cut
   // it off at its bottom edge. The rows round their own last corners instead.
+  const Heading = of ? 'h3' : 'h2'
   return (
     <section
       className="rounded-obs-m border border-background-modifier-border bg-background-secondary"
-      aria-label={title}
+      aria-label={of ? `${of} ${title}` : title}
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-background-modifier-border px-2.5 py-2">
-        <h2 className="m-0 text-smaller font-bold text-normal">{title}</h2>
+        <Heading className="m-0 text-smaller font-bold text-normal">{title}</Heading>
         {sub ? <span className="font-mono text-smaller text-muted">{sub}</span> : null}
         <span className="flex-1" />
         {action}

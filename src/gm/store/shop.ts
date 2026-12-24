@@ -4,10 +4,11 @@
 import { formatCp } from '@vault/derive/currency.js'
 import {
   canBeBought,
-  inventoryValueCp,
+  inventorySellCp,
   magicItemBuyCp,
   unbuyableReason,
 } from '@vault/derive/magicItemValue.js'
+import type { MagicEconomy } from '@vault/derive/magicItemLadders.js'
 
 import type { InventoryChange, InventoryCurrency, InventoryItem } from '../../characterModel'
 import type { InventoryStore } from '../../characters'
@@ -22,14 +23,15 @@ import { hydrateRow, type InventoryCatalogs } from '../../characterModel'
  *
  * ## Every price comes from `@vault/derive`
  *
- * `magicItemBuyCp`, `inventoryValueCp`, `canBeBought` and `unbuyableReason` are
+ * `magicItemBuyCp`, `inventorySellCp`, `canBeBought` and `unbuyableReason` are
  * the authority, and `magicItemValue.js` says so explicitly — the plpgsql
  * `buy_item` and the JS had to agree because the anon key shipped in the web
  * app's bundle, so "a price the browser names is not a price". **Here there is
  * no server at all**, which does not make the client the authority so much as
  * make the shared library the only one. Nothing in this file computes a price.
  *
- * `BUY_PRICE_MULTIPLIER` is 2: the world sells at twice what it pays, so
+ * The world sells at twice what it pays, on either of the campaign's ladders
+ * (`magicItemLadders.js`, MYDND-407), so
  * crafting an item and selling it loses three quarters of the craft cost, which
  * is what a middleman is for.
  *
@@ -51,7 +53,7 @@ export interface MagicShopItem {
   id: string
   name: string
   rarity?: string | null
-  /** The shape `magicItemValue.js` reads: `rarity_id`, `value_cp`, `item_type`. */
+  /** The shape `magicItemValue.js` reads: `rarity_id`, `value_cp`, `item_type`, `name`. */
   row: Record<string, unknown>
 }
 
@@ -83,8 +85,8 @@ export interface BuyInput {
   item: ShopItem
   /** Units to buy. Defaults to 1. */
   quantity?: number
-  /** The campaign's `magic_item_value_percent`. Applies to magic items only. */
-  percent?: number
+  /** The campaign's price ladder and percentage. Applies to magic items only. */
+  economy?: MagicEconomy
   content?: InventoryCatalogs
 }
 
@@ -92,7 +94,7 @@ export interface SellInput {
   characterPath: string
   itemId: string
   quantity?: number
-  percent?: number
+  economy?: MagicEconomy
   content?: InventoryCatalogs
 }
 
@@ -107,11 +109,11 @@ export interface ShopOutcome {
 
 export interface Shop {
   /** What this item costs to buy here, or `null` when no shop can price it. */
-  buyPrice(item: ShopItem, percent?: number): number | null
+  buyPrice(item: ShopItem, economy?: MagicEconomy): number | null
   /** Why it cannot be bought, or `null` when it can. */
   refusal(item: ShopItem): string | null
   /** What a character would be paid for one of their rows. */
-  sellPrice(item: InventoryItem, percent?: number, content?: InventoryCatalogs): number | null
+  sellPrice(item: InventoryItem, economy?: MagicEconomy, content?: InventoryCatalogs): number | null
   buy(input: BuyInput): Promise<ShopOutcome>
   sell(input: SellInput): Promise<ShopOutcome>
 }
@@ -120,7 +122,7 @@ const GONE = 'That item is no longer in the inventory.'
 const EQUIPPED = 'Unequip it first — selling an equipped item would change the sheet.'
 
 export function createShop(inventory: InventoryStore): Shop {
-  const buyPrice = (item: ShopItem, percent?: number): number | null => {
+  const buyPrice = (item: ShopItem, economy?: MagicEconomy): number | null => {
     if (item.kind === 'mundane') {
       // Mundane goods sell at book `cost_cp` — never doubled and never scaled
       // by `magic_item_value_percent` (VAULT-42).
@@ -129,7 +131,7 @@ export function createShop(inventory: InventoryStore): Shop {
     if (item.kind === 'custom') {
       return Number.isFinite(item.priceCp) && item.priceCp >= 0 ? Math.floor(item.priceCp) : null
     }
-    return (magicItemBuyCp(item.row, percent)) ?? null
+    return magicItemBuyCp(item.row, economy?.percent, economy?.ladder)
   }
 
   const refusal = (item: ShopItem): string | null => {
@@ -144,19 +146,19 @@ export function createShop(inventory: InventoryStore): Shop {
     return canBeBought(item.row) ? null : ((unbuyableReason(item.row)) ?? 'This item cannot be bought.')
   }
 
-  const sellPrice = (item: InventoryItem, percent?: number, content?: InventoryCatalogs): number | null => {
-    // Hydrated first, because `inventoryValueCp` reads the *embeds*
+  const sellPrice = (item: InventoryItem, economy?: MagicEconomy, content?: InventoryCatalogs): number | null => {
+    // Hydrated first, because `inventorySellCp` reads the *embeds*
     // (`content_item.cost_cp`, `magic_item.rarity_id`) rather than the flat row
     // — the same shape PostgREST returned, which is why `hydrateRow` exists.
     const row = hydrateRow(item, content)
-    return (inventoryValueCp(row, percent)) ?? null
+    return inventorySellCp(row, economy?.percent, economy?.ladder)
   }
 
   const buy = async (input: BuyInput): Promise<ShopOutcome> => {
     const no = refusal(input.item)
     if (no) return { ok: false, error: no }
 
-    const unitCp = buyPrice(input.item, input.percent)
+    const unitCp = buyPrice(input.item, input.economy)
     if (unitCp === null) return { ok: false, error: 'This item has no price here.' }
 
     const quantity = Math.max(1, Math.floor(input.quantity ?? 1))
@@ -203,7 +205,7 @@ export function createShop(inventory: InventoryStore): Shop {
     // sheet, so an item vanishing from a slot is an AC change nobody asked for.
     if (item.equipped || item.loadout_slot) return { ok: false, error: EQUIPPED }
 
-    const unit = sellPrice(item, input.percent, input.content)
+    const unit = sellPrice(item, input.economy, input.content)
     if (unit === null) {
       return { ok: false, error: 'No shop can put a price on this — it has no recorded value.' }
     }

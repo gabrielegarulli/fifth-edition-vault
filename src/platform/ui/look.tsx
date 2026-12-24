@@ -4,10 +4,8 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
   useLayoutEffect,
   useMemo,
-  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -192,22 +190,25 @@ export function LookScope({ route, children }: { route: string; children: ReactN
  * writes each change to. `null` outside a scope, or with remembering off.
  */
 export function useRememberedFilter(id: string | undefined): { initial: readonly string[]; save: (values: string[]) => void } | null {
+  const { host } = useLook()
   const settings = usePageSettings()
+  const route = settings?.route
   const remember = !!id && !!settings?.page.rememberFilters
   const filters = settings?.page.filters
-  const set = settings?.set
-  // The latest filters, read when saving, so one save does not undo another made in the same render.
-  const latest = useRef(filters)
-  useEffect(() => {
-    latest.current = filters
-  }, [filters])
   // What was remembered when the page opened: the first selection only.
   const [initial] = useState<readonly string[]>(() => (remember && id ? (filters?.[id] ?? []) : []))
   return useMemo(
     () =>
-      remember && id && set
-        ? { initial, save: (values: string[]) => set({ filters: { ...latest.current, [id]: values } }) }
+      remember && id && route
+        ? {
+            initial,
+            // The host's filters as they are now, not as last drawn: "Clear
+            // filters" clears every facet in one click, with no render between
+            // two saves, and each would put the others back (MYDND-460).
+            save: (values: string[]) =>
+              host.setPage(route, { filters: { ...host.get().pages[route]?.filters, [id]: values } }),
+          }
         : null,
-    [remember, id, set, initial],
+    [remember, id, route, host, initial],
   )
 }

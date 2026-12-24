@@ -11,8 +11,8 @@ duration: Instantaneous
 concentration: false
 ritual: false
 damage_types:
-  - cold
   - piercing
+  - cold
 damage_dice: 1d10
 classes:
   - Druid

@@ -4,11 +4,12 @@
 
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 
-import type { CatalogKey } from '../../compendium'
+import { type CatalogKey, ruleSection } from '../../compendium'
 import { useCompendium } from '../../compendium/host'
 import { stripPreamble } from '../../platform'
 import { Icon, Markdown, openNote, useObsidian } from '../../platform/host'
-import { KIND_LABELS, splitMatch, type Relation, type SearchEntry } from '../model/search'
+import { FEATURE_KINDS, featureText } from '../model/features'
+import { KIND_LABELS, noteToOpen, splitMatch, type Relation, type SearchEntry } from '../model/search'
 import type { ActVia, VaultSearch } from './useVaultSearch'
 
 /** The preview's main button, by what the entry is. */
@@ -18,37 +19,54 @@ export function actionLabel(entry: SearchEntry): string {
       return 'Go to page'
     case 'character':
       return 'Open sheet'
+    case 'encounter':
+      return 'Go to Encounter'
     case 'builder':
       return 'Open builder'
     case 'session':
+    case 'rule':
       return 'Open note'
     case 'component':
       return 'Go to Harvesting'
     case 'recipe':
+    case 'quirk':
       return 'Go to Crafting'
+    case 'mastery':
+    case 'property':
+      return 'Go to Items'
+    case 'damageType':
+      return 'Go to Spells'
     default:
       return `Open in ${CATALOG_PAGES[entry.kind] ?? 'its catalog'}`
   }
 }
 
-/** The heading over the rows that link the condition or component a query names. */
-const RELATION_HEADINGS: Record<Relation, string> = {
-  applies: 'Applies',
-  counters: 'Protects against or ends',
-  mentions: 'Mentions',
-  madeFrom: 'Made from',
-  cookedWith: 'Cooked with',
-  yields: 'Yields',
+/** The heading over the rows that link what a query names. */
+const RELATION_HEADINGS: Record<Relation, (name: string) => string> = {
+  applies: name => `Applies ${name}`,
+  counters: name => `Protects against or ends ${name}`,
+  mentions: name => `Mentions ${name}`,
+  madeFrom: name => `Made from ${name}`,
+  cookedWith: name => `Cooked with ${name}`,
+  yields: name => `Yields ${name}`,
+  weaponWith: name => `Weapons with ${name}`,
+  deals: name => `Deals ${name} damage`,
+  casts: name => `Magic items that cast ${name}`,
+  grants: name => `Backgrounds granting ${name}`,
 }
 
 /** The same, read after a row's name by a screen reader, which skips the heading. */
-const RELATION_LABELS: Record<Relation, string> = {
-  applies: 'applies',
-  counters: 'protects against or ends',
-  mentions: 'mentions',
-  madeFrom: 'made from',
-  cookedWith: 'cooked with',
-  yields: 'yields',
+const RELATION_LABELS: Record<Relation, (name: string) => string> = {
+  applies: name => `applies ${name}`,
+  counters: name => `protects against or ends ${name}`,
+  mentions: name => `mentions ${name}`,
+  madeFrom: name => `made from ${name}`,
+  cookedWith: name => `cooked with ${name}`,
+  yields: name => `yields ${name}`,
+  weaponWith: name => `a weapon with ${name}`,
+  deals: name => `deals ${name} damage`,
+  casts: name => `casts ${name}`,
+  grants: name => `grants ${name}`,
 }
 
 const CATALOG_PAGES: Partial<Record<SearchEntry['kind'], string>> = {
@@ -59,7 +77,9 @@ const CATALOG_PAGES: Partial<Record<SearchEntry['kind'], string>> = {
   feat: 'Feats',
   class: 'Classes',
   subclass: 'Classes',
+  classFeature: 'Classes',
   species: 'Species',
+  trait: 'Species',
   background: 'Backgrounds',
   condition: 'Conditions',
   disease: 'Conditions',
@@ -225,7 +245,7 @@ function SkeletonRows({ bar }: { bar: boolean }) {
 function ResultRows({ search, listId, bar, count }: { search: VaultSearch; listId: string; bar: boolean; count: number }) {
   return (
     <>
-      {search.shown.length === 0 ? (
+      {search.shown.length === 0 && !search.featuresPending ? (
         <li role="presentation" className="vs-empty">
           Nothing in the vault matches. Try another word, or clear the type.
         </li>
@@ -261,7 +281,7 @@ function ResultRows({ search, listId, bar, count }: { search: VaultSearch; listI
                 {hit ? <mark className="vs-mark">{hit}</mark> : null}
                 {post}
               </span>
-              {use && search.anchor ? <span className="sr-only">{`, ${RELATION_LABELS[use]} ${search.anchor.name}`}</span> : null}
+              {use && search.anchor ? <span className="sr-only">{`, ${RELATION_LABELS[use](search.anchor.name)}`}</span> : null}
               <span className="vs-option-sub">{bar ? [KIND_LABELS[entry.kind], entry.sub].filter(Boolean).join(' · ') : entry.sub}</span>
             </span>
             {bar ? null : <span className="vs-badge">{KIND_LABELS[entry.kind]}</span>}
@@ -270,7 +290,7 @@ function ResultRows({ search, listId, bar, count }: { search: VaultSearch; listI
         if (!heading || !search.anchor) return row
         return [
           <li key={`heading:${heading}`} role="presentation" aria-hidden="true" className="vs-group-head">
-            {`${RELATION_HEADINGS[heading]} ${search.anchor.name}`}
+            {RELATION_HEADINGS[heading](search.anchor.name)}
             <span className="vs-group-count">{search.relationCounts[heading]}</span>
           </li>,
           row,
@@ -280,6 +300,12 @@ function ResultRows({ search, listId, bar, count }: { search: VaultSearch; listI
         <li role="presentation" className="vs-more vs-pending">
           <span className="vs-spinner" aria-hidden="true" />
           {`Finding what applies ${search.anchor.name}…`}
+        </li>
+      ) : null}
+      {search.featuresPending ? (
+        <li role="presentation" className="vs-more vs-pending">
+          <span className="vs-spinner" aria-hidden="true" />
+          Reading class and species features…
         </li>
       ) : null}
     </>
@@ -333,6 +359,7 @@ export function SearchPreview({ entry, onClose, onAct }: { entry: SearchEntry; o
   const prose = useProse(entry)
   const [copied, setCopied] = useState(false)
   const link = `[[${entry.name}]]`
+  const note = entry.notePath && !noteToOpen(entry) ? entry.notePath : entry.noteIfAny && app.vault.getFileByPath(entry.noteIfAny) ? entry.noteIfAny : null
 
   const copy = () => {
     void navigator.clipboard?.writeText(link).then(() => setCopied(true))
@@ -348,14 +375,10 @@ export function SearchPreview({ entry, onClose, onAct }: { entry: SearchEntry; o
       </div>
       <h2 className="vs-panel-title">{entry.name}</h2>
       {entry.sub ? <p className="vs-panel-sub">{entry.sub}</p> : null}
-      {entry.catalog ? (
-        prose === undefined ? (
-          <p className="vs-panel-note">Reading the note…</p>
-        ) : prose ? (
-          <Markdown markdown={prose} sourcePath={entry.notePath ?? ''} className="vs-panel-prose" />
-        ) : (
-          <p className="vs-panel-note">The note has no text to show.</p>
-        )
+      {entry.catalog && prose === undefined ? (
+        <p className="vs-panel-note">Reading the note…</p>
+      ) : prose ? (
+        <Markdown markdown={prose} sourcePath={entry.notePath ?? ''} className="vs-panel-prose" />
       ) : entry.details?.length ? (
         <ul className="vs-panel-details">
           {entry.details.map(line => (
@@ -363,18 +386,19 @@ export function SearchPreview({ entry, onClose, onAct }: { entry: SearchEntry; o
           ))}
         </ul>
       ) : (
-        <p className="vs-panel-note">{PANEL_NOTES[entry.kind] ?? ''}</p>
+        <p className="vs-panel-note">{entry.catalog ? 'The note has no text to show.' : (PANEL_NOTES[entry.kind] ?? '')}</p>
       )}
       <div className="vs-panel-actions">
         <span className="vs-where" title={entry.notePath ?? entry.route}>
           {entry.notePath ?? `Opens ${entry.name} in this pane`}
         </span>
-        {entry.notePath && entry.kind !== 'session' ? (
-          <button type="button" onClick={() => openNote(app, entry.notePath!)} className="vs-btn vs-secondary">
+        {note ? (
+          <button type="button" onClick={() => openNote(app, note)} className="vs-btn vs-secondary">
             Open note
           </button>
         ) : null}
-        {entry.notePath ? (
+        {/* A part of a note has none of its own to link: `[[Vex]]` goes nowhere. */}
+        {entry.notePath && !entry.catalog?.part ? (
           <button type="button" onClick={copy} className="vs-btn vs-secondary">
             {copied ? 'Copied' : `Copy ${link}`}
           </button>
@@ -407,26 +431,29 @@ const PANEL_NOTES: Partial<Record<SearchEntry['kind'], string>> = {
 }
 
 /**
- * A rules note's prose: `undefined` while it is read, `null` for none. Keyed
+ * A rules note's prose, or the one part of it the entry is: `undefined`
+ * while it is read, `null` for none. Keyed
  * by the entry, so a row passed on the way down the list never shows another's.
  */
 function useProse(entry: SearchEntry): string | null | undefined {
   const compendium = useCompendium()
   const [read, setRead] = useState<{ key: string; prose: string | null } | null>(null)
   const catalog = entry.catalog
+  const partText = FEATURE_KINDS.has(entry.kind) ? featureText : ruleSection
 
   useEffect(() => {
     if (!catalog) return
     let cancelled = false
-    async function run(key: CatalogKey, id: string) {
+    async function run(key: CatalogKey, id: string, part?: string) {
       const detail = await compendium[key].detail(id)
-      if (!cancelled) setRead({ key: entry.key, prose: detail ? stripPreamble(detail.prose).trim() || null : null })
+      const prose = detail ? (part ? partText(detail.fence, part) : stripPreamble(detail.prose).trim()) : null
+      if (!cancelled) setRead({ key: entry.key, prose: prose || null })
     }
-    void run(catalog.key, catalog.id)
+    void run(catalog.key, catalog.id, catalog.part)
     return () => {
       cancelled = true
     }
-  }, [compendium, catalog, entry.key])
+  }, [compendium, catalog, partText, entry.key])
 
   return read?.key === entry.key ? read.prose : undefined
 }

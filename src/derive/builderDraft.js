@@ -53,6 +53,7 @@ export {
   multiclassSkills,
   withMulticlassSkills,
   multiclassPrereqsMet,
+  multiclassPrereqsUnmet,
 } from './builderDraft/classes.js'
 
 export {

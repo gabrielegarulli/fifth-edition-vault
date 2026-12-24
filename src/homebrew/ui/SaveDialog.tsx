@@ -4,6 +4,7 @@ import { notePath, subfolderProblem, type NamedRow } from '../model/destination'
 import type { BuiltNote } from '../model/emit'
 import { BUILDER_LABEL, type BuilderKind } from '../model/kinds'
 import { useHomebrew } from './context'
+import { reasonOf, reported } from '../../platform'
 
 /**
  * Save: where the note goes, what is there, and the one write (MYDND-233,
@@ -94,7 +95,7 @@ export function SaveDialog({
       await host.create(path, built.text)
       onSaved(path, folder.trim())
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(reported('4SHEW4', reasonOf(e), e))
       setBusy(false)
     }
   }

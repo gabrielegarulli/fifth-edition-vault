@@ -193,6 +193,8 @@
   border: 1px solid var(--bst-line);
   border-radius: 10px;
 }
+/* The preview is as tall as its content, so its body keeps its own height. */
+.my-dnd-vault .bst-nb-detail .bst-detail-scroll { flex-basis: auto; }
 .my-dnd-vault .bst-nb-prose { padding: 16px 20px; }
 .my-dnd-vault .bst-nb-markdown {
   box-sizing: border-box;

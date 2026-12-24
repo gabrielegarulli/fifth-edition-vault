@@ -7,6 +7,7 @@ import { BOLT_SHOWN_MS, tokenRadius } from '../model/beam'
 import { aimPush, aimSpell, canAim, type ReadyAim } from './bridge'
 import { SHIELD_DEFAULT_LOOK } from '../model/reaction'
 import { effectFor } from '../model/sceneEffect'
+import * as pixiFx from './pixiFx'
 
 /** The spell's default effect, as a sheet with nothing assigned aims it (MYDND-319). */
 const aimNamed = (app: App, spell: string, character: Parameters<typeof aimSpell>[1], range?: string | null) =>
@@ -242,7 +243,76 @@ describe('a spell aimed at a token', () => {
     })
   })
 
+  describe('one cast at several tokens (MYDND-419)', () => {
+    const three = () => ({ ...scene(), b: { name: 'Bat', x: 840, y: 700 }, c: { name: 'Cat', x: 1400, y: 0 } })
+    const starts = (fake: ReturnType<typeof fakeAtlas>) => fake.drawn.map(line => line.points?.[0])
+
+    it('draws the first bolt, then every other from the first target', async () => {
+      vi.useFakeTimers()
+      const fake = fakeAtlas(three())
+      const all = ready(asApp(fake.app())).playAll(['a', 'b', 'c'], true)
+      expect(starts(fake)).toEqual([{ x: 70, y: 0 }])
+      await vi.advanceTimersByTimeAsync(BOLT_SHOWN_MS)
+      expect(starts(fake).slice(1)).toEqual([
+        { x: 840, y: 70 },
+        { x: 910, y: 0 },
+      ])
+      await vi.advanceTimersByTimeAsync(BOLT_SHOWN_MS)
+      await expect(all).resolves.toBeUndefined()
+      expect(fake.measures).toEqual({})
+    })
+
+    it('draws them all from the caster where nothing leaps, and past one that has gone', () => {
+      vi.useFakeTimers()
+      const fake = fakeAtlas(three())
+      const aim = ready(asApp(fake.app()))
+      delete fake.tokens.b
+      void aim.playAll(['a', 'b', 'c'], false)
+      expect(starts(fake)).toEqual([
+        { x: 70, y: 0 },
+        { x: 70, y: 0 },
+      ])
+      expect(aim.playAll(['b'], true)).toBeNull()
+    })
+
+    it('is one effect on the stage where there is one: a chain, or several', () => {
+      const played = vi.spyOn(pixiFx, 'playSpellFx').mockReturnValue(Promise.resolve())
+      const fake = fakeAtlas(three())
+      const aim = aimSpell(asApp(fake.app()), CHARACTER, { delivery: 'beam', look: 'lightning', color: '#fff', fx: { type: 'lightning', types: ['lightning'] } })
+      if (aim.kind !== 'ready') throw new Error(aim.kind)
+      void aim.playAll(['a', 'c'], true)
+      void aim.playAll(['a', 'c'], false)
+      const hits = [expect.objectContaining({ x: 840, y: 0 }), expect.objectContaining({ x: 1400, y: 0 })]
+      expect(played.mock.calls.map(([, cast]) => cast)).toEqual([
+        { shape: 'chain', type: 'lightning', types: ['lightning'], caster: { x: 70, y: 0 }, aim: hits[0], hits },
+        { shape: 'several', type: 'lightning', types: ['lightning'], caster: { x: 70, y: 0 }, aim: hits[0], hits },
+      ])
+      expect(fake.drawn).toEqual([])
+      played.mockRestore()
+    })
+
+    it('measures between two tokens, and not only from the caster', () => {
+      const aim = ready(asApp(fakeAtlas(three()).app()))
+      expect([aim.within('c', 30), aim.within('c', 30, 'a'), aim.within('c', 15, 'a'), aim.within('c', 30, 'gone')]).toEqual([false, true, false, false])
+    })
+  })
+
   describe('a click on the map', () => {
+    it('answers Enter only where there may be enough, and never one being typed', () => {
+      const fake = fakeAtlas(scene())
+      const heard: string[] = []
+      ready(asApp(fake.app())).pickOnMap(
+        id => heard.push(id),
+        () => heard.push('stopped'),
+        () => heard.push('enough'),
+      )
+      fake.press('Enter', { closest: () => ({}) })
+      expect(heard).toEqual([])
+      fake.press('Enter', { closest: () => null })
+      fake.select('a')
+      expect({ heard, listening: fake.listening(), keys: fake.listeningForKeys() }).toEqual({ heard: ['enough'], listening: 0, keys: 0 })
+    })
+
     it('answers the token Atlas selects for it', () => {
       const fake = fakeAtlas(scene())
       const picked: string[] = []
@@ -393,7 +463,36 @@ describe('a spell aimed at a token', () => {
       expect(fake.moves).toEqual([])
     })
 
+    it('pulls a Huge creature only for a spell that names no size (MYDND-398)', () => {
+      const fake = fakeAtlas({ ...scene(), a: { ...scene().a, statblockPath: 'bestiary/giant.md' } })
+      const app = asApp(
+        fake.app({
+          vault: { getFileByPath: (path: string) => ({ path }) },
+          metadataCache: { getFileCache: () => ({ frontmatter: { size: 'Huge' } }) },
+        }),
+      )
+      expect(ready(app).pull('a', 10)).toEqual({ feet: 0, stop: 'too-big' })
+      expect(fake.moves).toEqual([])
+      expect(ready(app).pull('a', 10, true)).toEqual({ feet: 10, stop: null })
+      expect(fake.moves).toHaveLength(1)
+    })
+
     // Atlas' own SRD statblock: `size` in the frontmatter, `ac` only in the fence.
+    it('says whether the target stands beside the caster now, and whether it is hurt (MYDND-413)', () => {
+      const fake = fakeAtlas({
+        ...scene(),
+        a: { ...scene().a, x: 280, resources: { hp: { current: 9, max: 10 } } },
+        b: { name: 'Bat', x: 140, y: 140, resources: { hp: { current: 10, max: 10 } } },
+        c: { name: 'Chair', x: 560, y: 0 },
+      })
+      const aim = ready(asApp(fake.app()))
+      expect(aim.within('a', 5)).toBe(false)
+      aim.pull('a', 10)
+      expect(aim.within('a', 5)).toBe(true)
+      expect(aim.within('gone', 5)).toBe(false)
+      expect([aim.isWounded('a'), aim.isWounded('b'), aim.isWounded('c'), aim.isWounded('gone')]).toEqual([true, false, false, false])
+    })
+
     it('reads the AC from the statblock fence where the frontmatter has none (MYDND-328)', async () => {
       const fake = fakeAtlas({ ...scene(), a: { ...scene().a, statblockPath: 'atlas-vtt/collections/SRD/statblocks/aboleth.md' } })
       const text = ['---', 'size: Large', '---', BT + 'statblock', 'name: Aboleth', 'size: Large', 'ac: 17', BT].join('\n')
