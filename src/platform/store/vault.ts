@@ -50,6 +50,22 @@ export interface StateVault {
    * transform with a side effect would run that side effect twice.
    */
   write(path: string, transform: (markdown: string) => string): Promise<void>
+
+  /**
+   * Move a note, or a folder and everything in it, from `from` to `to`
+   * (MYDND-384). The one change a `write` cannot make: a note's name is its
+   * identity, so what a campaign's name keys (`log/<campaign>/`,
+   * `encounters/<campaign>.md`) has to follow the campaign when it is renamed,
+   * and rewriting each one under a new name would be a create and a delete,
+   * not one write. Missing parent folders are created.
+   *
+   * **It refuses rather than merges.** With nothing at `from`, or anything
+   * already at `to`, it rejects and moves nothing: two days' logs under one
+   * name are two notes to reconcile by hand, and overwriting one would lose a
+   * note no repository holds a copy of. It changes no file's contents; Obsidian
+   * updates links to it as its own setting says.
+   */
+  move(from: string, to: string): Promise<void>
 }
 
 /**

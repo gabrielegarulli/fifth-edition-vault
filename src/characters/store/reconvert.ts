@@ -1,7 +1,7 @@
 // What a D&D Beyond Re-convert keeps of a Vault character's own choices.
 
 import { SCENE_EFFECTS_KEY } from '../../spellEffects'
-import { readVaultCharacterOrThrow, VAULT_CHARACTER_FENCE, type VaultCharacterJson } from '../../characterModel'
+import { KNOWN_FORMS_KEY, readVaultCharacterOrThrow, VAULT_CHARACTER_FENCE, type VaultCharacterJson } from '../../characterModel'
 import { extractFence } from '../../platform'
 
 /**
@@ -12,7 +12,7 @@ import { extractFence } from '../../platform'
  * **The keys are named, never the whole old block laid under the new one**: a
  * key the conversion chose to leave out would come back from before.
  */
-const KEPT_KEYS: readonly string[] = [SCENE_EFFECTS_KEY]
+const KEPT_KEYS: readonly string[] = [SCENE_EFFECTS_KEY, KNOWN_FORMS_KEY]
 
 /**
  * The choices a Re-convert is about to replace, or `null` where the note has no
@@ -29,7 +29,7 @@ export function choicesBeforeReconvert(markdown: string | null | undefined): Vau
 /**
  * `json`, with the choices of `before` that D&D Beyond cannot know. Pure.
  *
- * - `scene_effects`, and each of `extraKeys` (the private domains' own, which
+ * - `scene_effects`, `known_forms` (MYDND-408), and each of `extraKeys` (the private domains' own, which
  *   this module cannot name), are the vault's whenever `before` has them.
  * - `masteredWeapons` and `portrait` are the conversion's when it brought one,
  *   else the ones `before` had: a conversion writes no masteries, and no

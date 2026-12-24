@@ -7,9 +7,14 @@ import type { RollTarget } from '../../dice'
 import { useObsidian, MenuPanel, type MenuEntry, usePopup } from '../../platform/host'
 import { aimStrike, canAim, type ReadyAim } from '../obsidian/bridge'
 import { fireShots, volleySummary, type DamagePart } from '../model/attack'
+import { chosenCover, featIgnoresCover, type CoverChoice } from '../model/cover'
 import { strikeAttackKind } from '../model/reaction'
+import { coverDetail, coverMenuEntry } from './castMenus'
 import { useEffectFor, useSceneEffects } from './EffectPicker'
+import { useAwaitPick } from './MapPicks'
 import { makeReactionCheck, useReactionHost } from './ReactionPrompt'
+import { rollTargetSave } from './rollTargetSave'
+import { reported } from '../../platform'
 
 type Swing = Parameters<ReturnType<typeof useRoll>>[6]
 
@@ -58,15 +63,17 @@ export function StrikeButton({
 }) {
   const app = useObsidian()
   const off = useRollsOff()
+  const awaitPick = useAwaitPick()
   const roll = useRoll()
   const mode = useRollMode(rollTarget)?.mode ?? null
-  const { applyVitalsCondition } = useSceneEffects()
+  const { applyVitalsCondition, applyVitalsDamage, feats = [] } = useSceneEffects()
   const { askReaction } = useReactionHost()
   const effect = useEffectFor('attack', name)
   const { open, toggle, close, rootRef, triggerRef } = usePopup<HTMLSpanElement>()
   const [aim, setAim] = useState<ReadyAim | null>(null)
   const [pushing, setPushing] = useState(pushFeet !== null)
   const [toppling, setToppling] = useState(toppleDc !== null)
+  const [cover, setCover] = useState<CoverChoice>('map')
   const [firing, setFiring] = useState(false)
   if (off || !canAim(app)) return null
 
@@ -75,11 +82,12 @@ export function StrikeButton({
       close()
       return
     }
-    const next = aimStrike(app, character, effect, range, applyVitalsCondition)
+    const next = aimStrike(app, character, effect, range, applyVitalsCondition, applyVitalsDamage)
     if (next.kind === 'ready') {
       setAim(next)
       setPushing(pushFeet !== null)
       setToppling(toppleDc !== null)
+      setCover(featIgnoresCover(feats, strikeAttackKind(swing, range) === 'ranged' ? 'ranged-weapon' : null) ? 'none' : 'map')
       toggle()
     } else if (next.kind === 'no-caster') new Notice(`${character.name ?? 'This character'} has no token on this map.`)
     else if (next.kind === 'no-targets') new Notice(`Nobody else is on this map to strike with ${name}.`)
@@ -91,28 +99,35 @@ export function StrikeButton({
     const modifiers = { shiftKey: mode === 'advantage', altKey: mode === 'disadvantage' }
     void fireShots({
       spell: name,
-      shots: [{ id: targetId, label: ready.targets.find(t => t.id === targetId)?.label ?? 'the target', ac: ready.acOf(targetId) }],
+      shots: [
+        {
+          id: targetId,
+          label: ready.targets.find(t => t.id === targetId)?.label ?? 'the target',
+          ac: ready.acOf(targetId),
+          cover: chosenCover(cover, ready.coverOf(targetId)),
+        },
+      ],
       damage,
       critFrom,
       attackKind: strikeAttackKind(swing, range),
       attack: label => roll(bonus, label, character, modifiers, 'attack', null, swing ?? null),
       rollDamage: (formula, label, type) => roll(formula, label, character, undefined, 'damage', type, swing ?? null),
       play: (id, miss) => ready.play(id, miss) ?? undefined,
-      hurt: (id, amount, type) => ready.hurt(id, amount, type),
+      hurt: (id, strikes) => ready.hurt(id, strikes),
       push: pushing && pushFeet !== null ? id => ready.push(id, pushFeet) : undefined,
       condition:
         toppling && toppleDc !== null
           ? { conditions: ['prone'], save: { ability: 'CON', dc: toppleDc }, source: 'Topple' }
           : null,
-      saveModOf: (id, ability) => ready.saveModOf(id, ability),
-      rollSave: (target, ability, dc) =>
-        roll(target.saveMod, `${target.label} ${ability} save (DC ${dc})`, { name: target.label }, undefined, 'save', null),
+      // A mastery's save, not a spell's: Magic Resistance does not reach it.
+      saveOf: (id, ability) => ready.saveOf(id, ability, false),
+      rollSave: (target, ability, dc) => rollTargetSave(roll, target, ability, dc),
       inflict: (id, conds) => ready.inflict(id, conds),
       react: makeReactionCheck({ aim: ready, attackName: name, askReaction }),
     })
       .then(volley => new Notice(volleySummary(name, volley)))
       // Said, because a silent stop partway through the rolls would read as nothing having happened.
-      .catch(() => new Notice(`${name} stopped partway: check the map, the hit points and the conditions.`))
+      .catch((error: unknown) => new Notice(reported('ZZZB8Q', `${name} stopped partway: check the map, the hit points and the conditions.`, error)))
       .finally(() => setFiring(false))
   }
 
@@ -121,7 +136,7 @@ export function StrikeButton({
       const beyond = ready.range !== null && target.feet > ready.range
       return {
         label: target.label,
-        detail: [`${Math.round(target.feet)} ft`, target.hidden ? 'hidden' : null, beyond ? 'out of range' : null]
+        detail: [`${Math.round(target.feet)} ft`, target.hidden ? 'hidden' : null, beyond ? 'out of range' : null, coverDetail(cover, ready.coverOf(target.id))]
           .filter(Boolean)
           .join(' · '),
         onSelect: () => strike(ready, target.id),
@@ -131,12 +146,14 @@ export function StrikeButton({
       label: 'Click a token on the map',
       onSelect: () => {
         const prompt = new Notice(`${name}: click the target on the map. Esc to stop.`, 0)
-        ready.pickOnMap(
-          id => {
-            prompt.hide()
-            strike(ready, id)
-          },
-          () => prompt.hide(),
+        awaitPick(
+          ready.pickOnMap(
+            id => {
+              prompt.hide()
+              strike(ready, id)
+            },
+            () => prompt.hide(),
+          ),
         )
       },
     },
@@ -160,6 +177,7 @@ export function StrikeButton({
           },
         ]
       : []),
+    coverMenuEntry(cover, setCover),
   ]
 
   return (

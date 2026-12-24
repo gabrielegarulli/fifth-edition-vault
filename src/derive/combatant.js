@@ -38,7 +38,7 @@ const isCombatantKind = value => COMBATANT_KINDS.some(kind => kind === value)
  *   characterId?: unknown, monsterId?: unknown, tokenId?: unknown,
  *   scaledCr?: unknown,
  *   initiative?: unknown, dexMod?: unknown, hp?: unknown, maxHp?: unknown, tempHp?: unknown, ac?: unknown,
- *   conditions?: unknown, concentration?: unknown,
+ *   conditions?: unknown, concentration?: unknown, surprised?: unknown,
  *   tokenUrl?: unknown, imageUrl?: unknown, avatarUrl?: unknown,
  * }} CombatantInput
  */
@@ -51,7 +51,7 @@ const isCombatantKind = value => COMBATANT_KINDS.some(kind => kind === value)
  *   characterId: string | null, monsterId: string | null, tokenId: string | null,
  *   scaledCr: number | null,
  *   initiative: number | null, dexMod: number, hp: number, maxHp: number, tempHp: number, ac: number | null,
- *   conditions: string[], concentration: string | null,
+ *   conditions: string[], concentration: string | null, surprised: boolean,
  *   imageUrl: string | null,
  * }} Combatant
  */
@@ -154,6 +154,9 @@ export function makeCombatant(input = {}) {
     ac: toOptionalNumber(input.ac),
     conditions: toConditions(input.conditions),
     concentration: toOptionalText(input.concentration),
+    // Surprised when the fight broke out: Disadvantage on Initiative, and
+    // nothing else in 2024, so it is a flag on the row and not a condition.
+    surprised: input.surprised === true,
 
     // The Vault carried `avatarUrl` (a portrait) and the extension carried
     // `tokenUrl` (the art on the map). One picture is all an initiative row

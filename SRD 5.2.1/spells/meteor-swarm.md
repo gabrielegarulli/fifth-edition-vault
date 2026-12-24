@@ -11,9 +11,12 @@ duration: Instantaneous
 concentration: false
 ritual: false
 damage_types:
-  - bludgeoning
   - fire
+  - bludgeoning
 damage_dice: 20d6
+extra_damage_dice: 20d6
+extra_damage_types:
+  - bludgeoning
 classes:
   - Sorcerer
   - Wizard

@@ -6,11 +6,13 @@ import {
   DEFAULT_NOTE_FOLDERS,
   homebrewFolder,
   normaliseFolder,
+  reasonOf,
+  reported,
   resolveRuleFolder,
   RULE_FOLDER_KEYS,
   type RuleFolderKey,
 } from '../../platform'
-import type { SettingRow, SettingsGroup } from '../../platform/host'
+import { saveWhenTyped, type SettingRow, type SettingsGroup } from '../../platform/host'
 
 import type MyDndVaultPlugin from '../../main'
 import type { NativeSection } from '../ui/settings/native'
@@ -136,9 +138,9 @@ export class MyDndVaultSettingTab extends PluginSettingTab {
             'subfolders. Spell it as the folder is, capitals included.',
         render: s => {
           s.addText(t =>
-            t.setValue(plugin.settings.ddb.folder).onChange(async v => {
-              await plugin.setDdbSettings({ folder: v.trim() || 'characters' })
-            }),
+            saveWhenTyped(t.setValue(plugin.settings.ddb.folder), v =>
+              plugin.setDdbSettings({ folder: v.trim() || 'characters' }),
+            ),
           )
         },
       },
@@ -178,12 +180,10 @@ export class MyDndVaultSettingTab extends PluginSettingTab {
         aliases: ['character sheet', 'card'],
         render: s => {
           s.addText(t =>
-            t
-              .setPlaceholder('5e-2024-character-sheet-…')
-              .setValue(plugin.settings.ddb.atlasTemplateId)
-              .onChange(async v => {
-                await plugin.setDdbSettings({ atlasTemplateId: v.trim() })
-              }),
+            saveWhenTyped(
+              t.setPlaceholder('5e-2024-character-sheet-…').setValue(plugin.settings.ddb.atlasTemplateId),
+              v => plugin.setDdbSettings({ atlasTemplateId: v.trim() }),
+            ),
           ).addButton(b =>
             b.setButtonText("Use this plugin's sheet").onClick(async () => {
               b.setDisabled(true)
@@ -195,7 +195,7 @@ export class MyDndVaultSettingTab extends PluginSettingTab {
                 )
                 redraw()
               } catch (err) {
-                new Notice(`Could not write the template: ${err instanceof Error ? err.message : String(err)}`, 20000)
+                new Notice(reported('P32AW6', `Could not write the template: ${reasonOf(err)}`, err), 20000)
                 b.setDisabled(false)
               }
             }),
@@ -216,7 +216,7 @@ export class MyDndVaultSettingTab extends PluginSettingTab {
                 const changed = await plugin.applyAtlasSettings()
                 new Notice(changed === 1 ? '1 character note updated.' : `${changed} character notes updated.`)
               } catch (err) {
-                new Notice(`Could not update every character: ${err instanceof Error ? err.message : String(err)}`, 20000)
+                new Notice(reported('GUT28Q', `Could not update every character: ${reasonOf(err)}`, err), 20000)
               } finally {
                 b.setDisabled(false)
               }
@@ -230,10 +230,11 @@ export class MyDndVaultSettingTab extends PluginSettingTab {
   /**
    * Where the plugin looks for each kind of note (MYDND-184).
    *
-   * Every field saves as it is typed and the open panes re-read at once. A
-   * catalog's placeholder is where it is read from while its field is blank, so
+   * A field saves when its typing is finished (`saveWhenTyped`, MYDND-460), and
+   * the open panes re-read then: on every key they read folders that do not
+   * exist. A catalog's placeholder is where it is read from while its field is blank, so
    * it is redrawn in place when the rules folder changes — never by redrawing
-   * the tab, which would take the focus out of the field being typed in. The
+   * the tab, which would take the focus out of the field just moved to. The
    * fields register themselves as they are drawn, so the map holds the ones on
    * screen.
    */
@@ -266,13 +267,15 @@ export class MyDndVaultSettingTab extends PluginSettingTab {
             aliases: ['note folders', 'compendium'],
             render: s => {
               s.addText(t =>
-                t
-                  .setPlaceholder(DEFAULT_NOTE_FOLDERS.rulesRoot || 'Top of the vault')
-                  .setValue(folders().rulesRoot === DEFAULT_NOTE_FOLDERS.rulesRoot ? '' : folders().rulesRoot)
-                  .onChange(async v => {
+                saveWhenTyped(
+                  t
+                    .setPlaceholder(DEFAULT_NOTE_FOLDERS.rulesRoot || 'Top of the vault')
+                    .setValue(folders().rulesRoot === DEFAULT_NOTE_FOLDERS.rulesRoot ? '' : folders().rulesRoot),
+                  async v => {
                     await plugin.setNoteFolders({ rulesRoot: normaliseFolder(v) || DEFAULT_NOTE_FOLDERS.rulesRoot })
                     showDefaults()
-                  }),
+                  },
+                ),
               )
             },
           },
@@ -282,12 +285,9 @@ export class MyDndVaultSettingTab extends PluginSettingTab {
             aliases: ['note folders'],
             render: s => {
               s.addText(t =>
-                t
-                  .setPlaceholder(DEFAULT_NOTE_FOLDERS.campaigns)
-                  .setValue(folders().campaigns)
-                  .onChange(async v => {
-                    await plugin.setNoteFolders({ campaigns: v })
-                  }),
+                saveWhenTyped(t.setPlaceholder(DEFAULT_NOTE_FOLDERS.campaigns).setValue(folders().campaigns), v =>
+                  plugin.setNoteFolders({ campaigns: v }),
+                ),
               )
             },
           },
@@ -297,12 +297,9 @@ export class MyDndVaultSettingTab extends PluginSettingTab {
             aliases: ['note folders'],
             render: s => {
               s.addText(t =>
-                t
-                  .setPlaceholder(DEFAULT_NOTE_FOLDERS.sessions)
-                  .setValue(folders().sessions)
-                  .onChange(async v => {
-                    await plugin.setNoteFolders({ sessions: v })
-                  }),
+                saveWhenTyped(t.setPlaceholder(DEFAULT_NOTE_FOLDERS.sessions).setValue(folders().sessions), v =>
+                  plugin.setNoteFolders({ sessions: v }),
+                ),
               )
             },
           },
@@ -315,12 +312,12 @@ export class MyDndVaultSettingTab extends PluginSettingTab {
             aliases: ['note folders', 'homebrew', 'custom content'],
             render: s => {
               s.addText(t =>
-                t
-                  .setPlaceholder(DEFAULT_NOTE_FOLDERS.homebrew)
-                  .setValue(folders().homebrew === DEFAULT_NOTE_FOLDERS.homebrew ? '' : folders().homebrew)
-                  .onChange(async v => {
-                    await plugin.setNoteFolders({ homebrew: v })
-                  }),
+                saveWhenTyped(
+                  t
+                    .setPlaceholder(DEFAULT_NOTE_FOLDERS.homebrew)
+                    .setValue(folders().homebrew === DEFAULT_NOTE_FOLDERS.homebrew ? '' : folders().homebrew),
+                  v => plugin.setNoteFolders({ homebrew: v }),
+                ),
               )
             },
           },
@@ -341,11 +338,9 @@ export class MyDndVaultSettingTab extends PluginSettingTab {
               render: s => {
                 s.addText(t => {
                   overrideInputs.set(key, t)
-                  t.setPlaceholder(defaultFor(key))
-                    .setValue(folders().overrides[key] ?? '')
-                    .onChange(async v => {
-                      await plugin.setNoteFolders({ overrides: { ...folders().overrides, [key]: v } })
-                    })
+                  saveWhenTyped(t.setPlaceholder(defaultFor(key)).setValue(folders().overrides[key] ?? ''), v =>
+                    plugin.setNoteFolders({ overrides: { ...folders().overrides, [key]: v } }),
+                  )
                 })
               },
             }),
@@ -360,8 +355,7 @@ export class MyDndVaultSettingTab extends PluginSettingTab {
    * The Bestiary's "Give them type tokens" copies it beside every monster of
    * that type with no art. A field left empty uses the plugin's own token.
    *
-   * The path saves as it is typed, so it can name an image anywhere in the
-   * vault. **Choose…** lists only named folders (ADR 0013): the bestiary, the
+   * The path can be typed, so it can name an image anywhere in the vault. **Choose…** lists only named folders (ADR 0013): the bestiary, the
    * homebrew folder, the portraits folder and Atlas VTT's own.
    */
   private typeTokenRows(): SettingRow[] {
@@ -388,11 +382,9 @@ export class MyDndVaultSettingTab extends PluginSettingTab {
             let input: TextComponent | null = null
             s.addText(t => {
               input = t
-              t.setPlaceholder("This plugin's token")
-                .setValue(plugin.settings.typeTokens[key] ?? '')
-                .onChange(async v => {
-                  await plugin.setTypeToken(key, v.trim())
-                })
+              saveWhenTyped(t.setPlaceholder("This plugin's token").setValue(plugin.settings.typeTokens[key] ?? ''), v =>
+                plugin.setTypeToken(key, v.trim()),
+              )
             }).addButton(b =>
               b.setButtonText('Choose…').onClick(async () => {
                 const picked = await pickVaultImage(this.app, folders, `Pick the ${TYPE_TOKEN_LABELS[key].toLowerCase()} token`)

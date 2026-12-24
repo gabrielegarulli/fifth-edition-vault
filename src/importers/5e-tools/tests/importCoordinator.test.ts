@@ -377,3 +377,49 @@ describe('5etools import pipeline: conditions and diseases (MYDND-330)', () => {
     expect(note).not.toContain('__featureTypeLabels')
   })
 })
+
+describe('records an importer looks up (MYDND-451)', () => {
+  /** A data folder in memory, and what the import wrote beside it. */
+  function folder(files: Record<string, unknown>) {
+    const written: Record<string, string> = {}
+    const texts = Object.fromEntries(Object.entries(files).map(([path, json]) => [path, JSON.stringify(json)]))
+    const vault: WritableVault = {
+      exists: async path => path === 'data' || path in texts || path in written,
+      list: async () => ({ files: Object.keys(texts), folders: [] }),
+      read: async path => written[path] ?? texts[path],
+      process: async () => { throw new Error('no update expected') },
+      create: async (path, content) => { written[path] = content },
+    }
+    return { vault, written }
+  }
+  const feature = { name: 'Far Sight', source: 'ZZZ', className: 'Seer', classSource: 'ZZZ', subclassShortName: 'Star', subclassSource: 'ZZZ', level: 3 }
+  const seer = {
+    class: [{ name: 'Seer', source: 'ZZZ', hd: { number: 1, faces: 6 } }],
+    subclass: [{ name: 'Star Seer', shortName: 'Star', source: 'ZZZ', className: 'Seer', classSource: 'ZZZ', subclassFeatures: ['Far Sight|Seer|ZZZ|Star|ZZZ|3'] }],
+  }
+  const NOTE = 'Homebrew/5etools/subclasses/seer-star-seer.md'
+
+  it('resolves a subclass feature that is itself a copy', async () => {
+    const { vault, written } = folder({
+      'data/class-seer.json': {
+        ...seer,
+        subclassFeature: [
+          { ...feature, name: 'Old Sight', entries: ['You see for miles.'] },
+          { ...feature, _copy: { ...feature, name: 'Old Sight' } },
+        ],
+      },
+    })
+    await new FiveEToolsImportCoordinator(vault).import('data')
+    expect(written[NOTE]).toContain('You see for miles.')
+  })
+
+  it("keeps a feature's text when Foundry's file names it too", async () => {
+    const { vault, written } = folder({
+      'data/class-seer.json': { ...seer, subclassFeature: [{ ...feature, entries: ['You see for miles.'] }] },
+      'data/foundry.json': { class: [{ name: 'Oracle', source: 'ZZZ', advancement: [] }], subclassFeature: [{ ...feature, effects: [] }] },
+    })
+    await new FiveEToolsImportCoordinator(vault).import('data')
+    expect(written[NOTE]).toContain('You see for miles.')
+    expect(Object.keys(written).filter(path => path.includes('oracle'))).toEqual([])
+  })
+})

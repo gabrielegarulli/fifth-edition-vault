@@ -26,6 +26,17 @@ export interface PlanSources {
 const asRef = <R extends { id: string; name: string; source: string | null }>(row: R | null) =>
   row ? { id: row.id, name: row.name, source: row.source ?? null } : null
 
+/**
+ * A matched spell as the picks it becomes: one per class D&D Beyond lists it
+ * under, or one naming no class, which is worked out on read (MYDND-401).
+ */
+function spellPicks(spell: ConversionPlan['spells'][number], classes: ConversionPlan['classes']) {
+  const ref = asRef(spell.chosen)
+  if (!ref) return []
+  const ids = (spell.classRows ?? []).map(i => classes[i]?.chosen?.id).filter((id): id is string => !!id)
+  return ids.length > 0 ? [...new Set(ids)].map(id => ({ ...ref, class: id })) : [ref]
+}
+
 const slugKey = (s: unknown): string => String(s ?? '').toLowerCase().replace(/[\s-]+/g, '_')
 
 /**
@@ -130,8 +141,8 @@ export function planToVaultJson(plan: ConversionPlan, sources: PlanSources, now:
     skillProficiencies: classPicks,
     featureChoices,
     spells: {
-      cantrips: plan.spells.filter(s => s.chosen && s.chosen.level === 0).map(s => asRef(s.chosen)!),
-      known: plan.spells.filter(s => s.chosen && s.chosen.level > 0).map(s => asRef(s.chosen)!),
+      cantrips: plan.spells.filter(s => s.chosen?.level === 0).flatMap(s => spellPicks(s, plan.classes)),
+      known: plan.spells.filter(s => s.chosen && s.chosen.level > 0).flatMap(s => spellPicks(s, plan.classes)),
     },
     // Granted already: what the character carries comes across from D&D
     // Beyond, and the builder must never hand it a starting kit on top.

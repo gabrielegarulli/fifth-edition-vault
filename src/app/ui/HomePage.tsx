@@ -4,9 +4,10 @@ import { catalogCounts } from '../../compendium'
 import { useCompendium } from '../../compendium/host'
 import { SrdSetupCard } from '../../catalogs/host'
 import { PLUGIN_TITLE } from '../../platform'
-import { useActiveCampaign, useCatalogRows } from '../../platform/host'
+import { useCatalogRows } from '../../platform/host'
 import { SpotlightSearch } from '../../search/host'
 import { useBuilderKinds, useSrdNotes } from './context'
+import { useActiveCampaign } from '../../campaign/host'
 
 /**
  * Home, at `/`: board A of the "Home search" canvas (MYDND-334), the search

@@ -1,10 +1,10 @@
 import { useState } from 'react'
 
-import { isAsiFeat } from '../../choices'
+import { EPIC_BOON_LEVEL, heldFeats, isAsiFeat, unmetText } from '../../choices'
 import { coverage, prerequisiteParts, raisesChip } from '../model/featShelves'
 import { featKindLabel, countsFromFence, type FeatBenefit, type FeatRow } from '../../compendium'
 import { useCompendium, FeatBenefits } from '../../compendium/host'
-import { useDetail, useVaultGeneration, openNote, useObsidian } from '../../platform/host'
+import { useDetail, useVaultGeneration, openNote, ReadFailed, useObsidian } from '../../platform/host'
 import {
   useRoster,
   useVaultCharacterJson,
@@ -13,10 +13,11 @@ import {
   FeatQuestions,
   useFeatQuestions,
 } from '../../characters/host'
+import { featDraft, sheetScores } from '../../characters'
 import { isLocalId, withFeatAdded } from '../../characterModel'
 import { CoverageMeter } from './FeatCards'
 import { EditNoteButton } from './EditNoteButton'
-import { NoteProblems } from '../../choices/host'
+import { Message, NoteProblems, useFeatOffer } from '../../choices/host'
 
 /**
  * One feat, opened from a shelf (MYDND-62, design A's right-hand panel).
@@ -38,7 +39,7 @@ export function FeatDetail({ feat, onClose }: { feat: FeatRow; onClose: () => vo
   const app = useObsidian()
   const compendium = useCompendium()
   const host = useOptionalCharacters()
-  const { detail, loading } = useDetail(compendium.feats, feat.id)
+  const { detail, loading, error } = useDetail(compendium.feats, feat.id)
   const [adding, setAdding] = useState(false)
   // Added on its own the ASI's note does nothing, so it is not offered here either.
   const addable = host && !isAsiFeat(feat)
@@ -94,7 +95,7 @@ export function FeatDetail({ feat, onClose }: { feat: FeatRow; onClose: () => vo
 
       <div className="my-dnd-vault__scroll bst-detail-scroll">
         <NoteProblems kind="feat" fence={detail?.fence ?? null} />
-        <FeatBenefits feat={feat} detail={detail} loading={loading} />
+        <FeatBenefits feat={feat} detail={detail} loading={loading} error={error} />
       </div>
 
       <div className="bst-detail-foot">
@@ -125,12 +126,13 @@ export function FeatDetail({ feat, onClose }: { feat: FeatRow; onClose: () => vo
  *
  * **Vault characters only.** A D&D Beyond character's feats are D&D Beyond's:
  * a re-sync replaces them, so an add here would be silently undone. Epic Boons
- * wait for level 19, as on the sheet. Other prerequisites are not checked
- * there either — they are prose, and the table rules on them.
+ * wait for level 19 and a Fighting Style for its feature, as on the sheet. Any
+ * other prerequisite the character does not meet is said and never refused
+ * (MYDND-402): a table may waive it.
  */
 function AddToCharacter({ feat, onCancel }: { feat: FeatRow; onCancel: () => void }) {
   const { saveVaultCharacter } = useCharacters()
-  const { entries, loading: rosterLoading } = useRoster()
+  const { entries, loading: rosterLoading, error: rosterError } = useRoster()
   const generation = useVaultGeneration()
   const characters = entries.filter(e => isLocalId(e.ddbId)).sort((a, b) => a.name.localeCompare(b.name))
   const [path, setPath] = useState('')
@@ -141,12 +143,16 @@ function AddToCharacter({ feat, onCancel }: { feat: FeatRow; onCancel: () => voi
   const json = useVaultCharacterJson(path, !!path, generation)
   const questions = useFeatQuestions(feat, json, entry?.sheet ?? null)
 
-  const feats = Array.isArray(json?.feats) ? json.feats : []
-  const has = feats.some(f => f?.id === feat.id)
+  const draft = featDraft(json)
+  const { offer, loading: offerLoading, error: offerError } = useFeatOffer(draft, sheetScores(entry?.sheet))
+  // Held from anywhere, the background's Origin feat included (MYDND-402).
+  const has = heldFeats(draft).some(f => f.id === feat.id)
   const blockedByHeld = has && !questions.loading && !questions.repeatable
-  const level = (Array.isArray(json?.classes) ? json.classes : []).reduce((sum, cl) => sum + (cl?.level ?? 0), 0)
-  const tooLow = feat.kind === 'epic_boon' && !!json && level < 19
-  const ready = !!json && (!has || questions.repeatable) && !tooLow && questions.complete
+  const tooLow = feat.kind === 'epic_boon' && !!json && offer.level < EPIC_BOON_LEVEL
+  const noStyle = !!json && !offerLoading && !offer.stylable(feat)
+  const unmet = json ? offer.unmet(feat) : null
+  const unread = json ? (questions.error ?? offerError) : null
+  const ready = !!json && !offerLoading && (!has || questions.repeatable) && !tooLow && !noStyle && questions.complete
 
   async function add(): Promise<void> {
     if (!json || !entry) return
@@ -178,6 +184,7 @@ function AddToCharacter({ feat, onCancel }: { feat: FeatRow; onCancel: () => voi
   return (
     <section aria-label={`Add ${feat.name} to a character`} className="bst-add">
       <div className="my-dnd-vault__scroll bst-add-fields">
+        {rosterError ? <ReadFailed error={rosterError} canvas /> : null}
         {!rosterLoading && characters.length === 0 ? (
           <p className="bst-note">
             No Vault characters to add it to. A D&amp;D Beyond character&rsquo;s feats come from D&amp;D Beyond.
@@ -194,7 +201,7 @@ function AddToCharacter({ feat, onCancel }: { feat: FeatRow; onCancel: () => voi
                 questions.reset()
               }}
             >
-              <option value="">{rosterLoading ? 'Reading the party…' : '— Choose a character'}</option>
+              <option value="">{rosterLoading && !rosterError ? 'Reading the party…' : '— Choose a character'}</option>
               {characters.map(e => (
                 <option key={e.path} value={e.path}>
                   {e.name}
@@ -204,14 +211,21 @@ function AddToCharacter({ feat, onCancel }: { feat: FeatRow; onCancel: () => voi
           </label>
         )}
 
-        {blockedByHeld ? (
+        {unread ? (
+          <ReadFailed error={unread} canvas />
+        ) : blockedByHeld ? (
           <p className="bst-note">{entry?.name} already has {feat.name}.</p>
         ) : tooLow ? (
           <p className="bst-note">
-            An Epic Boon needs level 19; {entry?.name} is level {level}.
+            An Epic Boon needs level 19; {entry?.name} is level {offer.level}.
           </p>
+        ) : noStyle ? (
+          <p className="bst-note">A Fighting Style needs that class feature, and {entry?.name}&rsquo;s class notes do not give it.</p>
         ) : json && !questions.loading ? (
-          <FeatQuestions questions={questions} sheet={entry?.sheet ?? null} canvas />
+          <>
+            {unmet ? <Message kind="warning">{unmetText(feat.name, unmet)}. It can still be added.</Message> : null}
+            <FeatQuestions questions={questions} sheet={entry?.sheet ?? null} training={offer.training} canvas />
+          </>
         ) : null}
       </div>
 

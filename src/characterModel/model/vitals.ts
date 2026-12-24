@@ -97,11 +97,13 @@ export {
   spendPoints,
   spendSlot,
   spendUse,
+  endsConcentration,
   toggleCondition,
   toggleEffect,
   type CastCost,
   type ShortRestRecovery,
 } from './vitals/resources'
+export { ordinarySpent, pactSpent, refundPact, settlePact, spendPact, type PactSlots } from './vitals/pactSlots'
 export { MAX_EXHAUSTION, clampExhaustion, exhaustionD20Penalty, exhaustionInCondition, foldExhaustion } from './vitals/exhaustion'
 
 // ---------------------------------------------------------------------------
@@ -139,6 +141,12 @@ export function seedFromSheet(vitals: Vitals, sheet: Sheet | null | undefined): 
   return seeded
 }
 
+/** What a hit can carry beyond its number (MYDND-396). */
+export interface DamageOptions {
+  /** A Critical Hit: two death-save failures, not one, at 0 hit points. */
+  critical?: boolean
+}
+
 /**
  * Apply damage: temporary hit points absorb first, and only the remainder
  * reaches the character.
@@ -146,11 +154,29 @@ export function seedFromSheet(vitals: Vitals, sheet: Sheet | null | undefined): 
  * That order is the rule and it is not a detail — a character with 5 temp taking
  * 3 damage has taken *no* damage, and recording 3 against `damage` would make
  * the temp pool decorative. Overkill below zero is discarded rather than
- * accumulated: this is not tracking massive damage, and a stored `damage` of
- * 400 against a max of 40 would make every subsequent heal look like it did
- * nothing.
+ * accumulated: a stored `damage` of 400 against a max of 40 would make every
+ * subsequent heal look like it did nothing.
+ *
+ * ## Dying, in the same transform (MYDND-396)
+ *
+ * The overkill is still not stored, but it is *read* before it is thrown away:
+ *
+ * - **Dropping to 0** with a remainder of at least the maximum is massive
+ *   damage: `instantDeath`.
+ * - **Already at 0**, damage of at least the maximum is `instantDeath` too;
+ *   less is one death-save failure, **two on a Critical Hit**. A Stable
+ *   character (three successes) starts dying again: the successes go, the
+ *   failure counts.
+ *
+ * **Damage never lowers the stored number** (MYDND-449). It can be above the
+ * maximum: take 200 of 224, then take off the amulet that gave 60 of them. The
+ * cap is on what this hit adds, or one more hit would write the 200 down to
+ * 164 and heal the character when the amulet goes back on.
+ *
+ * Only damage that gets past temporary hit points counts, as above. With no
+ * known maximum none of it applies: nothing here can tell the character is at 0.
  */
-export function takeDamage(vitals: Vitals, max: number | null, amount: number): Vitals {
+export function takeDamage(vitals: Vitals, max: number | null, amount: number, options: DamageOptions = {}): Vitals {
   const incoming = nonNegative(amount)
   if (incoming === 0) return vitals
 
@@ -158,14 +184,31 @@ export function takeDamage(vitals: Vitals, max: number | null, amount: number): 
   const through = incoming - absorbed
   const ceiling = max ?? Number.MAX_SAFE_INTEGER
 
-  const damage = Math.min(ceiling, vitals.damage + through)
-  return {
+  const damage = Math.max(vitals.damage, Math.min(ceiling, vitals.damage + through))
+  const next: Vitals = {
     ...vitals,
     temp: vitals.temp - absorbed,
     damage,
     // At 0 hit points a character is Incapacitated, and that ends
     // concentration outright — no save (MYDND-46).
     concentration: max !== null && damage >= max ? null : vitals.concentration,
+  }
+  if (max === null || through === 0) return next
+
+  const current = Math.max(0, max - vitals.damage)
+  // What is left once the hit has taken the character to 0. Negative while
+  // they are still standing.
+  const remainder = through - current
+  if (remainder >= max) return { ...next, instantDeath: true }
+  if (current > 0 || vitals.instantDeath || vitals.deathSaves.failures >= 3) return next
+
+  const stable = vitals.deathSaves.successes >= 3
+  return {
+    ...next,
+    deathSaves: {
+      successes: stable ? 0 : vitals.deathSaves.successes,
+      failures: Math.min(3, vitals.deathSaves.failures + (options.critical ? 2 : 1)),
+    },
   }
 }
 
@@ -174,11 +217,30 @@ export function takeDamage(vitals: Vitals, max: number | null, amount: number): 
  *
  * **Healing does not touch temporary hit points.** They are a separate pool with
  * their own duration, and a cure that topped them up would be inventing a rule.
+ *
+ * **Regaining any hit points resets both death-save counts** (MYDND-392), in
+ * this same transform so it is one write. Left alone, two failures hid while
+ * the character was up and came back at the next drop. Stale marks on a
+ * character already at full are cleared too; with nothing to change, the same
+ * object comes back.
+ *
+ * **It heals from the hit points on screen, so it needs the maximum**
+ * (MYDND-449). Damage stored above it (gear taken off since) shows as 0, and
+ * healing 10 there is 10, not 10 points of a number the projection clamps away.
+ * `max` is required, `null` where the sheet has none, so no caller can forget it.
  */
-export function heal(vitals: Vitals, amount: number): Vitals {
+export function heal(vitals: Vitals, max: number | null, amount: number): Vitals {
   const n = nonNegative(amount)
-  if (n === 0 || vitals.damage === 0) return vitals
-  return { ...vitals, damage: Math.max(0, vitals.damage - n) }
+  const saves = vitals.deathSaves
+  const marked = saves.successes > 0 || saves.failures > 0
+  if (n === 0 || (vitals.damage === 0 && !marked && !vitals.instantDeath)) return vitals
+  return {
+    ...vitals,
+    damage: Math.max(0, Math.min(vitals.damage, max ?? Number.MAX_SAFE_INTEGER) - n),
+    deathSaves: marked ? { successes: 0, failures: 0 } : saves,
+    // Whatever brings a character back (MYDND-396): *Revivify* is a heal.
+    instantDeath: false,
+  }
 }
 
 /**
@@ -194,6 +256,29 @@ export function setTemp(vitals: Vitals, amount: number, replace = false): Vitals
   const n = nonNegative(amount)
   if (!replace && n <= vitals.temp) return vitals
   return { ...vitals, temp: n }
+}
+
+/**
+ * A death saving throw, resolved from what it rolled (MYDND-396): `face` is the
+ * kept d20, `total` the roll with every bonus and penalty on it.
+ *
+ * - **A natural 20** regains 1 hit point, which is `heal`'s and so clears both
+ *   counts in the same write.
+ * - **A natural 1** is two failures.
+ * - Otherwise a **total of 10 or more** is a success, anything less a failure.
+ *
+ * A character who is not dying — above 0, Stable or dead — is returned as is:
+ * there is no death save to make. Nor with no known maximum, which is the
+ * same "cannot tell it is at 0" as `takeDamage`'s, and the panel offers no
+ * roll then either.
+ */
+export function resolveDeathSave(vitals: Vitals, max: number | null, face: number, total: number): Vitals {
+  const saves = vitals.deathSaves
+  if (max === null || vitals.damage < max) return vitals
+  if (vitals.instantDeath || saves.successes >= 3 || saves.failures >= 3) return vitals
+  if (face === 20) return heal(vitals, max, 1)
+  if (face === 1) return recordDeathSave(vitals, 'failure', 2)
+  return recordDeathSave(vitals, total >= 10 ? 'success' : 'failure')
 }
 
 /** Record a death save. Three of either is the end of the count. */
@@ -237,7 +322,8 @@ export function hitDicePool(
 export function spendHitDie(vitals: Vitals, sheet: Sheet | null | undefined, label: string, rolled: number): Vitals {
   const line = hitDicePool(sheet, vitals).find(l => l.label === label)
   if (!line || line.remaining <= 0) return vitals
-  return heal({ ...vitals, hitDiceSpent: { ...vitals.hitDiceSpent, [label]: line.spent + 1 } }, Math.max(1, rolled))
+  const spent = { ...vitals, hitDiceSpent: { ...vitals.hitDiceSpent, [label]: line.spent + 1 } }
+  return heal(spent, maxHpOf(sheet), Math.max(1, rolled))
 }
 
 /** Award or remove XP. A `null` XP becomes a number the first time it is set. */

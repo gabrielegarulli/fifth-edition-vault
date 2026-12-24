@@ -101,7 +101,8 @@ export function PartyCheckPanel({
       const hp = status ? status.hp : c.hp
       const maxHp = status ? status.maxHp : c.maxHp
       const ac = status ? status.ac : c.ac
-      if (sheet && !(maxHp > 0 && hp <= 0)) party.push(pcFromSheet(sheet, hp > 0 ? hp : null, ac))
+      // A PC whose note could not be read is left out: its hit points are unknown, not full.
+      if (sheet && !status?.unread && !(maxHp > 0 && hp <= 0)) party.push(pcFromSheet(sheet, hp > 0 ? hp : null, ac))
     }
   } else {
     for (const e of entries) {

@@ -16,6 +16,7 @@ damage_types:
   - lightning
   - thunder
 damage_dice: 8d8
+upcast_dice: 1d8
 classes:
   - Druid
   - Wizard

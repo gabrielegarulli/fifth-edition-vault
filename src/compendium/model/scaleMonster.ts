@@ -8,6 +8,7 @@
 
 import { abilityMod, fmtMod } from '@vault/derive/dnd5e.js'
 
+import { initiativePassiveShift } from './monsterInitiative'
 import type { StatblockFence } from './monsters'
 import {
   ABILITY_INDEX,
@@ -57,7 +58,7 @@ interface StatblockEntry {
   [k: string]: unknown
 }
 
-const ENTRY_LIST_KEYS = ['traits', 'actions', 'bonus_actions', 'reactions', 'legendary_actions'] as const
+const ENTRY_LIST_KEYS = ['traits', 'actions', 'bonus_actions', 'reactions', 'legendary_actions', 'mythic_actions'] as const
 type EntryListKey = (typeof ENTRY_LIST_KEYS)[number]
 
 const DAMAGE_TYPE_WORDS =
@@ -546,7 +547,9 @@ export function scaleStatblock(
   let initiative = fence.initiative
   if (origInitMod !== null && stats) {
     const nextInitMod = abilityMod(stats[1]) + initPbMult * pbOut + initFlatBonus
-    initiative = `${fmtMod(nextInitMod)} (${10 + nextInitMod})`
+    // Advantage on Initiative is the 5 it adds to the passive score, so it is
+    // carried across, or a scaled creature would lose it (MYDND-404).
+    initiative = `${fmtMod(nextInitMod)} (${10 + nextInitMod + initiativePassiveShift(fence.initiative)})`
   }
 
   const nextFence: StatblockFence = {
@@ -565,6 +568,7 @@ export function scaleStatblock(
     ...(lists.bonus_actions ? { bonus_actions: lists.bonus_actions } : {}),
     ...(lists.reactions ? { reactions: lists.reactions } : {}),
     ...(lists.legendary_actions ? { legendary_actions: lists.legendary_actions } : {}),
+    ...(lists.mythic_actions ? { mythic_actions: lists.mythic_actions } : {}),
   }
 
   return {

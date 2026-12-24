@@ -2,7 +2,7 @@ import { featuresByLevel } from '../../compendium'
 import { stripPreamble } from '../../platform'
 import { useCompendium } from '../../compendium/host'
 import type { SubclassRow } from '../../compendium'
-import { useDetail, openNote, useObsidian, Markdown } from '../../platform/host'
+import { useDetail, openNote, useObsidian, Markdown, ReadFailed } from '../../platform/host'
 import { ClassTile } from './ClassCards'
 import { EditNoteButton } from './EditNoteButton'
 import { NoteProblems } from '../../choices/host'
@@ -26,7 +26,7 @@ export function SubclassDetail({
 }) {
   const app = useObsidian()
   const compendium = useCompendium()
-  const { detail, loading } = useDetail(compendium.subclasses, sub.id)
+  const { detail, loading, error } = useDetail(compendium.subclasses, sub.id)
   const levels = detail?.fence ? [...featuresByLevel(sub.name, detail.fence.features ?? [])].sort((a, b) => a[0] - b[0]) : []
   const prose = detail ? stripPreamble(detail.prose) : ''
 
@@ -53,7 +53,9 @@ export function SubclassDetail({
 
       <div className="my-dnd-vault__scroll bst-detail-scroll">
         <NoteProblems kind="subclass" fence={detail?.fence ?? null} />
-        {loading ? (
+        {error ? (
+          <ReadFailed error={error} canvas />
+        ) : loading ? (
           <p className="bst-prose">Reading the note…</p>
         ) : levels.length > 0 ? (
           <ol aria-label="Features by level" className="bst-entries">

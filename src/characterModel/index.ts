@@ -41,7 +41,6 @@ export {
   type SheetItemCast,
   type SheetGrantedSpell,
   type SheetSpellcasting,
-  type SheetSpellRider,
   type SheetItem,
   type SheetResource,
 } from './model/sheet/sheet'
@@ -76,49 +75,50 @@ export {
   spendCp,
   type SpendResult,
 } from './model/coins'
+export { KNOWN_FORMS_KEY, type KnownForm, knownFormsOf, withKnownForm } from './model/knownForms'
+export { bagWeight, catalogEntryOf, type WeighedCatalogs } from './model/itemWeight'
 export { isLocalId, mintLocalId } from './model/localId'
 export { companionView, parseSpeed, tamerLevelOf } from './model/sheet/companion'
-export { armourTypeOf, type EquippedRow, type ItemBenefitOpts, itemDataSource, preloadCatalogs } from './model/sheet/equipment'
-export type {
-  SheetRules,
-  WornFeatureNumbers,
-  WornFeatureResolver,
-  WornFeatures,
-  WornFeatureSource,
-} from './model/sheet/wornFeatures'
+export { withDisadvantage } from './model/sheet/disadvantage'
+export { armourTypeOf, type EquippedRow, type ItemBenefitOpts, itemDataFromFence, itemDataSource, preloadCatalogs } from './model/sheet/equipment'
+export type { SheetRules, WornFeatureNumbers, WornFeatureResolver, WornFeatureSource } from './model/sheet/wornFeatures'
 export { featureSources, picksAt } from './model/sheet/features'
-export { beastForms, druidLevel, formFromStatblock, wildShapeRules, type WildShapeRules } from './model/sheet/wildShape'
+export { beastForms, formFromStatblock, statblockFlies, wildShapeRules } from './model/sheet/wildShape'
 export {
   subclassCompanions,
   subclassCompanionView,
   summonerOf,
-  type CompanionAttack,
   type SubclassCompanion,
-  type SubclassCompanionView,
 } from './model/sheet/subclassCompanion'
-export { overlayNote, projectSheetWithInventory } from './model/sheetProjection'
+export { overlayNote, prepareOverlay, projectSheetWithInventory, type SheetOverlay } from './model/sheetProjection'
 export {
   addSpell,
   bookCapacity,
   addPickerLists,
+  type CasterCaps,
+  type StoredSpell,
   casterCaps,
   castingClasses,
   type CharacterSpells,
   characterSpells,
+  classSpellExtras,
   removeSpell,
   setSpellPrepared,
 } from './model/spells/characterSpells'
 export { afterFreeCasting, freeCastingRank, SPELL_RECALL } from './model/spells/freeCasting'
-export { grantCasting } from './model/spells/grantCasting'
-export { highestRank, MAX_RANK, shortRestPlan, slotMapFor, slotTable } from './model/spells/slots'
+export { type SpellOwner, spellOwner, spellsOfClass } from './model/spells/spellOwner'
+export { classCasting, grantCasting } from './model/spells/grantCasting'
 export {
-  spellDamageBonus,
-  spellPushFeet,
-  type SpellRiderAmounts,
-  spellRiderBonus,
-  type SpellRoll,
-  spellRoll,
-} from './model/spells/spellDice'
+  classesOfSheet,
+  highestRank,
+  MAX_RANK,
+  shortRestPlan,
+  type SlotCount,
+  slotCounts,
+  slotMapFor,
+  slotTable,
+} from './model/spells/slots'
+export { rollParts, rollText, spellDamageBonus, spellPushFeet, spellRiderBonus, type SpellRoll, spellRoll } from './model/spells/spellDice'
 export {
   ADDITIONAL_SPELLS,
   type AdditionalSpellPick,
@@ -141,9 +141,6 @@ export {
   type AbilityAdjustment,
   type AbilityOverrides,
   ADJUSTMENT_CAP,
-  adjustmentEffects,
-  adjustmentProblems,
-  type AdjustmentAbility,
   OVERRIDE_MAX,
   OVERRIDE_MIN,
   readAdjustments,
@@ -169,14 +166,20 @@ export {
   type DefenseType,
   emptyVitals,
   endConcentration,
-  exhaustionD20Penalty,
   extractVitalsForWrite,
   extractVitalsFromNote,
   heal,
   MAX_EXHAUSTION,
+  exhaustionD20Penalty,
   hurtFamiliar,
+  type PactSlots,
+  refundPact,
+  settlePact,
+  spendPact,
   longRest,
   recordDeathSave,
+  resolveDeathSave,
+  type DamageOptions,
   refundSlot,
   refundUse,
   restoreUses,
@@ -196,11 +199,33 @@ export {
   spendUse,
   type StoredDefense,
   takeDamage,
+  endsConcentration,
   toggleCondition,
   toggleEffect,
   type Vitals,
   type WildShapeForm,
   writeVitalsToNote,
 } from './model/vitals'
-export { type ProjectedVitals, projectVitals } from './model/vitalsProjection'
-export { consumableUse, type ConsumableUse, type ConsumableRow } from './model/consumables'
+export { type DeathCause, deathCauseLabel, type ProjectedVitals, projectVitals } from './model/vitalsProjection'
+export { deathSaveBonus } from './model/deathSave'
+export { rollEffects } from './model/rollEffects'
+export { risingDc, risingSaveOf, type RisingSave } from './model/risingSave'
+export { payFor, spendableRerolls } from './model/rollSpends'
+export { attunementLimitOf } from './model/attunement'
+export { type RestRecovery, restRecovery } from './model/restRecovery'
+export {
+  afterDefences,
+  characterDefences,
+  damageReductions,
+  type DamageReduction,
+  type DamageRoll,
+  type DealtPart,
+  declaredEffects,
+  type Defence,
+  type Defences,
+  featNamesOf,
+  NO_DEFENCES,
+  type Strike,
+  strikeVitals,
+} from './model/strikes'
+export { consumableUse } from './model/consumables'

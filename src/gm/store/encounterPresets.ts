@@ -89,6 +89,13 @@ export function presetCombatantsFromEncounter(combatants: readonly Combatant[]):
     }))
 }
 
+/** A preset's foes, one line a name, counted: `2 × Goblin`, `Ogre`. */
+export function presetLineup(combatants: readonly PresetCombatant[]): string[] {
+  const counts = new Map<string, number>()
+  for (const c of combatants) counts.set(c.name, (counts.get(c.name) ?? 0) + 1)
+  return [...counts].map(([name, n]) => (n > 1 ? `${n} × ${name}` : name))
+}
+
 /**
  * Parse a `vault-encounter-presets` fence.
  *
@@ -176,8 +183,8 @@ export function deleteEncounterPreset(presets: readonly EncounterPreset[], id: s
  * Load a preset's freshly instantiated foes into the active encounter.
  *
  * Keeps any PCs already in the encounter and replaces all non-PC combatants.
- * When replacing a fight that had already started, clears PC initiatives so
- * last fight's turn order does not carry into the new room; before combat
+ * When replacing a fight that had already started, clears PC initiatives, and
+ * who was surprised, so last fight does not carry into the new room; before combat
  * starts, keeps any PC initiatives the GM already rolled.
  */
 export function loadPresetIntoEncounter(
@@ -186,7 +193,7 @@ export function loadPresetIntoEncounter(
 ): EncounterState {
   const pcs = state.combatants
     .filter(c => c.kind === 'pc')
-    .map(c => (state.started ? { ...c, initiative: null } : c))
+    .map(c => (state.started ? { ...c, initiative: null, surprised: false } : c))
   return {
     combatants: [...pcs, ...incomingFoes],
     turnIndex: 0,

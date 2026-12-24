@@ -1,7 +1,7 @@
 // The Party check's reading half: a character off their sheet, a monster off
 // its statblock fence, and the numbers in a stat block's prose.
 
-import { cantripTier, flattenSaves, type StatblockFence } from '../../compendium'
+import { cantripTier, flattenSaves, statblockAc, type StatblockFence } from '../../compendium'
 import type { Sheet } from '../../characterModel'
 import { healKit, type HealKit } from './partyCheckHeal'
 
@@ -426,7 +426,7 @@ export function monsterFromFence(
 
   return {
     name: String(fence.name ?? 'Monster'),
-    ac: ac ?? (Number(fence.ac) || 10),
+    ac: ac ?? statblockAc(fence.ac) ?? 10,
     hp: Math.max(1, hp ?? (Number(fence.hp) || 1)),
     listedCr,
     saves,

@@ -2,13 +2,13 @@ import { Notice } from 'obsidian'
 
 import { useSpellIndex } from '../../../compendium/host'
 import { castSpell, type CastCost, type SheetItemCast, spellRoll } from '../../../characterModel'
-import { Rollable } from '../../../dice/host'
 import { CastButton, type CastOption } from '../../../spellEffects/host'
 import { useCharacters } from '../context'
 
 import type { SpellPanelProps } from './types'
 import { LevelCard, groupBy } from './shared'
-import { SpellLine } from './spellLine'
+import { SpellDice, SpellLine } from './spellLine'
+import { reasonOf, reported } from '../../../platform'
 
 // The spells a worn magic item casts, and the charges each takes.
 // One file of the sheet's spell panel (MYDND-197); index.ts says what the panel is.
@@ -25,7 +25,8 @@ import { SpellLine } from './spellLine'
  *
  * Cast at the spell's own level with the caster's attack and DC: an item that
  * fixes its own DC (a Wand of Fireballs' 15) says so in its note, which is a
- * click away.
+ * click away. No class casts it, so what only a class's spells have (Innate
+ * Sorcery's Advantage and its +1) stays behind (MYDND-438).
  */
 export function ItemCasts({ casts, vitals, actions, busy, sheet, notePath }: { casts: readonly SheetItemCast[] } & SpellPanelProps) {
   const index = useSpellIndex()
@@ -66,7 +67,7 @@ export function ItemCasts({ casts, vitals, actions, busy, sheet, notePath }: { c
                   .then(paid => {
                     if (!paid) new Notice(`${c.item} has not enough charges left for ${c.name}.`)
                   })
-                  .catch(err => new Notice(`Could not cast ${c.name}: ${err instanceof Error ? err.message : String(err)}`))
+                  .catch(err => new Notice(reported('SPXB57', `Could not cast ${c.name}: ${reasonOf(err)}`, err)))
               }
               return (
                 <SpellLine
@@ -85,21 +86,11 @@ export function ItemCasts({ casts, vitals, actions, busy, sheet, notePath }: { c
                       spellPath={row?.path}
                       damageTypes={row?.damageTypes}
                       duration={row?.duration}
-                      saveDc={sheet.spellcasting?.dc ?? null}
+                      saveDc={sheet.spellcasting ? sheet.spellcasting.dc - (sheet.spellcasting.dc_own ?? 0) : null}
                       noneLeft={`${c.item} has not enough charges left`}
                     />
                   }
-                  dice={
-                    base ? (
-                      <Rollable
-                        value={base.formula}
-                        label={`${c.name} ${base.kind === 'heal' ? 'healing' : 'damage'}`}
-                        character={{ name: sheet.name, notePath }}
-                        rollType={base.kind === 'damage' ? 'damage' : null}
-                        damageType={base.damageType}
-                      />
-                    ) : null
-                  }
+                  dice={base ? <SpellDice name={c.name} roll={base} character={{ name: sheet.name, notePath }} /> : null}
                   concentrating={vitals.concentration === c.name}
                 >
                   {c.cost ? <span className="text-smallest text-muted">{c.cost}</span> : null}

@@ -23,19 +23,20 @@ import { stripPreamble } from '../../platform'
 import { useCompendium, openSpellWindow, useSpellIndex } from '../../compendium/host'
 import type { MagicItemRow } from '../../compendium'
 import {
-  useCampaignValuePercent,
   useCatalogRows,
   useDetail,
   openNote,
   resourceUrl,
   useObsidian,
   Markdown,
+  ReadFailed,
 } from '../../platform/host'
 import { baseOptions, genericBaseKind } from '../../characterModel'
 import { useRoster, useCharacters, useOptionalCharacters } from '../../characters/host'
 import { ItemTile } from './MagicItemCards'
 import { EditNoteButton } from './EditNoteButton'
 import { NoteProblems } from '../../choices/host'
+import { useMagicEconomy } from '../../campaign/host'
 
 /**
  * One magic item, opened from a shelf — design A's right-hand panel (MYDND-76).
@@ -54,9 +55,9 @@ export function MagicItemCatalogDetail({ item, onClose }: { item: MagicItemRow; 
   const app = useObsidian()
   const compendium = useCompendium()
   const host = useOptionalCharacters()
-  const percent = useCampaignValuePercent()
+  const economy = useMagicEconomy()
   const spells = useSpellIndex()
-  const { detail, loading } = useDetail(compendium.magicItems, item.id)
+  const { detail, loading, error } = useDetail(compendium.magicItems, item.id)
   const [giving, setGiving] = useState(false)
 
   const shelf = shelfOf(item.rarity)
@@ -64,7 +65,7 @@ export function MagicItemCatalogDetail({ item, onClose }: { item: MagicItemRow; 
   const dc = saveDcOf(prose)
   const bonus = bonusLine(item)
   const restriction = restrictionText(item.attunementRestriction)
-  const value = copperLabel(itemValueCp(item, percent))
+  const value = copperLabel(itemValueCp(item, economy))
   const charges = chargeCount(item)
   const recharge = rechargeTile(item)
   const art = resourceUrl(app, item.image)
@@ -77,7 +78,8 @@ export function MagicItemCatalogDetail({ item, onClose }: { item: MagicItemRow; 
         const r = only.row
         const base = r?.damageDice ?? r?.healDice
         if (!r || !base) return null
-        return diceAtRank(base, r.upcastDice, r.level, level, r.upcastEvery)
+        const dice = diceAtRank(base, r.upcastDice, r.level, level, r.upcastEvery)
+        return r.extraDamageDice ? `${dice} + ${diceAtRank(r.extraDamageDice, r.extraUpcastDice, r.level, level, r.upcastEvery)}` : dice
       })
     : null
 
@@ -147,7 +149,9 @@ export function MagicItemCatalogDetail({ item, onClose }: { item: MagicItemRow; 
             <img src={art} alt="" decoding="async" />
           </div>
         )}
-        {loading ? (
+        {error ? (
+          <ReadFailed error={error} canvas />
+        ) : loading ? (
           <p className="bst-prose">Reading the note…</p>
         ) : prose ? (
           <Markdown markdown={prose} sourcePath={item.path} className="bst-prose bst-entry-desc bst-spell-prose" />
@@ -273,7 +277,7 @@ function Ladder({ steps }: { steps: ChargeStep[] }) {
  */
 function GiveToCharacter({ item, onCancel }: { item: MagicItemRow; onCancel: () => void }) {
   const { inventory } = useCharacters()
-  const { entries, loading } = useRoster()
+  const { entries, loading, error } = useRoster()
   const characters = [...entries].sort((a, b) => a.name.localeCompare(b.name))
   const compendium = useCompendium()
   const [path, setPath] = useState('')
@@ -316,13 +320,14 @@ function GiveToCharacter({ item, onCancel }: { item: MagicItemRow; onCancel: () 
 
   return (
     <section aria-label={`Give ${item.name} to a character`} className="bst-add">
+      {error ? <ReadFailed error={error} canvas /> : null}
       {!loading && characters.length === 0 ? (
         <p className="bst-note">No characters to give it to. Import or build one first.</p>
       ) : (
         <label className="bst-field">
           Character
           <select className="bst-select" aria-label="Character" value={path} onChange={e => setPath(e.target.value)}>
-            <option value="">{loading ? 'Reading the party…' : '— Choose a character'}</option>
+            <option value="">{loading && !error ? 'Reading the party…' : '— Choose a character'}</option>
             {characters.map(e => (
               <option key={e.path} value={e.path}>
                 {e.name}

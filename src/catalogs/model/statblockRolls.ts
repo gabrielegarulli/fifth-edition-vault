@@ -122,19 +122,3 @@ export function actionRolls(desc: string | null | undefined): ActionRolls {
 
   return { attack: Number.isFinite(attack) ? attack : null, damage }
 }
-
-/**
- * `"+7 (17)"` → `7`. The modifier out of the fence's initiative string.
- *
- * All 422 notes write it as a signed modifier followed by the passive score in
- * brackets — 391 `"+N (N)"`, 31 `"-N (N)"` — so the bracketed number is the one
- * that must **not** be read: it is the passive initiative, and rolling `1d20+17`
- * for a creature with a +7 modifier is a plausible-looking ten-point error.
- */
-export function initiativeMod(value: unknown): number | null {
-  if (typeof value === 'number') return Number.isFinite(value) ? value : null
-  const m = /^\s*([+-]?\s*\d+)/.exec(String(value ?? ''))
-  if (!m) return null
-  const n = Number(m[1].replace(/\s+/g, ''))
-  return Number.isFinite(n) ? n : null
-}

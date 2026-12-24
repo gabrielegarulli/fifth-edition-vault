@@ -15,6 +15,10 @@ damage_types:
   - radiant
 damage_dice: 5d6
 upcast_dice: 1d6
+extra_damage_dice: 5d6
+extra_damage_types:
+  - radiant
+extra_upcast_dice: 1d6
 classes:
   - Cleric
 tags:

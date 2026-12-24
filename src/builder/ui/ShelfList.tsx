@@ -1,7 +1,7 @@
 import { useId, useState, type ReactNode } from 'react'
 
 import { booksInPlay, searchShelfRows, shelvesBySource, sourceLabel, type Shelf, type ShelfRow } from '../../compendium'
-import { useSourcesOff } from '../../platform/host'
+import { useSourcesOff } from '../../campaign/host'
 
 export interface ListRow extends ShelfRow {
   id: string

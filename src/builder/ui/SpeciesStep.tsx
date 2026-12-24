@@ -10,6 +10,7 @@ import {
   SIZE_FULL,
   abilityOptions,
   abilityQuestion,
+  cantripChoiceFor,
   fixedProficiencies,
   lineageOptions,
   PROFICIENCY_KINDS,
@@ -43,12 +44,13 @@ import {
   withSpeciesTraitChoice,
   type BuilderDraft,
   type FeatData,
+  type FeatOffers,
   type StepContext,
 } from '../../choices'
 import { useCompendium } from '../../compendium/host'
 import { isLegacyEdition, languagesByName, sourceLabel, type FeatRow, type SpeciesRow, type SpellRow } from '../../compendium'
 import { stripPreamble } from '../../platform'
-import { useCatalogRows, useDetail } from '../../platform/host'
+import { ReadFailed, useCatalogRows, useDetail } from '../../platform/host'
 import {
   Banner,
   Message,
@@ -57,6 +59,7 @@ import {
   SlotSelects,
   SpeciesFeatPicker,
   TraitsPreview,
+  withCurrent,
   type SetDraft,
 } from '../../choices/host'
 import { ConfirmDialog, firstParagraph, firstSentence } from './ConfirmDialog'
@@ -86,7 +89,7 @@ export function SpeciesStep({
   const [changing, setChanging] = useState(false)
   const [legacy, setLegacy] = useState(false)
   const [pending, setPending] = useState<{ row: SpeciesRow; from: HTMLElement } | null>(null)
-  const { detail } = useDetail(compendium.species, pending?.row.id ?? null)
+  const { detail, error } = useDetail(compendium.species, pending?.row.id ?? null)
   const picked = rows.find(r => r.id === draft.race?.id) ?? null
   const listing = !draft.race || changing
 
@@ -158,7 +161,9 @@ export function SpeciesStep({
           returnTo={pending.from}
         >
           {isLegacyEdition(pending.row.edition) ? <p className="bst-cb-note">{LEGACY_INCREASE_NOTE}</p> : null}
-          {detail === null ? (
+          {error ? (
+            <ReadFailed error={error} canvas />
+          ) : detail === null ? (
             <p className="bst-cb-note">Reading the note…</p>
           ) : traitNames.length > 0 ? (
             <div className="bst-cb-tags">
@@ -201,13 +206,8 @@ function SpeciesCard({
   const { detail } = useDetail(compendium.species, row?.id ?? null)
   // A homebrew language is offered to a species' language pick too (MYDND-332).
   const languageNotes = useCatalogRows(() => languagesByName(compendium.languages.list()))
-  // Versatile, Custom Lineage's Feat (MYDND-244). The background's origin feat
-  // may not be taken again unless its note says it is repeatable.
+  // Versatile, Custom Lineage's Feat (MYDND-244).
   const grant = feat ? speciesFeatGrant(race, draft.race) : null
-  const { detail: backgroundFeat } = useDetail(compendium.feats, grant ? (draft.originFeat?.id ?? null) : null)
-  const benefits = (backgroundFeat?.fence as { benefits?: Array<{ key?: unknown } | null> } | null | undefined)?.benefits ?? []
-  const repeatable = benefits.some(b => b?.key === 'repeatable')
-  const taken = new Set(draft.originFeat?.id && !repeatable ? [draft.originFeat.id] : [])
   const sizes = sizeOptions(race)
   const lineages = lineageOptions(race) as Array<{ name: string; benefit: string }>
   const abilities = abilityOptions(race)
@@ -223,6 +223,15 @@ function SpeciesCard({
   const cantripAsk = versionCantripChoice(race, draft.race)
   const cantripRows = cantripAsk && feat ? feat.spellsFor(cantripAsk.spellList).filter(s => s.level === cantripAsk.level) : []
   const cantripProblem = versionCantripProblem(race, draft.race)
+  // The High Elf's cantrip (MYDND-402): it knows Prestidigitation and may hold
+  // another Wizard cantrip instead. Unanswered keeps it, so it is never "still
+  // to choose".
+  const swapAsk = cantripChoiceFor(race, draft.race?.subrace)
+  const swapRows =
+    swapAsk && feat
+      ? feat.spellsFor(swapAsk.spellList).filter(s => s.level === swapAsk.level && s.name !== swapAsk.replaces)
+      : []
+  const swap = draft.race?.cantrip ?? null
   // Skills, tools, languages and weapons (MYDND-243): what is fixed is listed,
   // what is chosen is asked.
   const profChoices = proficiencyChoices(race, draft.race)
@@ -283,6 +292,22 @@ function SpeciesCard({
                 onChange={v => setDraft(d => withRaceChoice(d, { subrace: v || null, cantrip: null }))}
               />
               {problems.includes('Choose a lineage') ? <Message kind="warning">Still to choose</Message> : null}
+            </div>
+          ) : null}
+          {swapAsk && feat ? (
+            <div>
+              <OptionSelect
+                label={`${swapAsk.spellList} cantrip`}
+                value={swap?.id ?? ''}
+                placeholder={swapAsk.replaces ? `Keep ${swapAsk.replaces}` : '— Choose'}
+                options={withCurrent(swapRows, swap).map(s => ({ value: s.id, label: s.name }))}
+                onChange={v => {
+                  const s = swapRows.find(r => r.id === v)
+                  setDraft(d =>
+                    withRaceChoice(d, { cantrip: s ? { id: s.id, name: s.name, source: s.source, level: s.level } : null }),
+                  )
+                }}
+              />
             </div>
           ) : null}
           {versions.length > 0 && question ? (
@@ -378,7 +403,7 @@ function SpeciesCard({
       {grant && feat ? (
         <>
           <h3 className="bst-cb-sub">{speciesFeatText(grant).label}</h3>
-          <SpeciesFeatPicker grant={grant} draft={draft} setDraft={setDraft} taken={taken} problems={problems} {...feat} />
+          <SpeciesFeatPicker grant={grant} draft={draft} setDraft={setDraft} problems={problems} {...feat} />
         </>
       ) : null}
       {granted.length > 0 ? <p className="bst-cb-note">Proficient with {granted.join(', ')}.</p> : null}
@@ -406,6 +431,7 @@ const LEGACY_INCREASE_NOTE =
 export interface SpeciesFeatSources {
   feats: readonly FeatRow[]
   featData: readonly FeatData[]
+  featOffers: FeatOffers
   scores: Record<string, number>
   spellsFor: (list: string) => SpellRow[]
   spells: readonly SpellRow[]

@@ -159,21 +159,27 @@ export function slotsForClassLevel(progression, classLevel) {
 // Progression archetype by class name, for DDB payloads where the class rows
 // carry no casterProgression string. Third casters (Eldritch Knight, Arcane
 // Trickster) are subclass-based and not detectable from DDB class names —
-// intentionally absent. Paladin and Ranger stay on '1/2' here: this map serves
-// DDB characters, which are 2014 sheets. A vault Paladin never reaches this
-// function — SpellPanel reads content_class.data.casterProgression directly.
+// intentionally absent. A name cannot say which edition a Paladin or Ranger
+// is, so they stay on '1/2' here; the DDB projection reads the edition off
+// the class's own spellRules and passes '1/2-2024' through combinedSlotMaxFor
+// instead (MYDND-394). This name-only map is left for a note that never
+// stated its slots. The Artificer has slots at level 1 in both editions, so
+// it is 'artificer'. A vault Paladin never reaches this function — SpellPanel
+// reads content_class.data.casterProgression directly.
 /** @type {Readonly<Record<string, string>>} */
 const CLASS_PROGRESSION = {
   wizard: '1', cleric: '1', druid: '1', bard: '1', sorcerer: '1',
-  paladin: '1/2', ranger: '1/2', artificer: '1/2',
+  paladin: '1/2', ranger: '1/2', artificer: 'artificer',
   warlock: 'pact',
 }
 
 // Combined slot maxima for a set of classes: [{ name, level }] → { rank: count }.
 // A single slot-casting class uses its own progression table (a lone Paladin 3
 // has 3 first-rank slots, not the multiclass floor). Multiple slot-casting
-// classes use the 5e multiclass rule: full levels + floor(half/2) + ceil for
-// Artificer, summed into the full-caster table. Pact (Warlock) slots stack on
+// classes use the multiclass rule: full levels, plus half the levels of a half
+// caster, plus a third of a third caster's, summed into the full-caster table.
+// A 2024 half caster ('1/2-2024', the Artificer) rounds its half up; a 2014
+// one ('1/2') and a third caster round down (MYDND-394). Pact (Warlock) slots stack on
 // top independently in both cases.
 /**
  * @param {readonly { name?: string | null, level?: number | null }[] | null | undefined} classes
@@ -193,8 +199,8 @@ export function combinedSlotMax(classes) {
 // this module has never heard of — CLASS_PROGRESSION exists only to serve DDB
 // payloads, where the class rows carry no progression at all.
 //
-// entries: [{ name, level, progression }]. `name` is used solely for the
-// Artificer's rounding exception.
+// entries: [{ name, level, progression }]. `name` is used solely to round a
+// class named Artificer up whatever progression it carries.
 /**
  * @param {readonly { name?: string | null, level?: number | null, progression?: string | null }[] | null | undefined} entries
  * @returns {Record<number, number>} slot count by rank
@@ -231,7 +237,9 @@ export function combinedSlotMaxFor(entries) {
       // the multiclass rule counts levels, not rows. Omitting it here counted a
       // Vault Paladin as contributing nothing to a multiclass slot total.
       else if (progression === '1/2' || progression === '1/2-2024' || progression === 'artificer') {
-        const roundsUp = name === 'artificer' || progression === 'artificer'
+        // 2024: "half your Paladin and Ranger levels (round up)". The 2014
+        // rule floored them, and '1/2' is how 2014 and 5.0e content says so.
+        const roundsUp = progression !== '1/2' || name === 'artificer'
         combined += roundsUp ? Math.ceil(level / 2) : Math.floor(level / 2)
       } else if (progression === '1/3') combined += Math.floor(level / 3)
     }

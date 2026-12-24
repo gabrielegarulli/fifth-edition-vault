@@ -453,7 +453,8 @@ export function areaEffect({ engine, cast, prof, second, anchor, angle, size, us
           const core = hexNum(prof.core)
           const mid = hexNum(prof.mid)
           for (let i = 0; i <= panels; i++) {
-            const frac = (i / panels) * erect
+            // Of the wall as raised so far: `bx`, `by` already grow with `erect`.
+            const frac = i / panels
             const px = lerp(ax, bx, frac)
             const py = lerp(ay, by, frac)
             if (primary === 'slashing' || primary === 'piercing') {

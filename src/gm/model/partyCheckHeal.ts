@@ -27,10 +27,11 @@ import { clamp, verdictFor, type Verdict } from './partyCheckVerdict'
  *   with high slots heals more than this says.
  * - **Concentration and set-up spells** (Aura of Vitality, Prayer of Healing's
  *   ten minutes) are left out: neither is a heal in the middle of a fight.
- * - **One healing spell per caster.** A caster's slots all go on one spell:
- *   the bonus-action one if they know one (Healing Word), else the biggest.
- *   A cleric with Healing Word and Cure Wounds is counted casting Healing Word
- *   only, which heals less per slot and costs no attack.
+ * - **One healing spell at a time.** A caster's healing slots go on one spell,
+ *   the bonus-action one if they know one (Healing Word), else the biggest,
+ *   and only the slots it cannot use go on to the next. A cleric with Healing
+ *   Word and Cure Wounds is counted casting Healing Word only, which heals less
+ *   per slot and costs no attack.
  */
 
 /** Something that puts hit points back. */
@@ -41,6 +42,8 @@ export interface HealSource {
   uses: number
   /** Uses come from spell slots. */
   slot: boolean
+  /** The spell's level, on a `slot` source: a slot below it cannot cast it. */
+  level?: number
   /** A bonus action, so it costs no attack. */
   bonus: boolean
   /** Only on themselves (Second Wind). */
@@ -57,6 +60,8 @@ export interface TempSource {
   avg: number
   targets: number
   slot: boolean
+  /** Hit points the maximum rises by (Aid), not temporary ones: it adds to everything else. */
+  raisesMax?: boolean
 }
 
 export interface HealKit {
@@ -64,20 +69,27 @@ export interface HealKit {
   temp: TempSource[]
   /** Rogue 5+: halves one attack's damage a round. */
   uncannyDodge: boolean
-  /** Total spell slots, every level. */
-  slots: number
+  /** Spell slots per level, `{ 1: 4, 2: 3 }`. */
+  slots: Readonly<Record<number, number>>
   /** Times they get back up on their own (Relentless Endurance). */
   selfPickups: number
 }
 
 /** SRD 5.2.1 healing spells a party casts mid-fight, at their lowest level. */
-const SRD_HEALING: Record<string, { dice: [number, number] | null; flat: number; mod: boolean; bonus: boolean; targets: number }> = {
-  'cure wounds': { dice: [2, 8], flat: 0, mod: true, bonus: false, targets: 1 },
-  'healing word': { dice: [2, 4], flat: 0, mod: true, bonus: true, targets: 1 },
-  'mass healing word': { dice: [2, 4], flat: 0, mod: true, bonus: true, targets: 6 },
-  'mass cure wounds': { dice: [5, 8], flat: 0, mod: true, bonus: false, targets: 6 },
-  heal: { dice: null, flat: 70, mod: false, bonus: false, targets: 1 },
+const SRD_HEALING: Record<
+  string,
+  { level: number; dice: [number, number] | null; flat: number; mod: boolean; bonus: boolean; targets: number }
+> = {
+  'cure wounds': { level: 1, dice: [2, 8], flat: 0, mod: true, bonus: false, targets: 1 },
+  'healing word': { level: 1, dice: [2, 4], flat: 0, mod: true, bonus: true, targets: 1 },
+  'mass healing word': { level: 3, dice: [2, 4], flat: 0, mod: true, bonus: true, targets: 6 },
+  'mass cure wounds': { level: 5, dice: [5, 8], flat: 0, mod: true, bonus: false, targets: 6 },
+  heal: { level: 6, dice: null, flat: 70, mod: false, bonus: false, targets: 1 },
 }
+
+/** The slots a spell of `level` can be cast from: its own level's and every higher one's. */
+const slotsFrom = (slots: Readonly<Record<number, number>>, level: number): number =>
+  Object.entries(slots).reduce((s, [l, n]) => (Number(l) >= level ? s + n : s), 0)
 
 const avgDice = (n: number, d: number): number => (n * (d + 1)) / 2
 
@@ -98,32 +110,35 @@ export function classLevel(classes: string | null | undefined, name: string): nu
 
 /** What a character brings to keep the party up, from their sheet. */
 export function healKit(sheet: Sheet): HealKit {
-  const kit: HealKit = { sources: [], temp: [], uncannyDodge: false, slots: 0, selfPickups: 0 }
+  const slots: Record<number, number> = {}
+  for (const [level, n] of Object.entries(sheet.spell_slots ?? {})) {
+    if (Number(level) > 0 && Number(n) > 0) slots[Number(level)] = Number(n)
+  }
+  const kit: HealKit = { sources: [], temp: [], uncannyDodge: false, slots, selfPickups: 0 }
   const mod = sheet.spellcasting?.mod ?? 0
   const abilityMod = (label: string): number => sheet.abilities?.find(a => a.label.slice(0, 3).toUpperCase() === label)?.mod ?? 0
 
-  kit.slots = Object.values(sheet.spell_slots ?? {}).reduce((s, n) => s + (Number(n) || 0), 0)
   const spells = new Set(
     [...(sheet.spells ?? []).flatMap(l => l.spells), ...(sheet.granted_spells ?? []).map(g => g.name)].map(s => s.toLowerCase()),
   )
 
-  if (kit.slots > 0) {
-    for (const [name, s] of Object.entries(SRD_HEALING)) {
-      if (!spells.has(name)) continue
-      kit.sources.push({
-        name: name.replace(/\b\w/g, c => c.toUpperCase()),
-        avg: (s.dice ? avgDice(s.dice[0], s.dice[1]) : 0) + s.flat + (s.mod ? mod : 0),
-        uses: 0,
-        slot: true,
-        bonus: s.bonus,
-        self: false,
-        targets: s.targets,
-      })
-    }
-    if (spells.has('aid')) kit.temp.push({ name: 'Aid', kind: 'pre', avg: 5, targets: 3, slot: true })
-    if (spells.has('false life')) kit.temp.push({ name: 'False Life', kind: 'pre', avg: avgDice(2, 4) + 4, targets: 1, slot: true })
-    if (spells.has('heroism')) kit.temp.push({ name: 'Heroism', kind: 'round', avg: mod, targets: 1, slot: true })
+  const castable = (name: string, level: number): boolean => spells.has(name) && slotsFrom(slots, level) > 0
+  for (const [name, s] of Object.entries(SRD_HEALING)) {
+    if (!castable(name, s.level)) continue
+    kit.sources.push({
+      name: name.replace(/\b\w/g, c => c.toUpperCase()),
+      avg: (s.dice ? avgDice(s.dice[0], s.dice[1]) : 0) + s.flat + (s.mod ? mod : 0),
+      uses: 0,
+      slot: true,
+      level: s.level,
+      bonus: s.bonus,
+      self: false,
+      targets: s.targets,
+    })
   }
+  if (castable('aid', 2)) kit.temp.push({ name: 'Aid', kind: 'pre', avg: 5, targets: 3, slot: true, raisesMax: true })
+  if (castable('false life', 1)) kit.temp.push({ name: 'False Life', kind: 'pre', avg: avgDice(2, 4) + 4, targets: 1, slot: true })
+  if (castable('heroism', 1)) kit.temp.push({ name: 'Heroism', kind: 'round', avg: mod, targets: 1, slot: true })
 
   const resource = (name: string) => (sheet.class_resources ?? []).find(r => r.name.toLowerCase() === name.toLowerCase())
   const secondWind = resource('Second Wind')
@@ -220,6 +235,9 @@ export interface HealingResult {
 interface Row {
   pc: CheckPc
   sources: Array<HealSource & { who: string; row: Row; cost: number; usedNow: number; skip: boolean }>
+  /** What Aid adds to the maximum: it stacks with the temporary HP below. */
+  raised: number
+  /** The largest temporary HP cast before the fight, and the largest given every round. */
   temp: number
   tempRound: number
   drMult: number
@@ -228,6 +246,35 @@ interface Row {
 }
 
 const f1 = (x: number): string => x.toFixed(1)
+
+/**
+ * How many times each healing spell is cast, in the order given, from `budget`
+ * slots. A spell uses only slots of its level or higher, the lowest first, so a
+ * Healing Word does not spend the slot a Heal needs; what a spell cannot use
+ * goes on to the next (MYDND-404). Before, a Cleric 11's *Heal* was cast from
+ * first-level slots.
+ */
+export function castsFromSlots(
+  slots: Readonly<Record<number, number>>,
+  budget: number,
+  levels: readonly number[],
+): number[] {
+  const left = Object.entries(slots)
+    .map(([level, n]) => ({ level: Number(level), n }))
+    .sort((a, b) => a.level - b.level)
+  let toSpend = budget
+  return levels.map(level => {
+    let casts = 0
+    for (const slot of left) {
+      if (slot.level < level) continue
+      const k = Math.min(slot.n, toSpend)
+      slot.n -= k
+      toSpend -= k
+      casts += k
+    }
+    return casts
+  })
+}
 
 /**
  * The fight again, with the party's healing in it.
@@ -241,8 +288,11 @@ const f1 = (x: number): string => x.toFixed(1)
  * 3. **Pick-ups:** a character at 0 HP can be healed by someone else, not by
  *    their own Second Wind.
  * 4. **Resources left** scales slots and uses: the second fight of the day is
- *    not the first. Half of the slots left are assumed to go on healing.
+ *    not the first. Half of the slots left are assumed to go on healing, each
+ *    on a spell of its level or lower (`castsFromSlots`).
  * 5. **Temporary HP and damage reduction** come off the damage before healing.
+ *    Temporary HP do not stack, so a character with False Life and Heroism has
+ *    the larger; Aid raises the maximum instead, and adds to either.
  */
 export function healingCheck(input: HealingInput): HealingResult {
   const { party, rounds, damageTaken, partyHp, attacksPerTurn } = input
@@ -266,20 +316,28 @@ export function healingCheck(input: HealingInput): HealingResult {
   const partyDpr = Math.max(0.1, input.partyDpr)
 
   const rows: Row[] = party.map((pc, i) => {
-    const kit = pc.heal ?? { sources: [], temp: [], uncannyDodge: false, slots: 0, selfPickups: 0 }
-    const row: Row = { pc, sources: [], temp: 0, tempRound: 0, drMult: 1, selfPick: R > 0 ? kit.selfPickups : 0, selfHealed: 0 }
+    const kit: HealKit = pc.heal ?? { sources: [], temp: [], uncannyDodge: false, slots: {}, selfPickups: 0 }
+    const row: Row = { pc, sources: [], raised: 0, temp: 0, tempRound: 0, drMult: 1, selfPick: R > 0 ? kit.selfPickups : 0, selfHealed: 0 }
     if (kit.uncannyDodge && attacksPerTurn > 0) row.drMult *= 1 - 0.5 / Math.max(1, attacksPerTurn)
 
     const add = (s: HealSource): void => {
       const cost = s.reaction ? 0 : s.bonus ? (input.bonusDpr[i] ?? 0) : (input.actionDpr[i] ?? 0)
       row.sources.push({ ...s, who: pc.name, row, cost, usedNow: 0, skip: false })
     }
-    const slotsLeft = Math.floor(kit.slots * R * SLOTS_SPENT_ON_HEALING)
-    const spells = kit.sources.filter(s => s.slot).map(s => ({ ...s, avg: s.avg * Math.min(s.targets, n) }))
-    // Slots go on the bonus-action spell when they have one.
-    const preferred =
-      [...spells].filter(s => s.bonus).sort((a, b) => b.avg - a.avg)[0] ?? [...spells].sort((a, b) => b.avg - a.avg)[0]
-    if (preferred && slotsLeft > 0) add({ ...preferred, uses: slotsLeft })
+    const slots = slotsFrom(kit.slots, 1)
+    // Slots go on the bonus-action spell when they have one, then the biggest.
+    const spells = kit.sources
+      .filter(s => s.slot)
+      .map(s => ({ ...s, avg: s.avg * Math.min(s.targets, n) }))
+      .sort((a, b) => Number(b.bonus) - Number(a.bonus) || b.avg - a.avg)
+    const casts = castsFromSlots(
+      Object.fromEntries(Object.entries(kit.slots).map(([level, count]) => [level, Math.round(count * R)])),
+      Math.floor(slots * R * SLOTS_SPENT_ON_HEALING),
+      spells.map(s => s.level ?? 1),
+    )
+    spells.forEach((s, at) => {
+      if (casts[at] > 0) add({ ...s, uses: casts[at] })
+    })
     for (const s of kit.sources.filter(x => !x.slot)) {
       const pool = s.name === 'Lay on Hands'
       const uses = pool ? (R > 0 ? 1 : 0) : Math.round(s.uses * R)
@@ -288,9 +346,11 @@ export function healingCheck(input: HealingInput): HealingResult {
     }
     if (R > 0) {
       for (const t of kit.temp) {
-        if (t.slot && kit.slots === 0) continue
-        if (t.kind === 'round') row.tempRound += t.avg
-        else row.temp += t.avg * Math.min(t.targets, n)
+        if (t.slot && slots === 0) continue
+        const amount = t.kind === 'round' ? t.avg : t.avg * Math.min(t.targets, n)
+        if (t.raisesMax) row.raised += amount
+        else if (t.kind === 'round') row.tempRound = Math.max(row.tempRound, amount)
+        else row.temp = Math.max(row.temp, amount)
       }
     }
     return row
@@ -308,7 +368,10 @@ export function healingCheck(input: HealingInput): HealingResult {
   for (let it = 0; it < 6; it++) {
     const length = rounds + extra
     let need = (damageTaken + extra * monsterDpr) * drm
-    const tempAll = rows.reduce((s, r) => s + r.temp + Math.min(r.tempRound, (monsterDpr * drm) / n) * length, 0)
+    const tempAll = rows.reduce(
+      (s, r) => s + r.raised + Math.max(r.temp, Math.min(r.tempRound, (monsterDpr * drm) / n) * length),
+      0,
+    )
     temp = Math.min(tempAll, need)
     need -= temp
     healed = 0

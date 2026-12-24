@@ -21,6 +21,8 @@ export class MemoryVault implements StateVault {
   readonly files: Map<string, string>
   /** Every `write` in order, so a test can assert that one mutation was one write. */
   readonly writes: string[] = []
+  /** Paths that cannot be read, as when another program holds the file (MYDND-459). */
+  readonly unreadable = new Set<string>()
 
   constructor(files: Record<string, string> = {}) {
     this.files = new Map(Object.entries(files))
@@ -66,12 +68,29 @@ export class MemoryVault implements StateVault {
   }
 
   async read(path: string): Promise<string | null> {
+    if (this.unreadable.has(path)) throw new Error('EBUSY')
     return this.files.get(path) ?? null
   }
 
   async write(path: string, transform: (markdown: string) => string): Promise<void> {
     this.writes.push(path)
     this.files.set(path, transform(this.files.get(path) ?? ''))
+  }
+
+  /** Every `move`, in order, as `from → to`. */
+  readonly moves: string[] = []
+
+  async move(from: string, to: string): Promise<void> {
+    const under = (root: string) => [...this.files.keys()].filter(p => p === root || p.startsWith(`${root}/`))
+    const moving = under(from)
+    if (moving.length === 0) throw new Error(`${from} does not exist, so nothing was moved.`)
+    if (under(to).length > 0) throw new Error(`${to} already exists, so ${from} was left where it is.`)
+    this.moves.push(`${from} → ${to}`)
+    for (const path of moving) {
+      const markdown = this.files.get(path)!
+      this.files.delete(path)
+      this.files.set(to + path.slice(from.length), markdown)
+    }
   }
 }
 

@@ -131,4 +131,13 @@ describe('5etools file handling', () => {
       'The folder contains no recognized 5etools JSON files.',
     )
   })
+
+  it("skips 5etools' Foundry VTT data, which reuses the real records' names (MYDND-451)", async () => {
+    const adapter = new FixtureAdapter(
+      { 'data/class/class-seer.json': '{}', 'data/class/foundry.json': '{}', 'data/foundry-items.json': '{}', 'data/foundryman.json': '{}' },
+      ['data', 'data/class'],
+    )
+    await expect(collectImportPaths(adapter, 'data')).resolves.toEqual(['data/foundryman.json', 'data/class/class-seer.json'])
+    await expect(collectImportPaths(adapter, 'data/class/foundry.json')).rejects.toThrow('holds Foundry VTT data')
+  })
 })

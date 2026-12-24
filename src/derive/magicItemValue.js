@@ -52,6 +52,11 @@
 // and is canonical for the arithmetic.
 import { MAGIC_ITEM_CRAFT_COST_GP } from './magicItemCraftCost.js'
 import { CAMPAIGN_VALUE_PERCENT_DEFAULT, scaleByPercent } from './campaignPricing.js'
+import { ladderValueGp, MAGIC_ITEM_LADDER_DEFAULT, shopAsks, shopPays } from './magicItemLadders.js'
+
+// **A campaign also picks its ladder** (MYDND-407): the Vault's above, or the
+// 2024 rules' own table. Every function here takes it after the percentage, and
+// `magicItemLadders.js` holds both, with the rule that a consumable is half.
 
 // Copper per gold, so the table below can be read in the units the book prints.
 const CP_PER_GP = 100
@@ -62,9 +67,12 @@ const CP_PER_GP = 100
  * - `rarity_id`: the rarity's lower-case name.
  * - `value_cp`: the per-item override, in copper.
  * - `component_type`: `'essence'` withholds the band.
+ * - `item_type` and `name`: whether it is a consumable, and which spell level a
+ *   Spell Scroll holds. Without them the item takes its rarity's whole band.
  *
- * @typedef {{ rarity_id?: string | null, value_cp?: number | string | null, component_type?: string | null }} ValuedItem
+ * @typedef {{ rarity_id?: string | null, value_cp?: number | string | null, component_type?: string | null, item_type?: string | null, name?: string | null }} ValuedItem
  */
+/** @typedef {import('./magicItemLadders.js').MagicItemLadder} MagicItemLadder */
 /**
  * An `inventory` row with its `content_item` / `magic_item` embeds.
  *
@@ -90,15 +98,6 @@ const CP_PER_GP = 100
 /** @type {Readonly<Record<string, number | null>>} */
 export const MAGIC_ITEM_VALUE_GP = { ...MAGIC_ITEM_CRAFT_COST_GP }
 
-/** The same table in copper — the unit every price in the app is stored in. */
-/** @type {Readonly<Record<string, number | null>>} */
-export const MAGIC_ITEM_VALUE_CP = Object.fromEntries(
-  Object.entries(MAGIC_ITEM_VALUE_GP).map(([rarity, gp]) => [
-    rarity,
-    gp == null ? null : gp * CP_PER_GP,
-  ]),
-)
-
 /**
  * @param {unknown} rarity
  * @returns {string}
@@ -117,10 +116,25 @@ function normaliseRarity(rarity) {
  *
  * @param {string|null|undefined} rarityId
  * @param {number} [percent] the campaign's `magic_item_value_percent`
+ * @param {MagicItemLadder} [ladder] the campaign's `magic_item_prices`
  * @returns {number|null} null for artifacts, and for anything not in the table
  */
-export function rarityValueCp(rarityId, percent = CAMPAIGN_VALUE_PERCENT_DEFAULT) {
-  return scaleByPercent(MAGIC_ITEM_VALUE_CP[normaliseRarity(rarityId)] ?? null, percent)
+export function rarityValueCp(rarityId, percent = CAMPAIGN_VALUE_PERCENT_DEFAULT, ladder = MAGIC_ITEM_LADDER_DEFAULT) {
+  return bandValueCp({ rarity_id: rarityId }, percent, ladder)
+}
+
+/**
+ * An item's place on the ladder, scaled, in copper: its rarity's band, halved
+ * for a consumable.
+ *
+ * @param {ValuedItem} item
+ * @param {number} percent
+ * @param {MagicItemLadder} ladder
+ * @returns {number|null}
+ */
+function bandValueCp(item, percent, ladder) {
+  const gp = ladderValueGp(item, ladder)
+  return scaleByPercent(gp === null ? null : gp * CP_PER_GP, percent)
 }
 
 /**
@@ -162,30 +176,17 @@ function isCraftingMaterial(magicItem) {
  * @param {ValuedItem | null | undefined} magicItem
  * @param {number} [percent] the campaign's `magic_item_value_percent`, which
  *   scales the band only — the override is returned untouched
+ * @param {MagicItemLadder} [ladder] the campaign's `magic_item_prices`
  * @returns {number|null} null when the item has no value — an artifact, an
  *   essence, or a rarity the table does not know
  */
-export function magicItemValueCp(magicItem, percent = CAMPAIGN_VALUE_PERCENT_DEFAULT) {
+export function magicItemValueCp(magicItem, percent = CAMPAIGN_VALUE_PERCENT_DEFAULT, ladder = MAGIC_ITEM_LADDER_DEFAULT) {
   if (!magicItem) return null
   const override = magicItem.value_cp
   if (override != null && Number.isFinite(Number(override))) return Number(override)
   if (isCraftingMaterial(magicItem)) return null
-  return rarityValueCp(magicItem.rarity_id, percent)
+  return bandValueCp(magicItem, percent, ladder)
 }
-
-/**
- * What a shop charges for a magic item, as a multiple of its market value —
- * VAULT-39.
- *
- * The merchant's margin, and the only number in the buy path that is not the
- * value itself. Two rather than some finer figure because the sell side is
- * already a half: one pivot, doubled going out and halved coming back, gives a
- * spread the player can hold in their head and keeps "the price rule" a single
- * sentence. Crafting an item and selling it to a shop that then resells it
- * loses the party three quarters of the craft cost, which is what a middleman
- * is for.
- */
-export const BUY_PRICE_MULTIPLIER = 2
 
 /**
  * What one magic item costs to buy, in copper.
@@ -197,12 +198,13 @@ export const BUY_PRICE_MULTIPLIER = 2
  *
  * @param {ValuedItem | null | undefined} magicItem a `magic_item` row
  * @param {number} [percent] the campaign's `magic_item_value_percent`
+ * @param {MagicItemLadder} [ladder] the campaign's `magic_item_prices`
  * @returns {number|null} null when the item has no value and so cannot be sold
  *   by a shop either — an artifact, an essence, or an unknown rarity
  */
-export function magicItemBuyCp(magicItem, percent = CAMPAIGN_VALUE_PERCENT_DEFAULT) {
-  const value = magicItemValueCp(magicItem, percent)
-  return value == null ? null : value * BUY_PRICE_MULTIPLIER
+export function magicItemBuyCp(magicItem, percent = CAMPAIGN_VALUE_PERCENT_DEFAULT, ladder = MAGIC_ITEM_LADDER_DEFAULT) {
+  const value = magicItemValueCp(magicItem, percent, ladder)
+  return value == null ? null : shopAsks(value, ladder)
 }
 
 /**
@@ -263,11 +265,32 @@ export function unbuyableReason(magicItem) {
  *
  * @param {ValuedRow | null | undefined} row an `inventory` row with `content_item` / `magic_item` embeds
  * @param {number} [percent] the campaign's `magic_item_value_percent`
+ * @param {MagicItemLadder} [ladder] the campaign's `magic_item_prices`
  * @returns {number|null} null when the row has no recorded value at all
  */
-export function inventoryValueCp(row, percent = CAMPAIGN_VALUE_PERCENT_DEFAULT) {
+export function inventoryValueCp(row, percent = CAMPAIGN_VALUE_PERCENT_DEFAULT, ladder = MAGIC_ITEM_LADDER_DEFAULT) {
   if (!row) return null
   const costCp = row.content_item?.cost_cp
   if (costCp != null && Number.isFinite(Number(costCp))) return Number(costCp)
-  return row.magic_item ? magicItemValueCp(row.magic_item, percent) : null
+  return row.magic_item ? magicItemValueCp(row.magic_item, percent, ladder) : null
+}
+
+/**
+ * What a shop pays for one of an inventory row, in copper.
+ *
+ * The ladder decides it for a magic item: on either, a shop pays half of what
+ * it asks. A mundane row pays its catalog price whichever ladder is chosen, as
+ * the shop did before there were two.
+ *
+ * @param {ValuedRow | null | undefined} row
+ * @param {number} [percent]
+ * @param {MagicItemLadder} [ladder]
+ * @returns {number|null} null when the row has no recorded value at all
+ */
+export function inventorySellCp(row, percent = CAMPAIGN_VALUE_PERCENT_DEFAULT, ladder = MAGIC_ITEM_LADDER_DEFAULT) {
+  const value = inventoryValueCp(row, percent, ladder)
+  if (value === null) return null
+  const mundane = row?.content_item?.cost_cp
+  if (mundane != null && Number.isFinite(Number(mundane))) return value
+  return shopPays(value, ladder)
 }

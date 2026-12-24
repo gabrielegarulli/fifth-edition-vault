@@ -15,7 +15,7 @@ import { importClasses } from './importers/classImporter'
 import type { ImportContext, ImportCounts, WritableVault } from './importers/entityImporter'
 import { DISEASE_MARK, FEATURE_TYPE_LABELS_MARK, ITEM_GROUP_MARK } from './types'
 import { DEFAULT_NOTE_FOLDERS, type NoteFoldersSettings } from '../../platform'
-import { RecordIndex } from './recordIndex'
+import { RecordIndex, type IndexedKey } from './recordIndex'
 import type { FiveEToolsCategory, FiveEToolsRecord } from './types'
 
 export interface ImportProgress {
@@ -122,6 +122,15 @@ export class FiveEToolsImportCoordinator {
       const itemEntries = collectItemEntries([...index.records('itemEntry'), ...index.records('itemGroup')])
       // Across files: the first record of a name and source keeps its note.
       const claimed = new Set<string>()
+      // A copy resolved, as the importers' own records are: a subclass feature
+      // or a subrace can be a `_copy` too (MYDND-451). Once per key, since a
+      // class importer asks on every record.
+      const lookups = new Map<IndexedKey, FiveEToolsRecord[]>()
+      const lookup = (key: IndexedKey): FiveEToolsRecord[] => {
+        let records = lookups.get(key)
+        if (!records) lookups.set(key, records = index.records(key).flatMap(record => resolver.resolve(record, key) ?? []))
+        return records
+      }
       const report: ImportReport = { files: loaded.length, records: 0, imported: 0, updated: 0, skipped: 0, reprinted: 0, unresolved: 0 }
       for (const file of loaded) {
         const fileName = file.path.split('/').pop() ?? file.path
@@ -149,7 +158,7 @@ export class FiveEToolsImportCoordinator {
           const context: ImportContext = {
             isLoaded: (name, source) => index.has(keys, name, source),
             claimed,
-            records: key => index.records(key),
+            records: lookup,
           }
           const counts = await CATEGORY_IMPORTERS[fileCategory](this.adapter, resolved, this.folders(), (fileDone, fileTotal) => {
             onProgress?.({ file: fileName, current: fileDone, total: fileTotal })

@@ -22,7 +22,7 @@ import { featureRows, additionalSpellsFeature, itemLabel } from './features'
 import { masteryCountAt } from './masteries'
 import { optionalFeatureCount, optionalFeaturePicks, progressionFeatures } from './optionalFeatures'
 import { languagesComplete, TOOL_CHOICE_LABEL, toolChoiceComplete } from './languagesAndTools'
-import { type CasterCaps, spellsComplete } from './spells'
+import { type Caster, type PickLists, spellsComplete } from './spells'
 import { doubledClassSkills, doubledSkillText, doubledTools } from './overlap'
 import { classToolOpenChoices } from './classTools'
 import { languageGrantComplete } from './languageGrants'
@@ -226,6 +226,7 @@ export function openChoicesOf({
   masteryCount,
   invocationCount,
   casters,
+  pickLists,
   fences = [],
   subclassCount = () => 0,
   background = null,
@@ -237,7 +238,9 @@ export function openChoicesOf({
   feats: readonly FeatData[]
   masteryCount: number
   invocationCount: (classIndex: number) => number
-  casters: ReadonlyArray<{ name: string; caps: CasterCaps }>
+  casters: ReadonlyArray<Pick<Caster, 'name' | 'caps' | 'classId' | 'list'>>
+  /** Which lists hold a spell picked before picks named their class (MYDND-401). */
+  pickLists?: PickLists
   /** Every class's fence, by `draft.classes` index: what its skill pick is read from. */
   fences?: ReadonlyArray<ClassFence | null>
   /** How many subclasses the vault offers a class row, so an empty shelf is not a question. */
@@ -276,7 +279,7 @@ export function openChoicesOf({
       (d): OpenChoice => ({ text: doubledSkillText(d), step: 'class' }),
     ),
     ...casters
-      .filter(c => !spellsComplete(draft, c.caps))
+      .filter(c => !spellsComplete(draft, c, casters, pickLists))
       .map((c): OpenChoice => ({ text: `${c.name} spells`, step: 'spells' })),
   ]
 }

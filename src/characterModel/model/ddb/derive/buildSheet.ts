@@ -2,7 +2,7 @@ import type { DdbPayload } from '../payload'
 import { SHEET_VERSION, type Sheet } from '../../sheet/sheet'
 import { buildDefenses, buildProficiencies, buildSenses, buildSpeeds } from '../defenses'
 import { buildFeaturePicks } from '../featurePicks'
-import { pactOnlyRanksForClassNames, slotMapForDdbClasses } from '../../spells/slots'
+import { ddbCasterEntries, pactMapFor, pactOnlyRanksFor, slotMapForDdbClasses } from '../../spells/slots'
 
 import { present, totalCharacterLevel, proficiencyBonus } from './shared'
 import { getSaves, getSkills, getPassives, abilityBlock } from './abilities'
@@ -26,6 +26,9 @@ import { buildDdbItems, buildDdbCurrency } from './items'
 export function buildSheet(payload: DdbPayload, ddbId: string | number): Sheet {
   const hp = deriveHp(payload)
   const classes = getClasses(payload)
+  const slotRows = slotClasses(payload)
+  const casters = ddbCasterEntries(slotRows)
+  const pact = pactMapFor(casters)
   return {
     version: SHEET_VERSION,
     name: payload?.name || 'Unknown',
@@ -58,8 +61,9 @@ export function buildSheet(payload: DdbPayload, ddbId: string | number): Sheet {
     subclasses: classes.map(c => c.subclass).filter(present),
     feats: buildFeats(payload),
     feature_picks: buildFeaturePicks(payload),
-    spell_slots: slotMapForDdbClasses(slotClasses(payload)),
-    short_rest_slot_ranks: pactOnlyRanksForClassNames(classes),
+    spell_slots: slotMapForDdbClasses(slotRows),
+    ...(pact ? { pact_slots: pact } : {}),
+    short_rest_slot_ranks: pactOnlyRanksFor(casters),
     ddb_items: buildDdbItems(payload),
     ddb_currency: buildDdbCurrency(payload),
   }

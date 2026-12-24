@@ -1,6 +1,6 @@
 // Pure shop shelf search, item mapping, and custom price parsing (MYDND-313).
 
-import { copperLabel, kindOf, kindShelf, type ItemRow, type MagicItemRow } from '../../compendium'
+import { copperLabel, kindOf, kindShelf, valuedItemOf, type ItemRow, type MagicItemRow } from '../../compendium'
 import type { MagicShopItem, MundaneShopItem } from '../store/shop'
 
 export type ShelfFilter = 'all' | 'gear' | 'magic'
@@ -57,10 +57,9 @@ export function magicRowToShopItem(row: MagicItemRow): MagicShopItem {
     id: row.id,
     name: row.name,
     rarity: row.rarity,
-    // The shape `magicItemValue.js` reads, spelled exactly as `MagicItemsPage`
-    // spells it — one mapping, so a price quoted on the shelf is the price
-    // charged at the till.
-    row: { rarity_id: row.rarity, value_cp: row.valueCp, component_type: null, item_type: row.itemType },
+    // The catalog's own mapping, so a price quoted on the Magic items page is
+    // the price charged at the till.
+    row: valuedItemOf(row),
   }
 }
 

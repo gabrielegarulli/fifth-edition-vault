@@ -7,10 +7,10 @@
  * reprint is dropped only when its newer printing is present. The why, and
  * the measurements, are in `docs/lessons/importers.md`.
  */
-import { decideStampedWrite, noteFields } from '../../../compendium'
+import { noteFields, stampedWrite } from '../../../compendium'
 import { resolveRuleFolder, type NoteFoldersSettings } from '../../../platform'
 import type { VaultAdapter } from '../fileHandler'
-import { slugForNote } from '../helpers/mapperHelpers'
+import { slugForNote, sourceForRecord } from '../helpers/mapperHelpers'
 import { FIVEETOOLS_ENTITY_FOLDERS, fiveEToolsFolderFor, type FiveEToolsEntityKind } from '../entityFolders'
 import type { FiveEToolsRecord, MappedNote } from '../types'
 import type { IndexedKey } from '../recordIndex'
@@ -171,14 +171,15 @@ export abstract class EntityImporter {
     const note = await this.map(record)
     const kind = this.kindFor(note)
     const slug = note.slug ?? slugForNote(note.name)
-    const source = sourceOf(record)
+    // As the note says it: `unknown` for a record that names none (MYDND-451).
+    const source = sourceForRecord(record)
 
     const ruled = await this.noteAt(`${this.ruleFolder(kind)}/${slug}.md`)
     if (ruled && sameSource(ruled.source, source)) return 'skipped'
 
     const folder = fiveEToolsFolderFor(kind, this.folders)
     const paths = ruled ? [] : [`${folder}/${slug}.md`]
-    if (source) paths.push(`${folder}/${slug}-${slugForNote(source)}.md`)
+    if (sourceOf(record)) paths.push(`${folder}/${slug}-${slugForNote(source)}.md`)
 
     for (const path of paths) {
       const existing = await this.noteAt(path)
@@ -202,10 +203,11 @@ export abstract class EntityImporter {
   /**
    * Updates a note an earlier import wrote, when it is untouched since and
    * the new text differs: one `process`, which writes only over the text it
-   * was decided on. A note that changed in between is left as it now is.
+   * was decided on. A note that changed in between is left as it now is, and
+   * token art the note was given is kept (`stampedWrite`, MYDND-442).
    */
-  private async rewrite(path: string, before: string, text: string): Promise<Outcome> {
-    const outcome = await decideStampedWrite(before, text)
+  private async rewrite(path: string, before: string, mapped: string): Promise<Outcome> {
+    const { outcome, text } = await stampedWrite(before, mapped)
     if (outcome === 'unchanged' || outcome === 'preserved') return 'skipped'
     let raced = false
     await this.vault.process(path, current => {

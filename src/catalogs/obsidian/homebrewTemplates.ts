@@ -8,6 +8,7 @@ import {
   templateFolderProblem,
   writeHomebrewTemplates,
 } from '../../compendium'
+import { reasonOf, reported } from '../../platform'
 
 /**
  * "Add homebrew templates" (MYDND-236), in both editions: a dialog asks for a
@@ -48,7 +49,7 @@ export class HomebrewTemplates {
       const report = await writeHomebrewTemplates(new ObsidianStateVault(this.plugin.app), folder, this.plugin.settings.folders)
       new Notice(describeTemplatesReport(report), 10_000)
     } catch (e) {
-      new Notice(`The homebrew templates could not be added: ${e instanceof Error ? e.message : String(e)}`, 0)
+      new Notice(reported('6KAEJG', `The homebrew templates could not be added: ${reasonOf(e)}`, e), 0)
     }
   }
 }

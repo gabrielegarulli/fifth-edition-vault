@@ -55,6 +55,7 @@ export function Rollable({
   swing,
   target,
   what,
+  companion = false,
   className = 'roll-chip',
 }: {
   /** What is shown. Usually `+7` or `1d8+5`. */
@@ -84,6 +85,11 @@ export function Rollable({
   target?: RollTarget | null
   /** What the marker calls this roll — `Dexterity checks`, `attack rolls`. */
   what?: string
+  /**
+   * A familiar's or companion's roll, thrown under the character's name: it is
+   * offered none of the character's own features (MYDND-405).
+   */
+  companion?: boolean
   /**
    * The chip's look. `roll-chip` everywhere but the Bestiary, which draws its
    * rolls in the canvas's own palette (MYDND-64) — the behaviour is the same.
@@ -129,7 +135,10 @@ export function Rollable({
         const modifiers = explicit
           ? { shiftKey: event.shiftKey, altKey: event.altKey }
           : { shiftKey: info?.mode === 'advantage', altKey: info?.mode === 'disadvantage' }
-        void roll(rolled, label, character, modifiers, rollType, damageType, swing)
+        void roll(rolled, label, character, modifiers, rollType, damageType, swing, {
+          proficient: target?.kind === 'check' && target.proficient === true,
+          companion,
+        })
       }}
     >
       {shown}
@@ -179,6 +188,7 @@ export function DamageValue({
   label,
   character,
   swing,
+  companion,
 }: {
   damage: string | null | undefined
   damageType?: string | null
@@ -186,6 +196,8 @@ export function DamageValue({
   character?: RollContext | null
   /** The weapon behind it, on a sheet's attack line (MYDND-274). */
   swing?: RollSwing | null
+  /** A companion's own damage — see `Rollable`. */
+  companion?: boolean
 }) {
   const formula = (damage ?? '').trim()
   if (formula === '') return null
@@ -195,7 +207,7 @@ export function DamageValue({
 
   return (
     <span className="flex flex-wrap items-center gap-1">
-      <Rollable value={formula} label={`${label} damage`} character={character} rollType="damage" damageType={damageType} swing={swing} />
+      <Rollable value={formula} label={`${label} damage`} character={character} rollType="damage" damageType={damageType} swing={swing} companion={companion} />
       {damageType && <span className="text-smallest text-faint">{damageType}</span>}
     </span>
   )

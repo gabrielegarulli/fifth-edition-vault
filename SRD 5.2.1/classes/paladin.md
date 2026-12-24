@@ -15,7 +15,7 @@ tags:
   - hit-die/d10
 aliases:
   - Paladin
-export_hash: sha256-b1920778bf24
+export_hash: sha256-eee14b335d49
 ---
 
 # Paladin
@@ -162,7 +162,7 @@ You gain a feature from your Paladin Subclass.
 
 ### Level 8: Ability Score Improvement
 
-You gain the Ability Score Improvement Feat or another feat of your choice for which you qualify.
+You gain the Ability Score Improvement feat or another feat of your choice for which you qualify.
 
 ### Level 9: Abjure Foes
 
@@ -178,7 +178,7 @@ Your strikes now carry supernatural power. When you hit a target with an attack 
 
 ### Level 12: Ability Score Improvement
 
-You gain the Ability Score Improvement Feat or another feat of your choice for which you qualify.
+You gain the Ability Score Improvement feat or another feat of your choice for which you qualify.
 
 ### Level 14: Restoring Touch
 
@@ -190,7 +190,7 @@ You gain a feature from your Paladin Subclass.
 
 ### Level 16: Ability Score Improvement
 
-You gain the Ability Score Improvement Feat or another feat of your choice for which you qualify.
+You gain the Ability Score Improvement feat or another feat of your choice for which you qualify.
 
 ### Level 18: Aura Expansion
 
@@ -617,7 +617,7 @@ features:
     description: You gain a feature from your Paladin Subclass.
   - name: Ability Score Improvement
     level: 8
-    description: You gain the Ability Score Improvement Feat or another feat of your choice for which you qualify.
+    description: You gain the Ability Score Improvement feat or another feat of your choice for which you qualify.
     choices:
       type: asi
   - name: Abjure Foes
@@ -631,7 +631,7 @@ features:
     description: Your strikes now carry supernatural power. When you hit a target with an attack roll using a Melee weapon or an Unarmed Strike, the target takes an extra 1d8 Radiant damage.
   - name: Ability Score Improvement
     level: 12
-    description: You gain the Ability Score Improvement Feat or another feat of your choice for which you qualify.
+    description: You gain the Ability Score Improvement feat or another feat of your choice for which you qualify.
     choices:
       type: asi
   - name: Restoring Touch
@@ -642,7 +642,7 @@ features:
     description: You gain a feature from your Paladin Subclass.
   - name: Ability Score Improvement
     level: 16
-    description: You gain the Ability Score Improvement Feat or another feat of your choice for which you qualify.
+    description: You gain the Ability Score Improvement feat or another feat of your choice for which you qualify.
     choices:
       type: asi
   - name: Aura Expansion

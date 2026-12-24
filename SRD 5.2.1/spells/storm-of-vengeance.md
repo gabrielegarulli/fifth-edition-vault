@@ -11,11 +11,11 @@ duration: Concentration, up to 1 minute
 concentration: true
 ritual: false
 damage_types:
+  - thunder
   - acid
   - bludgeoning
   - cold
   - lightning
-  - thunder
 damage_dice: 2d6
 classes:
   - Druid

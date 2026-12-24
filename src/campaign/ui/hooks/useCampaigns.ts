@@ -1,10 +1,11 @@
 import { CAMPAIGN_VALUE_PERCENT_DEFAULT } from '@vault/derive/campaignPricing.js'
+import { MAGIC_ITEM_LADDER_DEFAULT, type MagicItemLadder } from '@vault/derive/magicItemLadders.js'
 import { useMemo } from 'react'
 
-import { touchesFolder } from '../../model/folders'
+import { touchesFolder } from '../../../platform'
+import { useCatalogRows } from '../../../platform/host'
 import type { Campaign } from '../../store/campaigns'
-import { usePlatform } from '../context'
-import { useCatalogRows } from './useVaultGeneration'
+import { useCampaignHost } from '../context'
 
 /**
  * Every campaign in the vault, rebuilt only when the vault changes.
@@ -15,7 +16,7 @@ import { useCatalogRows } from './useVaultGeneration'
  * optimistic overlay keys off, and that matters at any size.
  */
 export function useCampaigns(): Campaign[] {
-  const { campaigns } = usePlatform()
+  const { campaigns } = useCampaignHost()
   return useCatalogRows(
     () => campaigns.list(),
     path => touchesFolder(campaigns.folder(), path),
@@ -33,23 +34,27 @@ export function useCampaigns(): Campaign[] {
  *
  * It returns `null` rather than a default-shaped campaign so that a surface
  * which needs one can say so. The one caller that only wants the economy uses
- * `useCampaignValuePercent` below, where "no campaign" has a correct answer.
+ * `useMagicEconomy` below, where "no campaign" has a correct answer.
  */
 export function useActiveCampaign(): Campaign | null {
-  const { activeCampaignId } = usePlatform()
+  const { activeCampaignId } = useCampaignHost()
   const campaigns = useCampaigns()
   return campaigns.find(c => c.id === activeCampaignId) ?? null
 }
 
 /**
- * What the magic economy runs at, as a whole percent of the book's prices.
+ * What the magic economy runs at: the price ladder, and a whole percent of it.
  *
- * 100 — the book — when there is no campaign or none is chosen, which is
- * `campaignPricing.js`'s own default and means an untouched vault prices
- * exactly as it did before any of this existed.
+ * The two travel together because no price can be read from one alone: a page
+ * that passed the percentage and forgot the ladder would quote the Vault's
+ * prices in a campaign on the 2024 ones. With no campaign, or none chosen, it
+ * is the Vault ladder at 100, `@vault/derive`'s own defaults.
  */
-export function useCampaignValuePercent(): number {
-  return useActiveCampaign()?.magicItemValuePercent ?? (CAMPAIGN_VALUE_PERCENT_DEFAULT)
+export function useMagicEconomy(): { percent: number; ladder: MagicItemLadder } {
+  const active = useActiveCampaign()
+  const percent = active?.magicItemValuePercent ?? CAMPAIGN_VALUE_PERCENT_DEFAULT
+  const ladder = active?.magicItemPrices ?? MAGIC_ITEM_LADDER_DEFAULT
+  return useMemo(() => ({ percent, ladder }), [percent, ladder])
 }
 
 const NONE: ReadonlySet<string> = new Set()

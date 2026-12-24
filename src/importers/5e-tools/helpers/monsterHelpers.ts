@@ -125,17 +125,27 @@ export function proficiencyBonus(cr: unknown): number {
   return 9
 }
 
-/** Computes `+modifier (passive)` initiative text from ability and CR values. */
+/**
+ * `+modifier (passive)` initiative text, by 5etools' own rule.
+ *
+ * A fixed modifier wins, written as a bare number (`initiative: 0`) or as
+ * `initiative.initiative`. Otherwise it is Dexterity plus `proficiency` times
+ * the Proficiency Bonus. `advantageMode` moves the passive score by 5 and
+ * leaves the modifier alone, which is how the encounter reads it back
+ * (`monsterInitiative`).
+ */
 export function initiativeString(record: Record<string, unknown>): string {
   const dex = typeof record.dex === 'number' ? record.dex : 10
-  const dexModifier = Math.floor((dex - 10) / 2)
-  const initiative = record.initiative
-  const proficiency = initiative && typeof initiative === 'object'
-    ? (initiative as Record<string, unknown>).proficiency
-    : undefined
-  const multiplier = typeof proficiency === 'number' ? proficiency : 0
-  const modifier = dexModifier + (multiplier * proficiencyBonus(challengeRating(record.cr)))
-  return `${modifier >= 0 ? '+' : ''}${modifier} (${10 + modifier})`
+  const written = record.initiative
+  const fields = written && typeof written === 'object' ? (written as Record<string, unknown>) : {}
+  const fixed = typeof written === 'number' ? written : fields.initiative
+  const multiplier = typeof fields.proficiency === 'number' ? fields.proficiency : 0
+  const modifier =
+    typeof fixed === 'number'
+      ? fixed
+      : Math.floor((dex - 10) / 2) + multiplier * proficiencyBonus(challengeRating(record.cr))
+  const shift = fields.advantageMode === 'adv' ? 5 : fields.advantageMode === 'dis' ? -5 : 0
+  return `${modifier >= 0 ? '+' : ''}${modifier} (${10 + modifier + shift})`
 }
 
 /** Expands a 5etools size abbreviation or size array. */
@@ -146,14 +156,54 @@ export function sizeName(value: unknown): string {
   return SIZE_NAMES[size.toUpperCase()] ?? size
 }
 
-/** Expands 5etools alignment abbreviations into display text. */
+/**
+ * Alignment as display text, by 5etools' `Parser.alignmentListToFull`.
+ *
+ * A list of one or two abbreviations is read off (`["L", "E"]`). Three or more
+ * name every alignment allowed, so what is *missing* names the group:
+ * `["L", "NX", "C", "E"]` is "Any Evil Alignment" (`NX` and `NY` are neutral
+ * on each axis). A list of objects is a choice of alignments, each with an
+ * optional chance or note, or a `special` text of its own.
+ */
 export function alignmentName(value: unknown): string {
   if (!Array.isArray(value)) return typeof value === 'string' ? value : ''
-  if (value.length === 0) return ''
-  if (value.length === 1) return ALIGNMENT_NAMES[String(value[0])] ?? String(value[0])
-  const [first, second] = value.map(part => ALIGNMENT_NAMES[String(part)] ?? String(part))
-  if (first === 'Neutral' && second === 'Neutral') return 'Neutral'
-  return `${first} ${second}`
+  const parts = value as unknown[]
+  if (parts.some(isRecord)) return parts.filter(isRecord).map(alignmentChoice).filter(Boolean).join(' or ')
+  const codes = parts.map(String)
+  if (codes.length > 2) return alignmentGroup(codes)
+  const names = codes.map(code => ALIGNMENT_NAMES[code] ?? code)
+  return names.length === 2 && names[0] === 'Neutral' && names[1] === 'Neutral' ? 'Neutral' : names.join(' ')
+}
+
+/** One `{ alignment, chance, note }` or `{ special }`. */
+function alignmentChoice(choice: Record<string, unknown>): string {
+  const special = stringValue(choice.special)
+  if (special) return special
+  const name = alignmentName(choice.alignment)
+  if (!name) return ''
+  const chance = typeof choice.chance === 'number' ? ` (${choice.chance}%)` : ''
+  const note = stringValue(choice.note)
+  return `${name}${chance}${note ? ` (${note})` : ''}`
+}
+
+/** Three or more abbreviations, named by what the list leaves out. */
+function alignmentGroup(codes: string[]): string {
+  const without = (...wanted: string[]) => wanted.every(code => !codes.includes(code))
+  if (codes.length === 5) {
+    if (without('G')) return 'Any Non-Good Alignment'
+    if (without('E')) return 'Any Non-Evil Alignment'
+    if (without('L')) return 'Any Non-Lawful Alignment'
+    if (without('C')) return 'Any Non-Chaotic Alignment'
+  }
+  if (codes.length === 4) {
+    if (without('L', 'NX')) return 'Any Chaotic Alignment'
+    if (without('G', 'NY')) return 'Any Evil Alignment'
+    if (without('C', 'NX')) return 'Any Lawful Alignment'
+    if (without('E', 'NY')) return 'Any Good Alignment'
+  }
+  if (codes.length === 3 && ['N', 'NX', 'NY'].every(code => codes.includes(code))) return 'Any Neutral Alignment'
+  // A list 5etools itself has no name for: every code it can read.
+  return codes.flatMap(code => ALIGNMENT_NAMES[code] ?? []).join(' or ')
 }
 
 /** Resolves the source label for a monster record. */
@@ -183,12 +233,30 @@ export function armorClass(value: unknown): number | '' {
   return ''
 }
 
-/** Returns an average hit-point value. */
+/**
+ * An armor class with no number of its own, as printed: a summon's
+ * `{ special: "11 + the spell's level" }`. Empty when there is a number.
+ */
+export function armorClassText(value: unknown): string {
+  if (armorClass(value) !== '' || !Array.isArray(value)) return ''
+  const special = (value as unknown[]).filter(isRecord).map(item => stringValue(item.special)).find(Boolean)
+  return special ? renderTags(special) : ''
+}
+
+/** Returns an average hit-point value, or a `special` that is only a number. */
 export function hitPoints(value: unknown): number | '' {
   if (typeof value === 'number') return value
-  if (!value || typeof value !== 'object') return ''
-  const hp = (value as Record<string, unknown>).average
-  return typeof hp === 'number' ? hp : ''
+  if (!isRecord(value)) return ''
+  if (typeof value.average === 'number') return value.average
+  const special = stringValue(value.special)
+  return special && /^\d+$/.test(special) ? Number(special) : ''
+}
+
+/** Hit points with no number of their own, as printed (`60 + 10 for each spell level above 6`). */
+export function hitPointsText(value: unknown): string {
+  if (hitPoints(value) !== '' || !isRecord(value)) return ''
+  const special = stringValue(value.special)
+  return special ? renderTags(special) : ''
 }
 
 /** Returns a hit-dice formula. */
@@ -283,21 +351,73 @@ export function numericRows(value: unknown, abilities = false): Array<Record<str
     })
 }
 
-/** Title-cases and joins a list of 5etools damage, resistance, or immunity names. */
-export function titleJoin(value: unknown): string {
-  if (!Array.isArray(value)) return ''
-  return [...new Set(value.filter((item): item is string => typeof item === 'string'))]
-    .map(titleCase)
-    .join(', ')
+/** The array an object-form defence keeps its types in. */
+const DEFENCE_KEYS = ['resist', 'immune', 'vulnerable', 'conditionImmune'] as const
+
+/**
+ * Resistances, immunities, vulnerabilities or condition immunities as one
+ * line, by 5etools' `Parser.getFullImmRes`: `Cold; Bludgeoning, Piercing, and
+ * Slashing from nonmagical attacks`. An object is a group with a condition of
+ * its own, and `;` sets it apart: the Party check drops a `nonmagical` clause
+ * by it (`partyCheckRead.ts` `defenceTypes`). Plain text, since the bestiary
+ * prints these lines without Markdown.
+ *
+ * @param value Raw `resist`, `immune`, `vulnerable` or `conditionImmune`.
+ * @returns The line, or an empty string.
+ */
+export function defenceText(value: unknown): string {
+  return defenceList(value, false)
 }
 
-/** Formats a gear item, stripping source suffixes and title-casing it. */
+function defenceList(value: unknown, grouped: boolean): string {
+  if (!Array.isArray(value)) return ''
+  const terms = [...new Set(value as unknown[])].flatMap(item => {
+    const term = defenceTerm(item)
+    return term.text ? [term] : []
+  })
+  return terms
+    .map((term, index) => {
+      const next = terms[index + 1]
+      if (!next) return term.text
+      if (!term.simple || !next.simple) return `${term.text}; `
+      if (!grouped || index !== terms.length - 2) return `${term.text}, `
+      return terms.length === 2 ? `${term.text} and ` : `${term.text}, and `
+    })
+    .join('')
+}
+
+/** One defence; `simple` is a bare type or a `special` text, which a comma can follow. */
+function defenceTerm(item: unknown): { text: string; simple: boolean } {
+  if (typeof item === 'string') return { text: titleCase(item.trim()), simple: true }
+  if (!isRecord(item)) return { text: '', simple: true }
+  const special = stringValue(item.special)
+  if (special) return { text: renderTags(special), simple: true }
+  const key = DEFENCE_KEYS.find(name => name in item)
+  const text = [
+    renderTags(stringValue(item.preNote) ?? ''),
+    key ? defenceList(item[key], true) : '',
+    renderTags(stringValue(item.note) ?? ''),
+  ].filter(Boolean).join(' ')
+  return { text, simple: key === undefined }
+}
+
+/**
+ * Formats gear, stripping source suffixes and title-casing it. The 2024 books
+ * also write `{ item, quantity, displayName }`: "6 Daggers", as
+ * dnd-rules-engine's `formatGear` prints it, and a `displayName` as given.
+ */
 export function gearText(value: unknown): string {
   if (!Array.isArray(value)) return ''
-  return value
-    .filter((item): item is string => typeof item === 'string')
-    .map(item => titleCase(item.split('|')[0].trim()))
-    .join(', ')
+  return (value as unknown[]).map(gearName).filter(Boolean).join(', ')
+}
+
+function gearName(item: unknown): string {
+  if (typeof item === 'string') return titleCase(item.split('|')[0].trim())
+  if (!isRecord(item) || typeof item.item !== 'string') return ''
+  const shown = stringValue(item.displayName)
+  const name = shown ?? titleCase(item.item.split('|')[0].trim())
+  if (typeof item.quantity !== 'number' || item.quantity <= 1) return name
+  return `${item.quantity} ${shown || name.endsWith('s') ? name : `${name}s`}`
 }
 
 /** Converts 5etools inline tags into clean Markdown or plain text. */
@@ -319,75 +439,23 @@ export function entriesText(value: unknown): string {
   return renderEntries(value, { tags: preprocessMonsterTags, names: 'plain' })
 }
 
-/** Distributes spellcasting entries into the requested statblock sections. */
-export function mergeSpellcasting(
-  spellcasting: unknown,
-  traits: MonsterEntry[],
-  actions: MonsterEntry[],
-  reactions: MonsterEntry[],
-  legendaryActions: MonsterEntry[],
-): void {
-  if (!Array.isArray(spellcasting)) return
-  for (const value of spellcasting) {
-    if (!value || typeof value !== 'object') continue
-    const entry = value as Record<string, unknown>
-    const name = typeof entry.name === 'string' ? preprocessMonsterTags(entry.name) : 'Spellcasting'
-    const desc = formatSpellcasting(entry)
-    const target = typeof entry.displayAs === 'string' ? entry.displayAs : 'action'
-    const hidden = Array.isArray(entry.hidden)
-      ? entry.hidden.filter((item): item is string => typeof item === 'string')
-      : []
-    if (target === 'legendary' && hidden.includes('legendary')) continue
-    const output = { name, desc }
-    if (target === 'reaction') reactions.push(output)
-    else if (target === 'legendary') legendaryActions.push(output)
-    else if (target === 'trait') traits.push(output)
-    else actions.push(output)
-  }
+/**
+ * The line above the legendary actions. It always opens with the number of
+ * uses, which the Party check reads (`Legendary Action Uses: 2`); a
+ * creature's own `legendaryHeader` then replaces the standard sentences.
+ */
+export function legendaryDescription(record: Record<string, unknown>): string {
+  const uses = typeof record.legendaryActions === 'number' && record.legendaryActions > 0 ? record.legendaryActions : 3
+  const lair = typeof record.legendaryActionsLair === 'number' ? ` (${record.legendaryActionsLair} in Lair)` : ''
+  const rules = headerText(record.legendaryHeader)
+    || "Immediately after another creature's turn, the creature can expend a use to take one of the following actions. The creature regains all expended uses at the start of each of its turns."
+  return `<span class="legendary-uses">Legendary Action Uses: ${uses}${lair}. ${rules}</span>`
 }
 
-/** Formats the standard legendary-action description with optional lair uses. */
-export function legendaryDescription(lairUses: unknown): string {
-  const base = 'Legendary Action Uses: 3'
-  const lair = typeof lairUses === 'number' ? ` (${lairUses} in Lair)` : ''
-  return `<span class="legendary-uses">${base}${lair}. Immediately after another creature's turn, the creature can expend a use to take one of the following actions. The creature regains all expended uses at the start of each of its turns.</span>`
+/** A section's own introduction (`mythicHeader`, `reactionHeader`), or an empty string. */
+export function headerText(value: unknown): string {
+  return typeof value === 'string' ? preprocessMonsterTags(value) : entriesText(value)
 }
 
 /** Slugifies source or edition text for a frontmatter tag. */
 export const slugTag = (value: string): string => slug(value, '-')
-
-/** Formats one spellcasting entry's header and spell lists. */
-function formatSpellcasting(entry: Record<string, unknown>): string {
-  const headers = Array.isArray(entry.headerEntries)
-    ? entry.headerEntries.map(header => typeof header === 'string' ? preprocessMonsterTags(header) : entriesText(header)).filter(Boolean)
-    : []
-  const hidden = Array.isArray(entry.hidden)
-    ? entry.hidden.filter((item): item is string => typeof item === 'string')
-    : []
-  const lines = [...headers]
-  if (typeof entry.will === 'object' && Array.isArray(entry.will)) {
-    lines.push(`- **At Will:** ${formatSpellList(entry.will)}`)
-  }
-  if (entry.daily && typeof entry.daily === 'object') {
-    for (const [key, spells] of Object.entries(entry.daily as Record<string, unknown>)) {
-      if (hidden.includes('daily') || hidden.includes(key) || !Array.isArray(spells)) continue
-      const uses = key.endsWith('e') ? key.slice(0, -1) : key
-      lines.push(`- **${uses}/Day Each:** ${formatSpellList(spells)}`)
-    }
-  }
-  if (entry.legendary && typeof entry.legendary === 'object') {
-    for (const [key, spells] of Object.entries(entry.legendary as Record<string, unknown>)) {
-      if (hidden.includes('legendary') || hidden.includes(key) || !Array.isArray(spells)) continue
-      lines.push(`- **Legendary:** ${formatSpellList(spells)}`)
-    }
-  }
-  return lines.join('\n')
-}
-
-/** Formats a spell-name array as wiki links. */
-function formatSpellList(value: unknown[]): string {
-  return value
-    .filter((item): item is string => typeof item === 'string')
-    .map(item => preprocessMonsterTags(item))
-    .join(', ')
-}

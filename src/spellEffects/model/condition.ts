@@ -2,8 +2,11 @@
 
 import { extractVitalsFromNote } from '../../characterModel'
 import { STANDARD_CONDITIONS } from '../../compendium'
-import { extractFence, fromYaml } from '../../platform'
+import { BOOK_SAVE_SPELLS, extractFence, fromYaml } from '../../platform'
 import type { SaveAbility } from './area'
+import { compact } from './beam'
+import { addsToAttack, extraAgainst, type ExtraAgainst } from './smite'
+import { parseSpellTargets, type SpellTargets } from './targets'
 
 /**
  * Pure condition logic for Atlas combat automation (MYDND-323):
@@ -22,7 +25,8 @@ export interface AtlasConditionDef {
   name: string
 }
 
-export type ConditionTrigger = 'hit' | 'save'
+/** `cast`: it lands as the spell is cast, with no attack roll and no save (Power Word Stun). */
+export type ConditionTrigger = 'hit' | 'save' | 'cast'
 
 export interface SpellConditionSpec {
   trigger: ConditionTrigger
@@ -30,10 +34,27 @@ export interface SpellConditionSpec {
   save: SaveAbility | null
   /** Whether a creature that succeeds on its save takes half damage. */
   halfOnSave: boolean
-  /** Canonical lowercase condition names imposed (e.g. `['restrained']`, `['prone', 'incapacitated']`). */
+  /** Canonical lowercase condition names imposed (e.g. `['restrained']`, `['prone', 'incapacitated']`); empty for a save that imposes none. */
   conditions: string[]
   /** When the spell offers a choice (`Blinded or Deafened`), all choices in order. */
   choices?: string[]
+  /** The die its damage rolls on a target already missing hit points (Toll the Dead's d12), when the note gives one. */
+  woundedDie?: number
+  /**
+   * When its damage lands, where the save does not decide it (MYDND-415).
+   * `always`: whatever the save, because it is a smite's: more damage of an
+   * attack that already hit, so that attack's critical doubles it (MYDND-417).
+   * `later`: not on the cast at all (Geas, Ensnaring Strike, Phantasmal Force).
+   */
+  damage?: 'always' | 'later'
+  /** More dice where the target is one of these creatures (Divine Smite). */
+  against?: ExtraAgainst
+  /** How far a failed save pushes the target away from the caster, and whether it moves one of any size. */
+  push?: { feet: number; ignoresSize: boolean }
+  /** The save is asked only of a target left at this many hit points or fewer (Banishing Smite). */
+  saveUpTo?: number
+  /** Who else it may be cast at, each with a save of its own (Chain Lightning, an upcast Hold Person, MYDND-419). */
+  targets?: SpellTargets
 }
 
 /** Condition rider carried by a weapon mastery (Topple) or an attack spell (Ray of Sickness). */
@@ -70,6 +91,15 @@ export const conditionDisplay = (name: string): string => {
 
 const stripFrontmatter = (note: string): string => note.replace(/^---[\s\S]*?---\r?\n?/, '')
 
+/** The first saving throw the prose names, or null. */
+function saveIn(prose: string): SaveAbility | null {
+  const named = /\b(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)\s+saving\s+throw\b/i.exec(prose)
+  return named ? (SAVE_MAP[named[1].toLowerCase()] ?? null) : null
+}
+
+/** "Half as much damage", or Vitriolic Sphere's "half the initial damage" (MYDND-440). */
+export const halvesOnSave = (prose: string): boolean => /\bhalf (?:as much|the initial) damage\b/i.test(prose)
+
 const NEGATIVE_CLAUSE = new RegExp(
   [
     '\\bend(?:s|ing)?\\s+(?:one|the|any|all|a)\\s+(?:\\w+\\s+)?conditions?',
@@ -99,6 +129,13 @@ const NEGATIVE_CLAUSE = new RegExp(
     '\\bthat\\s+(?:is\\s+\\w+\\s+by\\s+or\\s+)?has\\s+the\\b',
     // Isolation: "all other creatures have the Invisible condition toward the target".
     '\\bconditions?\\s+toward\\b',
+    // Only some of the creatures there, and nothing on the map says which: the
+    // Freezing Sphere's "creatures that were swimming on the surface".
+    '\\bcreatures?\\s+that\\s+(?:was|were)\\s+\\w+ing\\b',
+    // A second save, which the cast does not ask (MYDND-440): Whirlwind's "In
+    // addition, a Large or smaller creature that fails the save must succeed on
+    // a Strength saving throw or become Restrained".
+    '\\bin\\s+addition,\\s+an?\\s+[^.]*?\\bmust\\s+succeed\\s+on\\s+an?\\s+\\w+\\s+saving\\s+throw\\s+or\\b',
     // The caster's own cost, not the target's: Contact Other Plane's "you take
     // 6d6 Psychic damage and have the Incapacitated condition".
     "\\byou\\s+(?:take\\b[^.]*?\\band\\s+)?(?:have|has|are|become|fall)\\s+(?:the\\s+)?(?:\\[\\[)?(?:" + CONDITION_ALT + ')',
@@ -119,41 +156,97 @@ const IMPOSITION = new RegExp(
   'gi',
 )
 
+/** Geas: "While Charmed, the creature takes 5d10 Psychic damage if it acts ...". */
+const DAMAGE_WHILE = new RegExp(
+  `\\bwhile\\s+(?:\\[\\[)?(?:${CONDITION_ALT})(?:\\]\\])?,\\s+the\\s+(?:target|creature)\\s+takes\\s+\\d+d\\d+`,
+  'i',
+)
+
+/** Banishing Smite: "If the attack reduces the target to 50 Hit Points or fewer". */
+const SAVE_UP_TO = /\breduces\s+the\s+target\s+to\s+(\d+)\s+hit\s+points\s+or\s+fewer\b/i
+
+/** A smite's damage, or nothing where the prose adds none to an attack. */
+function strikeDamage(prose: string): Pick<SpellConditionSpec, 'damage' | 'against'> {
+  if (!addsToAttack(prose)) return {}
+  const against = extraAgainst(prose)
+  return { damage: 'always', ...(against ? { against } : {}) }
+}
+
+/**
+ * When the damage lands, where the save does not decide it. Dice before the
+ * "while" clause are the cast's own, so those stay on the save.
+ */
+function damageTiming(prose: string): Pick<SpellConditionSpec, 'damage' | 'against' | 'saveUpTo'> {
+  const strike = strikeDamage(prose)
+  if (strike.damage) {
+    const upTo = SAVE_UP_TO.exec(prose)
+    return { ...strike, ...(upTo ? { saveUpTo: Number(upTo[1]) } : {}) }
+  }
+  const later = DAMAGE_WHILE.exec(prose)
+  return later && !/\b\d+d\d+\b/.test(prose.slice(0, later.index)) ? { damage: 'later' } : {}
+}
+
+/**
+ * "Pushed 10 feet away from you" on a failed save (MYDND-417). Only from the
+ * caster: *away from that space* is another point, and a push of *up to* so
+ * many feet, or in a direction of your choice, is the caster's to make.
+ */
+function savePush(prose: string): Pick<SpellConditionSpec, 'push'> {
+  const feet = /\bpushed\s+(\d+)\s+feet\s+away\s+from\s+you\b/i.exec(prose)
+  return feet ? { push: { feet: Number(feet[1]), ignoresSize: !/\bLarge or smaller\b/i.test(prose) } } : {}
+}
+
+/**
+ * A labelled bullet is a statblock line or one benefit of several, and is
+ * skipped, but this one is what the cast does (MYDND-440): "- **Elemental
+ * Pulse:** When you cast this spell ... has the Prone condition". Reading them
+ * all made Command always Prone.
+ */
+const CAST_BULLET = /^\s*-\s+\*\*[^*]+\*\*:?\s+When\s+you\s+cast\s+this\s+spell\b/i
+
+/** The prose in blocks: the preamble, then one block per option line. Higher-slot and Circle-spell text is dropped. */
+function proseBlocks(note: string): { option: boolean; lines: string[] }[] {
+  const body = stripFrontmatter(note).replace(/\*\*(?:Using a Higher-Level Spell Slot|At Higher Levels|Casting as a Circle Spell)\.\*\*[\s\S]*/i, '')
+  const blocks: { option: boolean; lines: string[] }[] = [{ option: false, lines: [] }]
+  for (const line of body.split(/\r?\n/)) {
+    if (OPTION_LINE.test(line)) blocks.push({ option: true, lines: [] })
+    if (/^\s*(?:#|-\s+#|\*[^*]|-\s+\*\*)/.test(line) && !CAST_BULLET.test(line)) continue
+    blocks[blocks.length - 1].lines.push(line)
+  }
+  return blocks
+}
+
 /**
  * Parses imposed standard 5e conditions and their trigger from a spell note body.
  * Returns null if the spell imposes no standard condition via a save or attack hit.
  */
 export function parseSpellConditions(note: string): SpellConditionSpec | null {
-  let body = stripFrontmatter(note)
-  body = body.replace(/\*\*(?:Using a Higher-Level Spell Slot|At Higher Levels)\.\*\*[\s\S]*/i, '')
-
-  // The prose in blocks: the preamble, then one block per option line.
-  const blocks: { option: boolean; lines: string[] }[] = [{ option: false, lines: [] }]
-  for (const line of body.split(/\r?\n/)) {
-    if (OPTION_LINE.test(line)) blocks.push({ option: true, lines: [] })
-    if (/^\s*(?:#|-\s+#|\*[^*]|-\s+\*\*)/.test(line)) continue
-    blocks[blocks.length - 1].lines.push(line)
-  }
+  const blocks = proseBlocks(note)
   const prose = blocks.map(block => block.lines.join(' ')).join(' ')
 
-  const saveMatch = /\b(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)\s+saving\s+throw\b/i.exec(prose)
-  const save = saveMatch ? (SAVE_MAP[saveMatch[1].toLowerCase()] ?? null) : null
+  const save = saveIn(prose)
   const isAttack = /\b(?:on a hit|spell attack)\b/i.test(prose)
   if (!save && !isAttack) return null
 
   const conditions: string[] = []
   let choices: string[] | undefined
   let optionsWithConditions = 0
+  // Whether a condition lands in a sentence before any save is named: the save
+  // that follows is the one that ends it (Blinding Smite, Power Word Stun).
+  let saveNamed = false
+  let landsUnsaved = false
 
   for (const block of blocks) {
     let found = false
     for (const sentence of block.lines.join(' ').split(/(?<=[.!?])\s+/)) {
+      if (/\bsav(?:e|ing throw)\b/i.test(sentence)) saveNamed = true
       if (NEGATIVE_CLAUSE.test(sentence)) continue
       IMPOSITION.lastIndex = 0
       let match: RegExpExecArray | null
       while ((match = IMPOSITION.exec(sentence)) !== null) {
         const first = match[1].toLowerCase()
         found = true
+        if (!saveNamed) landsUnsaved = true
         if (!conditions.includes(first)) conditions.push(first)
         if (match[3]) {
           const conj = match[2].toLowerCase()
@@ -175,12 +268,148 @@ export function parseSpellConditions(note: string): SpellConditionSpec | null {
   // die) makes, so each is offered alone (Eyebite: Unconscious, Frightened or Poisoned).
   if (optionsWithConditions >= 2) choices = [...conditions]
 
+  const offered = { conditions, ...(choices && choices.length > 1 ? { choices } : {}) }
+  if (!isAttack && landsUnsaved) return { trigger: 'cast', save: null, halfOnSave: false, ...offered, ...strikeDamage(prose) }
   return {
     trigger: isAttack ? 'hit' : 'save',
     save,
-    halfOnSave: /\bhalf as much damage\b/i.test(prose),
-    conditions,
-    ...(choices && choices.length > 1 ? { choices } : {}),
+    halfOnSave: halvesOnSave(prose),
+    ...offered,
+    ...(isAttack ? {} : { ...damageTiming(prose), ...savePush(prose) }),
+  }
+}
+
+/**
+ * A smite that imposes no condition and asks no save as it is cast (MYDND-417):
+ * its damage simply lands. What it does later (Searing Smite's burning and the
+ * save that ends it) is the GM's. Read from the preamble alone, because extra
+ * damage under an option's label is one choice of several.
+ */
+function parseSmite(note: string): SpellConditionSpec | null {
+  const strike = strikeDamage(proseBlocks(note)[0].lines.join(' '))
+  return strike.damage ? { trigger: 'cast', save: null, halfOnSave: false, conditions: [], ...strike } : null
+}
+
+/**
+ * Spells whose note names a save and a condition, and which ask no one target
+ * for that save as they are cast (MYDND-415): the sleeper's comes in its dream,
+ * a spirit's or a wall's when a creature comes near, a tremor's or a storm's is
+ * every creature's for hundreds of feet. They roll their dice and touch no
+ * token, as Call Lightning does.
+ */
+const NO_CAST_SAVE: ReadonlySet<string> = new Set([
+  'conjureelemental',
+  'dream',
+  'earthquake',
+  'prismaticwall',
+  'stormofvengeance',
+])
+
+/**
+ * A bolt that leaps from its first target to others (MYDND-419), where it
+ * imposes no condition: each of them saves as the spell is cast, so the note's
+ * first save is theirs and no name is needed.
+ */
+function parseLeaping(note: string): SpellConditionSpec | null {
+  if (parseSpellTargets(note)?.near?.of !== 'first') return null
+  const prose = stripFrontmatter(note)
+  const save = saveIn(prose)
+  return save ? { trigger: 'save', save, halfOnSave: halvesOnSave(prose), conditions: [] } : null
+}
+
+/**
+ * An illusion in one creature's mind (Phantasmal Force, MYDND-440): "no larger
+ * than a 10-foot Cube and that is perceivable only to the target". The size is
+ * the illusion's, so `parseSpellArea` reads no area in it.
+ */
+export const isPhantasm = (prose: string): boolean => /\bno\s+larger\s+than\s+a\s+\d+-foot\s+cube\b[^.]*\bperceivable\s+only\s+to\s+the\s+target\b/i.test(prose)
+
+/** Its one target saves as it is cast, and what the illusion deals comes on the caster's turns. */
+function parsePhantasm(note: string): SpellConditionSpec | null {
+  const prose = stripFrontmatter(note)
+  const save = isPhantasm(prose) ? saveIn(prose) : null
+  return save ? { trigger: 'save', save, halfOnSave: false, conditions: [], damage: 'later' } : null
+}
+
+/**
+ * What casting `spell` asks and imposes on each target, or null where nothing is
+ * resolved on one. Only a save has several targets here: a spell that rolls to
+ * hit counts its attacks (`attackCount`).
+ */
+export function spellCastSpec(note: string, spell: string): SpellConditionSpec | null {
+  if (NO_CAST_SAVE.has(compact(spell))) return null
+  const spec = parseSpellConditions(note) ?? parseSpellSave(note, spell) ?? parsePhantasm(note) ?? parseLeaping(note) ?? parseSmite(note)
+  const targets = spec?.trigger === 'save' && spec.save ? parseSpellTargets(note) : null
+  return spec && targets ? { ...spec, targets } : spec
+}
+
+/**
+ * Spells that make their one target save as they are cast, and impose no
+ * standard condition. Each was read in its Lore note before it went in; what
+ * else a failure does (Harm's lower maximum, Phantasmal Killer's later saves) is
+ * the GM's to apply.
+ */
+const SAVE_SPELLS: ReadonlySet<string> = new Set([
+  // The 2024 PHB: no damage on a success, then half.
+  'disintegrate',
+  'mindsliver',
+  'sacredflame',
+  'tollthedead',
+  'viciousmockery',
+  'befuddlement',
+  'blight',
+  'dissonantwhispers',
+  'fingerofdeath',
+  'harm',
+  'hellishrebuke',
+  'inflictwounds',
+  'mindspike',
+  'phantasmalkiller',
+  // Its failure loses the target's spell, which nothing here holds: said, for the GM to apply (MYDND-409).
+  'counterspell',
+  // Its failure is Disadvantage on Strength and -1d8 damage: rolled and said, for the GM to apply.
+  'rayofenfeeblement',
+  // Other books.
+  'antagonize',
+  'frostbite',
+  'immolation',
+  'infestation',
+  // Pulled on the failed save, and hurt only if that ends beside the caster (`spellPull`).
+  'lightninglure',
+  'negativeenergyflood',
+  'timeravage',
+  'wardaway',
+  ...BOOK_SAVE_SPELLS,
+])
+
+/** Toll the Dead: "If the target is missing any of its Hit Points, it instead takes 1d12". */
+const WOUNDED_DIE = /\bmissing any of its hit points, it instead takes \d+d(\d+)/i
+
+/** The same number of dice, of the size a wounded target takes: `2d8+4` is `2d12+4`. */
+export const woundedFormula = (formula: string, die: number): string =>
+  formula.replace(/(\d+)d\d+/i, (_, count: string) => `${count}d${die}`)
+
+/**
+ * The save a single-target spell with no condition asks for (MYDND-398), or null.
+ * `parseSpellConditions` finds the rest, by the condition they impose.
+ *
+ * Which spells is a table, because a save in the prose does not say who makes
+ * it or when: Wall of Fire, Cordon of Arrows and Searing Smite name one too. The
+ * ability and the half are the note's. A note that makes a spell attack (Inflict
+ * Wounds before 2024) has no save to roll.
+ */
+export function parseSpellSave(note: string, spell: string): SpellConditionSpec | null {
+  if (!SAVE_SPELLS.has(compact(spell))) return null
+  const prose = stripFrontmatter(note)
+  const save = saveIn(prose)
+  if (!save || /\bspell attack\b/i.test(prose)) return null
+  const wounded = WOUNDED_DIE.exec(prose)
+  return {
+    trigger: 'save',
+    save,
+    halfOnSave: halvesOnSave(prose),
+    conditions: [],
+    ...(wounded ? { woundedDie: Number(wounded[1]) } : {}),
   }
 }
 

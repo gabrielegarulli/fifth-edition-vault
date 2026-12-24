@@ -6,10 +6,12 @@ import {
   attackCount,
   criticalFormula,
   fireShots,
+  perPart,
   verdict,
   VOLLEY_STAGGER_MS,
   volleySummary,
   type Shot,
+  type Strike,
 } from './attack'
 import { missPoint } from './beam'
 
@@ -42,9 +44,9 @@ describe('how many attacks a cast makes', () => {
     }
   })
 
-  // Magic Missile never rolls to hit; the other two are saving throws.
+  // Magic Missile never rolls to hit; the others are saving throws, two of them since 2024.
   it('gives none to a spell that does not roll to hit', () => {
-    for (const spell of ['Magic Missile', 'Disintegrate', 'Chain Lightning', 'Fireball']) {
+    for (const spell of ['Magic Missile', 'Disintegrate', 'Chain Lightning', 'Fireball', 'Inflict Wounds', 'Ray of Enfeeblement']) {
       expect(attackCount(spell, 6, 20)).toBeNull()
     }
   })
@@ -112,6 +114,27 @@ describe('a critical', () => {
   })
 })
 
+// MYDND-438: Heavy Armor Master is about an attack's hit, so a strike says it is one.
+describe('a hit a character reduces', () => {
+  it('reaches it as an attack, and the summary says what came off', async () => {
+    const seen: (readonly Strike[])[] = []
+    const volley = await fireShots({
+      spell: 'Longsword',
+      shots: [{ id: 'b', label: 'Brunhild', ac: 10 }],
+      damage: [{ formula: '1d8+3', type: 'slashing' }],
+      attack: () => Promise.resolve({ total: 20, modifier: 5 }),
+      rollDamage: () => Promise.resolve({ total: 10 }),
+      play: () => undefined,
+      hurt: (_, strikes) => {
+        seen.push(strikes)
+        return Promise.resolve({ parts: [{ dealt: 7, defence: null, reduced: 3 }], current: 33, max: 40 })
+      },
+    })
+    expect(seen).toEqual([[{ parts: [{ amount: 10, type: 'slashing' }], critical: false, attack: true }]])
+    expect(volleySummary('Longsword', volley)).toBe('Longsword: hit, 7 damage. Damage to Brunhild reduced by 3. Brunhild 33 of 40 HP')
+  })
+})
+
 describe('firing a cast', () => {
   const ARCHMAGE: Shot = { id: 'a', label: 'Archmage', ac: 17 }
 
@@ -135,7 +158,7 @@ describe('firing a cast', () => {
           return Promise.resolve({ total: 6 })
         },
         play: (id, miss) => void steps.push(`${miss ? 'wide of' : 'hit'} ${id}`),
-        hurt: (_, amount) => Promise.resolve({ dealt: amount, defence: null, current: 170 - amount, max: 170 }),
+        hurt: perPart((_, amount) => Promise.resolve({ dealt: amount, defence: null, current: 170 - amount, max: 170 })),
       }),
     }
   }
@@ -178,7 +201,7 @@ describe('firing a cast', () => {
       attack: slow,
       rollDamage: slow,
       play: () => {},
-      hurt: () => Promise.resolve(null),
+      hurt: perPart(() => Promise.resolve(null)),
     })
     expect(most).toBe(1)
   })
@@ -207,10 +230,10 @@ describe('firing a cast', () => {
         },
         rollDamage: () => Promise.resolve({ total: 6 }),
         play: () => {},
-        hurt: () => {
+        hurt: perPart(() => {
           order.push('hurt')
           return Promise.resolve(null)
-        },
+        }),
         push: id => {
           order.push('push')
           pushed.push(id)
@@ -265,7 +288,7 @@ describe('firing a cast', () => {
         attack: () => Promise.resolve({ total: 20, modifier: 5 }),
         rollDamage: () => Promise.resolve(null),
         play: () => {},
-        hurt: () => Promise.resolve(null),
+        hurt: perPart(() => Promise.resolve(null)),
         push: () => null,
       })
       expect(volley.pushes).toEqual({})
@@ -300,10 +323,10 @@ describe('firing a cast', () => {
           steps.push(miss ? 'wide' : 'beam')
           return miss && !holdMisses ? undefined : new Promise<void>(arrived => arrivals.push(arrived))
         },
-        hurt: () => {
+        hurt: perPart(() => {
           steps.push('hurt')
           return Promise.resolve(null)
-        },
+        }),
         push: () => {
           steps.push('push')
           return { feet: 10, stop: null }
@@ -331,10 +354,10 @@ describe('firing a cast', () => {
           steps.push(miss ? 'wide' : 'beam')
           return settle(miss)
         },
-        hurt: () => {
+        hurt: perPart(() => {
           steps.push('hurt')
           return Promise.resolve(null)
-        },
+        }),
         push: () => {
           steps.push('push')
           return { feet: 10, stop: null }
@@ -441,10 +464,10 @@ describe('firing a cast', () => {
           steps.push(miss ? 'wide' : 'beam')
           return new Promise<void>(arrived => arrivals.push(arrived))
         },
-        hurt: () => {
+        hurt: perPart(() => {
           steps.push('hurt')
           return Promise.resolve(null)
-        },
+        }),
         push: () => {
           steps.push('push')
           return { feet: 10, stop: null }
@@ -498,10 +521,10 @@ describe('firing a cast', () => {
           steps.push(miss ? 'wide' : 'beam')
           return new Promise<void>(arrived => arrivals.push(arrived))
         },
-        hurt: () => {
+        hurt: perPart(() => {
           steps.push('hurt')
           return Promise.resolve({ dealt: 7, defence: null, current: 163, max: 170 })
-        },
+        }),
         react: hit => {
           if (hit.total >= hit.ac + 5) return Promise.resolve(null)
           steps.push('prompt')
@@ -544,7 +567,7 @@ describe('firing a cast', () => {
         play: () => {
           launchedAt.push(clock)
         },
-        hurt: () => Promise.resolve(null),
+        hurt: perPart(() => Promise.resolve(null)),
         staggerMs: VOLLEY_STAGGER_MS,
         now: () => clock,
         wait: ms => {
@@ -575,7 +598,7 @@ describe('firing a cast', () => {
         play: () => {
           slowLaunched.push(clock)
         },
-        hurt: () => Promise.resolve(null),
+        hurt: perPart(() => Promise.resolve(null)),
         staggerMs: VOLLEY_STAGGER_MS,
         now: () => clock,
         wait: ms => {
@@ -598,10 +621,10 @@ describe('firing a cast', () => {
         attack: () => Promise.resolve({ total: 20, modifier: 5 }),
         rollDamage: () => Promise.resolve({ total: 5 }),
         play: () => {},
-        hurt: () => {
+        hurt: perPart(() => {
           order.push('hurt')
           return Promise.resolve({ dealt: 5, defence: null, current: 2, max: 12 })
-        },
+        }),
         push: () => {
           order.push('push')
           return { feet: 10, stop: null }
@@ -654,7 +677,7 @@ describe('firing a cast', () => {
       attack: () => Promise.resolve(null),
       rollDamage: () => Promise.resolve(null),
       play: id => void played.push(id),
-      hurt: () => Promise.resolve(null),
+      hurt: perPart(() => Promise.resolve(null)),
     })
     expect(played).toEqual([])
     expect(volley).toMatchObject({ hits: 0, misses: 0 })
@@ -708,7 +731,7 @@ describe('a weapon at a token (MYDND-319)', () => {
         return Promise.resolve({ total: 9 })
       },
       play: () => {},
-      hurt: () => Promise.resolve(null),
+      hurt: perPart(() => Promise.resolve(null)),
     })
     expect(volley.criticals).toBe(1)
     expect(rolled).toEqual(['2d8+3'])
@@ -733,10 +756,10 @@ describe('a weapon at a token (MYDND-319)', () => {
         return Promise.resolve({ total: formula === '2d6' ? 7 : 8 })
       },
       play: () => {},
-      hurt: (_, amount, type) => {
+      hurt: perPart((_, amount, type) => {
         hurt.push([amount, type])
         return Promise.resolve({ dealt: type === 'fire' ? 3 : amount, defence: type === 'fire' ? 'resistant' : null, current: 4, max: 15 })
-      },
+      }),
     })
     expect(labels).toEqual(['Flame Tongue damage', 'Flame Tongue extra damage'])
     expect(hurt).toEqual([
@@ -755,7 +778,7 @@ describe('a weapon at a token (MYDND-319)', () => {
       attack: () => Promise.resolve({ total: 15, modifier: 5 }),
       rollDamage: () => Promise.resolve(null),
       play: () => {},
-      hurt: () => Promise.resolve(null),
+      hurt: perPart(() => Promise.resolve(null)),
       push: () => ({ feet: 10, stop: null }),
       pull: true,
     })
@@ -788,10 +811,10 @@ describe('reaction-AC prompt before damage (MYDND-324)', () => {
       play: (_, miss) => {
         events.push(miss ? 'play:miss' : 'play:hit')
       },
-      hurt: () => {
+      hurt: perPart(() => {
         events.push('hurt')
         return Promise.resolve({ dealt: 8, defence: null, current: 162, max: 170 })
-      },
+      }),
       push: () => {
         events.push('push')
         return { feet: 10, stop: null }
@@ -828,10 +851,10 @@ describe('reaction-AC prompt before damage (MYDND-324)', () => {
       play: (_, miss) => {
         events.push(miss ? 'play:miss' : 'play:hit')
       },
-      hurt: () => {
+      hurt: perPart(() => {
         events.push('hurt')
         return Promise.resolve({ dealt: 9, defence: null, current: 161, max: 170 })
-      },
+      }),
       push: () => {
         events.push('push')
         return { feet: 10, stop: null }
@@ -860,7 +883,7 @@ describe('reaction-AC prompt before damage (MYDND-324)', () => {
       attack: () => Promise.resolve({ total: 26, modifier: 6 }), // natural 20
       rollDamage: () => Promise.resolve({ total: 10 }),
       play: () => {},
-      hurt: () => Promise.resolve({ dealt: 10, defence: null, current: 160, max: 170 }),
+      hurt: perPart(() => Promise.resolve({ dealt: 10, defence: null, current: 160, max: 170 })),
       react,
     })
     const unjudged = await fireShots({
@@ -870,7 +893,7 @@ describe('reaction-AC prompt before damage (MYDND-324)', () => {
       attack: () => Promise.resolve({ total: 15, modifier: 5 }),
       rollDamage: () => Promise.resolve({ total: 6 }),
       play: () => {},
-      hurt: () => Promise.resolve(null),
+      hurt: perPart(() => Promise.resolve(null)),
       react,
     })
     expect(prompts).toBe(0)
@@ -893,7 +916,7 @@ describe('reaction-AC prompt before damage (MYDND-324)', () => {
       attack: () => Promise.resolve(rolls[i++]),
       rollDamage: () => Promise.resolve({ total: 7 }),
       play: () => {},
-      hurt: () => Promise.resolve({ dealt: 7, defence: null, current: 163, max: 170 }),
+      hurt: perPart(() => Promise.resolve({ dealt: 7, defence: null, current: 163, max: 170 })),
       react: () => {
         prompts += 1
         return Promise.resolve({ accepted: true, name: 'Shield', bonus: 5, untilNextTurn: true })
@@ -922,7 +945,7 @@ describe('reaction-AC prompt before damage (MYDND-324)', () => {
       attack: () => Promise.resolve(rolls[i++]),
       rollDamage: () => Promise.resolve({ total: 8 }),
       play: () => {},
-      hurt: () => Promise.resolve({ dealt: 8, defence: null, current: 44, max: 52 }),
+      hurt: perPart(() => Promise.resolve({ dealt: 8, defence: null, current: 44, max: 52 })),
       react: () => {
         prompts += 1
         return Promise.resolve({ accepted: true, name: 'Parry', bonus: 2, untilNextTurn: false })
@@ -947,7 +970,7 @@ describe('reaction-AC prompt before damage (MYDND-324)', () => {
       attack: () => Promise.resolve(rolls[i++]),
       rollDamage: () => Promise.resolve({ total: 6 }),
       play: () => {},
-      hurt: () => Promise.resolve({ dealt: 6, defence: null, current: 164, max: 170 }),
+      hurt: perPart(() => Promise.resolve({ dealt: 6, defence: null, current: 164, max: 170 })),
       react: hit => {
         seenTotals.push(hit.total)
         if (hit.total >= hit.ac + 5) return Promise.resolve(null)
@@ -957,5 +980,42 @@ describe('reaction-AC prompt before damage (MYDND-324)', () => {
     expect(seenTotals).toEqual([24, 19])
     expect(volley.hits).toBe(1)
     expect(volley.misses).toBe(1)
+  })
+})
+
+describe('cover on an attack (MYDND-409)', () => {
+  const fire = (cover: 'half' | 'three-quarters' | null, ac: number | null, react?: Parameters<typeof fireShots>[0]['react']) =>
+    fireShots({
+      spell: 'Fire Bolt',
+      shots: [{ id: 'g', label: 'Goblin', ac, cover }],
+      damage: [],
+      attack: async () => ({ total: 16, modifier: 5 }),
+      rollDamage: async () => null,
+      play: () => undefined,
+      hurt: async () => null,
+      react,
+    })
+
+  it('adds to the AC the roll is judged by, and says so', async () => {
+    expect(await fire(null, 15)).toMatchObject({ hits: 1 })
+    const covered = await fire('half', 15)
+    expect(covered).toMatchObject({ hits: 0, misses: 1 })
+    expect(volleySummary('Fire Bolt', covered)).toBe('Fire Bolt: missed. Goblin had Half Cover (AC 17)')
+    expect(await fire('half', 14)).toMatchObject({ hits: 1 })
+  })
+
+  it('leaves a target with no AC to read unjudged', async () => {
+    const volley = await fire('three-quarters', null)
+    expect(volley).toMatchObject({ unjudged: 1 })
+    expect(volley.covered).toBeUndefined()
+  })
+
+  it('hands a reaction the AC with the cover on it', async () => {
+    const seen: number[] = []
+    await fire('half', 14, async hit => {
+      seen.push(hit.ac)
+      return null
+    })
+    expect(seen).toEqual([16])
   })
 })

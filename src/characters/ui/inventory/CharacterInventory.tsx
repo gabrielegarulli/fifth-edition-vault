@@ -1,16 +1,18 @@
 import { useMemo, useState } from 'react'
 
 import { useCompendium } from '../../../compendium/host'
-import { type RosterEntry, pouchGp, sortDdbItems, splitBag, hydrateRow, itemDataSource } from '../../../characterModel'
+import { type RosterEntry, type WeighedCatalogs, pouchGp, sortDdbItems, splitBag, hydrateRow, itemDataSource } from '../../../characterModel'
 import type { ItemRow, MagicItemRow } from '../../../compendium'
 import { nameKey } from '../../../platform'
-import { useActiveCampaign, useCatalogRows, useVaultGeneration } from '../../../platform/host'
+import { useCatalogRows, useVaultGeneration } from '../../../platform/host'
 import { useInventory } from '../hooks/useInventory'
 import { AddItemForm, CoinsForm, TransferForm } from './forms'
 
 import { type Tab, type Form, SECTION_TITLE } from './shared'
 import { Rows } from './rows'
 import { Loadout } from './loadout'
+import { CarriedWeight } from './carrying'
+import { useActiveCampaign } from '../../../campaign/host'
 
 /**
  * A character's inventory — the-vault's sheet tabs, in a pane (MYDND-37).
@@ -120,6 +122,10 @@ export function CharacterInventory({ entry, roster }: CharacterInventoryProps) {
         </p>
       ) : null}
 
+      {campaign?.carryingCapacity ? (
+        <CarriedWeight entry={entry} items={inventory.items} catalogs={weighed(catalogs)} generation={generation} />
+      ) : null}
+
       {form?.kind === 'add' ? (
         <AddItemForm
           characterPath={entry.path}
@@ -178,6 +184,12 @@ export function CharacterInventory({ entry, roster }: CharacterInventoryProps) {
     </div>
   )
 }
+
+/** The catalogs by id alone, a row that stores its item's name as the id found by it, as `hydrateRow` finds it. */
+const weighed = ({ items, magicItems }: Pick<ReturnType<typeof lookup>, 'items' | 'magicItems'>): WeighedCatalogs => ({
+  items: { byId: id => items.byId(id) ?? items.byName(id) },
+  magicItems: { byId: id => magicItems.byId(id) ?? magicItems.byName(id) },
+})
 
 // ---------------------------------------------------------------------------
 // The three lists

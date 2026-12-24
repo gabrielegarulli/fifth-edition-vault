@@ -119,14 +119,19 @@ export function isActivated(effect) {
  * is what every row authored before this ticket looks like — and is exactly the
  * key `vault_state.activeFeatures` already holds, so the old state keeps working.
  *
+ * A second copy of a repeatable feat carries a `copyKey`, the `featureChoices`
+ * key it was taken under (MYDND-397), and ends its key with it. The first copy
+ * has none, so every key already saved still names it.
+ *
  * @param {Effect | null | undefined} effect
  * @returns {string|null} null when the effect names no source at all
  */
 export function effectKey(effect) {
   const { sourceFeatureId, sourceKind, benefitKey } = readEnvelope(effect)
   if (!sourceFeatureId) return null
-  if (!benefitKey) return sourceFeatureId
-  return `${sourceKind ?? 'feature'}:${sourceFeatureId}:${benefitKey}`
+  const copy = effect?.copyKey ? `:${effect.copyKey}` : ''
+  if (!benefitKey) return `${sourceFeatureId}${copy}`
+  return `${sourceKind ?? 'feature'}:${sourceFeatureId}:${benefitKey}${copy}`
 }
 
 /**
@@ -216,6 +221,9 @@ export const AMOUNT_KINDS = Object.freeze([
 // expressions — the same reason `AMOUNT_KINDS` is an enum rather than a parser.
 //
 //   feat_choice  the ability this feat raised — Ruling 9's back-reference.
+//                `featToEffects` writes the player's pick in its place at the
+//                bake (MYDND-397), each copy of the feat its own, so it is only
+//                met here in the catalog or on a feat still waiting for a pick.
 //   attack       the ability the *attack being rolled* used, which is not a
 //                property of the character at all: a Finesse weapon takes the
 //                better of STR and DEX, so one dagger answers 'str' for the

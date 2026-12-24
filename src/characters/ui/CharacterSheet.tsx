@@ -60,7 +60,7 @@ export {
   ABILITIES_ONE_ROW,
   ABILITIES_THREE_COLUMNS,
   ABILITIES_TWO_COLUMNS,
-  ATTACK,
+  spellAttackTarget,
   Avatar,
   Block,
   LABEL,
@@ -77,7 +77,6 @@ export {
 } from './sheet/primitives'
 export {
   ActionList,
-  MASTERY_CUE,
   SpellList,
   attackTraits,
   critTraits,
@@ -230,7 +229,7 @@ export function SkillList({ sheet, width }: { sheet: Sheet; width: number }) {
               label={s.name}
               character={character}
               rollType="check"
-              target={{ kind: 'check', ability: (s.ability ?? '').toUpperCase(), skill: s.name }}
+              target={{ kind: 'check', ability: (s.ability ?? '').toUpperCase(), skill: s.name, proficient: kind !== 'none' }}
               what={`${s.name} checks`}
             />
           </div>

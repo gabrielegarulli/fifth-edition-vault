@@ -41,9 +41,23 @@ export interface Vitals {
    * up raises the maximum and must not cost the character a slot.
    */
   spellSlotsUsed: Record<string, number>
+  /**
+   * Pact Magic slots spent (MYDND-401), apart from the others because a Short
+   * Rest gives back only these. One number: see `PactSlots`. Written as
+   * `pact_slots_used` only while above 0.
+   */
+  pactSlotsUsed: number
   /** Free casts spent, keyed by the sheet's `free_cast_spells[].key` — `vault_state.featureUsesUsed`. */
   featureUsesUsed: Record<string, number>
   deathSaves: DeathSaves
+  /**
+   * Killed outright by damage (MYDND-396): at 0 hit points, damage of at least
+   * the maximum; or, dropping to 0, a remainder of at least the maximum —
+   * massive damage. **Its own key, not three failures**, so the sheet can say
+   * which it was. Written as `instant_death: true` only while true; healing, a
+   * long rest and clearing the death saves drop it.
+   */
+  instantDeath: boolean
   /** Experience points. `null` when the table does not track XP. */
   xp: number | null
   /** Keys of activated effects currently switched on — `vault_state`'s own. */
@@ -168,8 +182,10 @@ export const EMPTY_VITALS: Readonly<Vitals> = Object.freeze({
   temp: 0,
   hitDiceSpent: Object.freeze({}) as Record<string, number>,
   spellSlotsUsed: Object.freeze({}) as Record<string, number>,
+  pactSlotsUsed: 0,
   featureUsesUsed: Object.freeze({}) as Record<string, number>,
   deathSaves: Object.freeze({ successes: 0, failures: 0 }),
+  instantDeath: false,
   xp: null,
   activeEffects: Object.freeze([]) as unknown as string[],
   feats: Object.freeze([]) as unknown as string[],
@@ -280,6 +296,7 @@ export function parseVitals(text: string | null | undefined): Vitals {
     temp: nonNegative(hp.temp),
     hitDiceSpent: countMap(raw.hit_dice_spent),
     spellSlotsUsed: countMap(raw.spell_slots_used),
+    pactSlotsUsed: nonNegative(raw.pact_slots_used),
     featureUsesUsed: countMap(raw.feature_uses_used),
     deathSaves: {
       // Three is the whole rule; a fourth success or failure is not a bigger
@@ -287,6 +304,9 @@ export function parseVitals(text: string | null | undefined): Vitals {
       successes: Math.min(3, nonNegative(saves.successes)),
       failures: Math.min(3, nonNegative(saves.failures)),
     },
+    // Only a literal `true`, as `heroic_inspiration`: a hand-typed `no` is a
+    // string, and truthiness would kill the character.
+    instantDeath: raw.instant_death === true,
     xp: Number.isFinite(xpRaw) && raw.xp !== null && raw.xp !== undefined ? Math.max(0, Math.floor(xpRaw)) : null,
     activeEffects: stringList(raw.active_effects),
     feats: stringList(raw.feats),
@@ -318,10 +338,12 @@ export function serialiseVitals(vitals: Vitals, updatedAt: string): Record<strin
   }
   if (Object.keys(vitals.hitDiceSpent).length > 0) out.hit_dice_spent = { ...vitals.hitDiceSpent }
   if (Object.keys(vitals.spellSlotsUsed).length > 0) out.spell_slots_used = { ...vitals.spellSlotsUsed }
+  if (vitals.pactSlotsUsed > 0) out.pact_slots_used = vitals.pactSlotsUsed
   if (Object.keys(vitals.featureUsesUsed).length > 0) out.feature_uses_used = { ...vitals.featureUsesUsed }
   if (vitals.deathSaves.successes > 0 || vitals.deathSaves.failures > 0) {
     out.death_saves = { successes: vitals.deathSaves.successes, failures: vitals.deathSaves.failures }
   }
+  if (vitals.instantDeath) out.instant_death = true
   if (vitals.xp !== null) out.xp = vitals.xp
   if (vitals.activeEffects.length > 0) out.active_effects = [...vitals.activeEffects]
   if (vitals.feats.length > 0) out.feats = [...vitals.feats]

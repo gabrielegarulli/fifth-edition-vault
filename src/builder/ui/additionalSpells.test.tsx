@@ -98,6 +98,7 @@ function step(clsId: string, fence: ClassFence, subId: string, sub: SubclassFenc
     feats: [],
     featData: [],
     scores: {},
+    featOffers: () => ({ unmet: () => null, taken: new Set(), stylable: () => true, level, training: null }),
     skillSources: {},
     masteryCount: 0,
     masteryWeapons: [],

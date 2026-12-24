@@ -72,7 +72,7 @@ describe('createVitals', () => {
     await store.mutate('characters/Gibbs.md', v => takeDamage(v, 40, 6))
     expect(vault.writes).toEqual(['characters/Gibbs.md'])
 
-    await store.mutate('characters/Gibbs.md', v => heal(v, 2))
+    await store.mutate('characters/Gibbs.md', v => heal(v, 40, 2))
     expect(vault.writes).toHaveLength(2)
     expect((await store.read('characters/Gibbs.md')).damage).toBe(4)
   })
@@ -132,7 +132,7 @@ describe('spendItem', () => {
     await store.mutate('characters/Gibbs.md', v => takeDamage(v, 40, 10))
     vault.writes.length = 0
 
-    expect(await store.spendItem('characters/Gibbs.md', 'inv-1', { quantity: 1 }, v => heal(v, 7))).toBe(true)
+    expect(await store.spendItem('characters/Gibbs.md', 'inv-1', { quantity: 1 }, v => heal(v, 40, 7))).toBe(true)
     expect(vault.writes).toEqual(['characters/Gibbs.md'])
     expect(vault.files.get('characters/Gibbs.md')).toContain('quantity: 1')
     expect((await store.read('characters/Gibbs.md')).damage).toBe(3)

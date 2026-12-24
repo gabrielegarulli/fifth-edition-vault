@@ -1,6 +1,7 @@
 // Pinned reaction prompt for Shield and reaction-AC effects (MYDND-324).
 // Mirrors `InterventionPrompt`: at most one pending prompt per sheet, holding
-// `fireShots` open until the GM accepts a reaction or lets the hit land.
+// `fireShots` open until the GM accepts a reaction or lets the hit land. A
+// Counterspell asks in the same place, before the cast is paid for (MYDND-409).
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
@@ -18,17 +19,31 @@ export interface ReactionRequest {
 
 export type AskReaction = (request: ReactionRequest) => Promise<AcReaction | null>
 
-interface PendingReaction extends ReactionRequest {
-  accept: (reaction: AcReaction) => void
-  decline: () => void
+export interface CounterspellRequest {
+  /** Who would cast it, as the map names them. */
+  label: string
+  caster: string
+  spell: string
+  feet: number
+  dc: number | null
+  /** How often it can, as its statblock writes it. */
+  usage: string | null
 }
+
+/** Answers whether it is cast. */
+export type AskCounterspell = (request: CounterspellRequest) => Promise<boolean>
+
+type PendingReaction =
+  | (ReactionRequest & { kind: 'ac'; accept: (reaction: AcReaction) => void; decline: () => void })
+  | (CounterspellRequest & { kind: 'counterspell'; accept: () => void; decline: () => void })
 
 interface ReactionHost {
   pending: PendingReaction | null
   askReaction: AskReaction | null
+  askCounterspell: AskCounterspell | null
 }
 
-const NO_HOST: ReactionHost = { pending: null, askReaction: null }
+const NO_HOST: ReactionHost = { pending: null, askReaction: null, askCounterspell: null }
 const ReactionContext = createContext<ReactionHost>(NO_HOST)
 
 /**
@@ -38,35 +53,49 @@ const ReactionContext = createContext<ReactionHost>(NO_HOST)
  */
 export function ReactionProvider({ children }: { children: ReactNode }) {
   const [pending, setPending] = useState<PendingReaction | null>(null)
-  const resolveRef = useRef<((choice: AcReaction | null) => void) | null>(null)
+  const declineRef = useRef<(() => void) | null>(null)
 
-  const settle = useCallback((choice: AcReaction | null) => {
-    const finish = resolveRef.current
-    resolveRef.current = null
-    setPending(null)
-    finish?.(choice)
-  }, [])
-
-  // Unmounting mid-prompt declines cleanly so an in-flight volley never hangs.
-  useEffect(() => () => settle(null), [settle])
-
-  const askReaction = useCallback<AskReaction>(
-    request => {
+  /** Puts one prompt up and answers what is chosen on it, or `declined`. */
+  const ask = useCallback(
+    <T,>(declined: T, prompt: (answer: (choice: T) => void) => PendingReaction): Promise<T> => {
       // Only one prompt at a time: any earlier unanswered prompt declines cleanly.
-      settle(null)
-      return new Promise<AcReaction | null>(resolve => {
-        resolveRef.current = resolve
-        setPending({
-          ...request,
-          accept: reaction => settle(reaction),
-          decline: () => settle(null),
-        })
+      declineRef.current?.()
+      return new Promise<T>(resolve => {
+        const answer = (choice: T): void => {
+          declineRef.current = null
+          setPending(null)
+          resolve(choice)
+        }
+        declineRef.current = () => answer(declined)
+        setPending(prompt(answer))
       })
     },
-    [settle],
+    [],
   )
 
-  const value = useMemo<ReactionHost>(() => ({ pending, askReaction }), [pending, askReaction])
+  // Unmounting mid-prompt declines cleanly so an in-flight volley never hangs.
+  useEffect(() => () => declineRef.current?.(), [])
+
+  const askReaction = useCallback<AskReaction>(
+    request =>
+      ask<AcReaction | null>(null, answer => ({ ...request, kind: 'ac', accept: answer, decline: () => answer(null) })),
+    [ask],
+  )
+  const askCounterspell = useCallback<AskCounterspell>(
+    request =>
+      ask<boolean>(false, answer => ({
+        ...request,
+        kind: 'counterspell',
+        accept: () => answer(true),
+        decline: () => answer(false),
+      })),
+    [ask],
+  )
+
+  const value = useMemo<ReactionHost>(
+    () => ({ pending, askReaction, askCounterspell }),
+    [pending, askReaction, askCounterspell],
+  )
   return <ReactionContext.Provider value={value}>{children}</ReactionContext.Provider>
 }
 
@@ -130,11 +159,34 @@ export function makeReactionCheck({
 /**
  * Pinned reaction prompt rendered in `PlayStrip` beside `InterventionPrompt`.
  * Shows the target, attack total vs AC, and one button per eligible reaction
- * plus "Let it hit".
+ * plus "Let it hit"; or who could counter the spell being cast, and whether
+ * they do.
  */
 export function ReactionPrompt() {
   const { pending } = useReactionHost()
   if (!pending) return null
+
+  if (pending.kind === 'counterspell') {
+    const { label, caster, spell, feet, dc, usage } = pending
+    return (
+      <div role="alert" aria-label="Reaction prompt" className="panel-container flex flex-col gap-2 border-obs-blue p-3">
+        <div className="flex flex-wrap items-baseline gap-2">
+          <span className="badge text-obs-blue">Reaction</span>
+          <span className="text-smaller font-medium text-normal">
+            <strong>{label}</strong> is within {feet} ft and can counter {caster}’s {spell}
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button type="button" className="btn-ui-primary" onClick={pending.accept}>
+            Use Counterspell ({dc === null ? 'no DC in its note' : `DC ${dc} CON`}){usage ? ` · ${usage}` : ''}
+          </button>
+          <button type="button" className="btn-ui-link" onClick={pending.decline}>
+            Let it be cast
+          </button>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div

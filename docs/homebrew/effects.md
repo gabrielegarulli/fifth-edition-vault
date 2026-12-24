@@ -36,7 +36,7 @@ These cover most of what homebrew grants. Abilities are `str`, `dex`, `con`,
 | `ability_score_bonus` | `ability`, `amount`, optional `max` | +`amount` to one ability, up to `max` (20 if left out) |
 | `ability_score_choice` | `options`, `amount`, optional `max` | +`amount` to one of the `options`, the player's choice |
 | `skill_proficiency` | `skill` | proficiency in a skill |
-| `saving_throw_proficiency` | `ability` | proficiency in a saving throw |
+| `saving_throw_proficiency` | `ability` | proficiency in a saving throw; in a feat, `feat_choice` is the ability the feat raised |
 | `weapon_proficiency` | `category`: `simple`, `martial` | proficiency with a category of weapons |
 | `armor_training` | `category`: `light`, `medium`, `heavy`, `shield` | training with a category of armour |
 | `resistance` | `value`: a damage type | Resistance to that damage |

@@ -2,6 +2,8 @@
 // Builder draft class selection, multiclassing, multiclass skill keys, and
 // ability prerequisites. Re-exported by name from `../builderDraft.js`.
 
+import { ABILITY_FULL_NAMES } from '../dnd5e.js'
+
 /**
  * @typedef {import('./scores.js').Draft} Draft
  */
@@ -9,9 +11,11 @@
 // PHB 2024 multiclass ability score prerequisites. Each entry is a list of
 // requirement groups; each group is a list of {ability, score} pairs that must
 // ALL be met — the class qualifies if ANY group is met. Classes absent from
-// this table (homebrew) skip prereq validation.
+// this table (homebrew) skip prereq validation. The Artificer's is in its own
+// 2024 printing.
 /** @type {Readonly<Record<string, readonly (readonly { ability: string, score: number }[])[]>>} */
 const MULTICLASS_PREREQS = {
+  Artificer: [[{ ability: 'int', score: 13 }]],
   Barbarian: [[{ ability: 'str', score: 13 }]],
   Bard: [[{ ability: 'cha', score: 13 }]],
   Cleric: [[{ ability: 'wis', score: 13 }]],
@@ -178,7 +182,28 @@ function withoutMulticlassSkills(draft, classId) {
  * @returns {boolean}
  */
 export function multiclassPrereqsMet(effectiveScores, className) {
-  const groups = MULTICLASS_PREREQS[className]
-  if (!groups) return true
-  return groups.some(group => group.every(({ ability, score }) => (effectiveScores?.[ability] ?? 0) >= score))
+  return multiclassPrereqsUnmet(effectiveScores, className) === null
+}
+
+/**
+ * What the scores lack for a class's prerequisite, in words (MYDND-402): "Strength
+ * 13 (you have 8) or Dexterity 13 (you have 12)". Only the scores that fall
+ * short: a Monk with Dexterity 16 is told of Wisdom alone. Null when met, and
+ * for a class this table does not know.
+ *
+ * @param {Readonly<Record<string, number | null | undefined>> | null | undefined} effectiveScores
+ * @param {string} className
+ * @returns {string | null}
+ */
+export function multiclassPrereqsUnmet(effectiveScores, className) {
+  const groups = MULTICLASS_PREREQS[className] ?? []
+  const short = groups.map(group => group.filter(({ ability, score }) => (effectiveScores?.[ability] ?? 0) < score))
+  if (short.length === 0 || short.some(group => group.length === 0)) return null
+  return short
+    .map(group =>
+      group
+        .map(({ ability, score }) => `${ABILITY_FULL_NAMES[ability] ?? ability} ${score} (you have ${effectiveScores?.[ability] ?? 0})`)
+        .join(' and '),
+    )
+    .join(' or ')
 }

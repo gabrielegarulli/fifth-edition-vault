@@ -15,7 +15,11 @@ export interface MonsterMarkdownData {
   subtype: string
   size: string
   ac: number | ''
+  /** An AC with no number (`11 + the spell's level`), for the statblock alone. */
+  acText: string
   hp: number | ''
+  /** Hit points with no number, for the statblock alone. */
+  hpText: string
   speed: number | ''
   /** Every speed as the statblock prints it, `30 ft., Fly 60 ft.`. */
   speedText: string
@@ -28,6 +32,7 @@ export interface MonsterMarkdownData {
   saves: Array<Record<string, number>>
   skills: Array<Record<string, number>>
   gear: string
+  vulnerabilities: string
   resistances: string
   immunities: string
   conditionImmunities: string
@@ -36,9 +41,13 @@ export interface MonsterMarkdownData {
   languages: string
   traits: MonsterEntry[]
   actions: MonsterEntry[]
+  bonusActions: MonsterEntry[]
+  reactionDescription?: string
   reactions: MonsterEntry[]
   legendaryDescription?: string
   legendaryActions: MonsterEntry[]
+  mythicDescription?: string
+  mythicActions: MonsterEntry[]
   legendary: boolean
   spellcasting: boolean
   tags: string[]
@@ -110,7 +119,9 @@ function statblockOf(data: MonsterMarkdownData): Record<string, unknown> {
     ...text('subtype', data.subtype),
     ...text('alignment', data.alignment),
     ...num('ac', data.ac),
+    ...text('ac', data.acText),
     ...num('hp', data.hp),
+    ...text('hp', data.hpText),
     ...text('hit_dice', data.hitDice),
     ...text('speed', data.speedText),
     ...text('initiative', data.initiative),
@@ -118,6 +129,7 @@ function statblockOf(data: MonsterMarkdownData): Record<string, unknown> {
     ...list('saves', data.saves),
     ...list('skillsaves', data.skills),
     ...text('gear', data.gear),
+    ...text('vulnerabilities', data.vulnerabilities),
     ...text('resistances', data.resistances),
     ...text('immunities', data.immunities),
     ...text('condition_immunities', data.conditionImmunities),
@@ -127,9 +139,13 @@ function statblockOf(data: MonsterMarkdownData): Record<string, unknown> {
     cr: data.cr,
     ...list('traits', entriesOf(data.traits)),
     ...list('actions', entriesOf(data.actions)),
+    ...list('bonus_actions', entriesOf(data.bonusActions)),
+    ...text('reaction_description', data.reactionDescription),
     ...list('reactions', entriesOf(data.reactions)),
     ...text('legendary_description', data.legendaryDescription),
     ...list('legendary_actions', entriesOf(data.legendaryActions)),
+    ...text('mythic_description', data.mythicDescription),
+    ...list('mythic_actions', entriesOf(data.mythicActions)),
   }
 }
 

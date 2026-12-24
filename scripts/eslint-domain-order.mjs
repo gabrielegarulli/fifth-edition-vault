@@ -20,6 +20,10 @@
 //   self    a file importing its own domain's index.ts or host.ts: a cycle
 //   split   index.ts re-exporting `ui/` or `obsidian/`, or host.ts the rest
 //   unknown a file in a folder under `src/` that is not in the order
+//   derive  a `src/derive/` module importing anything outside `src/derive/`:
+//           another domain, a package, `obsidian`, React (MYDND-383). The
+//           rules library is pure, and the bottom of the order, so it reads
+//           only itself. Its `*.test.js` are exempt, as every test is.
 //
 // `web/` sits above every domain. `src/main.ts` is `app`'s, as a host file.
 // Specifiers are relative or `@vault/derive` (the bottom domain), so the path
@@ -74,6 +78,7 @@ const order = {
       splitIndex: 'index.ts holds what is outside ui/ and obsidian/. Export {{path}} from host.ts.',
       splitHost: 'host.ts holds what ui/ and obsidian/ export. Export {{path}} from index.ts.',
       unknown: 'src/{{domain}}/ is not a domain. Add it to ORDER in scripts/domains.mjs, or move the file into one.',
+      derive: 'src/derive/ is the rules library: it imports only src/derive/, and \'{{spec}}\' is outside it. Pass what it needs in as an argument, or move the code out of derive (MYDND-383).',
     },
   },
   create(context) {
@@ -85,6 +90,14 @@ const order = {
     function check(node, spec) {
       if (typeof spec !== 'string') return
       if (!known) return
+      if (from.domain === 'derive') {
+        const inside = spec === '@vault/derive' || spec.startsWith('@vault/derive/') ||
+          (spec.startsWith('.') && place(path.resolve(path.dirname(context.filename), spec))?.domain === 'derive')
+        if (!inside) {
+          context.report({ node, messageId: 'derive', data: { spec } })
+          return
+        }
+      }
       if (!spec.startsWith('.')) {
         // `@vault/derive` is the bottom domain: anyone may read it.
         if (isPure(from.layer) && IMPURE.test(spec)) {

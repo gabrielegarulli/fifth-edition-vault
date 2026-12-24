@@ -6,9 +6,9 @@ import type { Compendium } from '../../compendium'
 import { CompendiumProvider } from '../../compendium/host'
 import { overlayNote, itemDataSource, type SheetRules } from '../../characterModel'
 import type { Sheet } from '../../characterModel'
-import { DEFAULT_CAMPAIGN_RULES } from '../../platform'
 import { ObsidianProvider } from '../../platform/host'
 import { CharacterSheet } from '../ui/CharacterSheet'
+import { DEFAULT_CAMPAIGN_RULES } from '../../campaign'
 
 /**
  * Draws a ` ```charsheet ` fence wherever Obsidian renders the note, with the

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { blankDraft, type BuilderDraft } from '../draft'
 
-import { scoreOverCapText, scoresOverCap } from './abilityScores'
+import { adjustedScore, judgedScores, multiclassProblems, scoreOverCapText, scoresOverCap } from './abilityScores'
 import type { FeatData } from './types'
 
 describe('an increase a score cannot take (MYDND-155, MYDND-181)', () => {
@@ -57,5 +57,59 @@ describe('an increase a score cannot take (MYDND-155, MYDND-181)', () => {
   it('leaves a base over 20 alone: a converted character arrives with its finals', () => {
     const draft = scored({ abilityScores: { str: 8, dex: 8, con: 22, int: 8, wis: 8, cha: 8 } })
     expect(scoresOverCap(draft, [])).toEqual([])
+  })
+})
+
+describe('the scores a prerequisite is judged on (MYDND-402)', () => {
+  const SET = { str: 15, dex: 8, con: 14, int: 12, wis: 10, cha: 13 }
+  const at = (abilityScores: BuilderDraft['abilityScores'], over: Partial<BuilderDraft> = {}): BuilderDraft => ({
+    ...blankDraft(),
+    abilityScores,
+    ...over,
+  })
+
+  it('are null until they are set', () => {
+    expect(judgedScores(at({ ...SET, cha: 0 }), [])).toBeNull()
+    expect(judgedScores(at({ str: 8, dex: 8, con: 8, int: 8, wis: 8, cha: 8 }), [])).toBeNull()
+    expect(judgedScores(at(SET), [])).toEqual(SET)
+  })
+
+  it('carry the modifier lines, and an override wins over them', () => {
+    const abilityAdjustments = [
+      { id: 'a', ability: 'int', value: 2, label: '' },
+      { id: 'b', ability: 'int', value: -1, label: '' },
+    ] as unknown as BuilderDraft['abilityAdjustments']
+    expect(adjustedScore(at(SET, { abilityAdjustments }), 'int', 12)).toBe(13)
+    expect(judgedScores(at(SET, { abilityAdjustments }), [])?.int).toBe(13)
+    expect(judgedScores(at(SET, { abilityAdjustments, abilityOverrides: { int: 19 } }), [])?.int).toBe(19)
+  })
+})
+
+describe('multiclassProblems (MYDND-402)', () => {
+  const SET = { str: 15, dex: 8, con: 14, int: 12, wis: 10, cha: 13 }
+  const draft = (...names: string[]): BuilderDraft => ({
+    ...blankDraft(),
+    abilityScores: SET,
+    classes: names.map(name => ({ ...blankDraft().classes[0], id: name.toLowerCase(), name, level: 1 })),
+  })
+
+  it('asks every class held, the first one included', () => {
+    expect(multiclassProblems(draft('Wizard', 'Fighter'), [])).toEqual([
+      { className: 'Wizard', text: 'Wizard: multiclass prerequisite not met. It needs Intelligence 13 (you have 12)' },
+    ])
+    expect(multiclassProblems(draft('Fighter', 'Wizard'), []).map(p => p.className)).toEqual(['Wizard'])
+  })
+
+  it('asks nothing of a single class until a second is being added', () => {
+    expect(multiclassProblems(draft('Wizard'), [])).toEqual([])
+    expect(multiclassProblems(draft('Wizard'), [], 'Rogue').map(p => p.className)).toEqual(['Wizard', 'Rogue'])
+  })
+
+  it('reads a 2014 class by its base name, and passes homebrew and unset scores', () => {
+    const weak = { ...draft('Paladin (2014)', 'Fighter'), abilityScores: { ...SET, cha: 10 } }
+    expect(multiclassProblems(weak, []).map(p => p.className)).toEqual(['Paladin (2014)'])
+    expect(multiclassProblems(draft('Tidecaller', 'Fighter'), [])).toEqual([])
+    const eights = { str: 8, dex: 8, con: 8, int: 8, wis: 8, cha: 8 }
+    expect(multiclassProblems({ ...draft('Wizard', 'Rogue'), abilityScores: eights }, [])).toEqual([])
   })
 })

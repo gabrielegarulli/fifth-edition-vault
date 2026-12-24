@@ -23,7 +23,7 @@ tags:
   - srd-5-2-1
 aliases:
   - Ring of Elemental Command (Fire)
-export_hash: sha256-366d1a9787ee
+export_hash: sha256-dd54e0669611
 ---
 
 # Ring of Elemental Command (Fire)
@@ -43,8 +43,6 @@ The Ring of Elemental Command (fire) is linked to the Elemental Plane of Fire. E
 
 ```vault-magic-item
 effects:
-  - type: resistance
-    value: fire
   - type: immunity
     value: fire
 ```

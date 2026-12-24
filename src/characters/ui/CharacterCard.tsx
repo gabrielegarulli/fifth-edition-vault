@@ -3,7 +3,7 @@
 
 import { Notice } from 'obsidian'
 
-import { formatRelativeTime, type RosterEntry, fmtMod, slotTable, isLocalId } from '../../characterModel'
+import { emptyVitals, formatRelativeTime, type RosterEntry, fmtMod, slotCounts, slotTable, isLocalId } from '../../characterModel'
 import type { SheetResource } from '../../characterModel'
 import { openNote, resourceUrl, useObsidian, useRouteLink, Icon } from '../../platform/host'
 import { builderEditPath, convertPath, sheetPath } from '../../platform'
@@ -195,12 +195,14 @@ const MAX_RESOURCES = 3
 function Pools({ entry }: { entry: RosterEntry }) {
   const sheet = entry.sheet
   if (!sheet) return null
-  const slotsUsed = entry.vitals?.spellSlotsUsed ?? {}
   const usesUsed = entry.vitals?.featureUsesUsed ?? {}
-  const table = slotTable(sheet)
-  const ranks = (table?.max ?? [])
-    .map((max, i) => ({ rank: i + 1, max, left: Math.max(0, max - Math.min(max, slotsUsed[String(i + 1)] ?? 0)) }))
-    .filter(r => r.max > 0)
+  // One row per rank: the card says what is left to cast with, and the Spells
+  // tab which of it is Pact Magic's (MYDND-401).
+  const counts = slotCounts(slotTable(sheet), entry.vitals ?? emptyVitals())
+  const ranks = [...new Set(counts.map(c => c.rank))].map(rank => {
+    const at = counts.filter(c => c.rank === rank)
+    return { rank, max: at.reduce((n, c) => n + c.max, 0), left: at.reduce((n, c) => n + c.left, 0) }
+  })
   const resources = (Array.isArray(sheet.class_resources) ? sheet.class_resources : []).filter(r => r && r.uses > 0)
   if (ranks.length === 0 && resources.length === 0) return null
   const shown = resources.slice(0, MAX_RESOURCES)

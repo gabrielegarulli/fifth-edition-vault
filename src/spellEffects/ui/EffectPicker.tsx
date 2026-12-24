@@ -3,7 +3,7 @@ import { Notice } from 'obsidian'
 
 import { useObsidian, usePopup } from '../../platform/host'
 import { canAim } from '../obsidian/bridge'
-import type { SyncVitalsCondition } from '../obsidian/scene'
+import type { SyncVitalsCondition, SyncVitalsDamage } from '../obsidian/scene'
 import {
   DELIVERIES,
   LOOKS,
@@ -18,6 +18,7 @@ import {
 import { clipName } from '../model/clip'
 import { ClipBrowser, useClipLibrary } from './ClipBrowser'
 import { ReactionProvider } from './ReactionPrompt'
+import { reasonOf, reported } from '../../platform'
 
 /**
  * A character's scene effects, for every row of its sheet (MYDND-319).
@@ -34,6 +35,10 @@ export interface SceneEffects {
   save?: (key: string, effect: SceneEffect | null) => Promise<void>
   /** Syncs a condition applied on an Atlas PC token into its ` ```vault-vitals ` fence (MYDND-323). */
   applyVitalsCondition?: SyncVitalsCondition
+  /** Deals a volley's hits on an Atlas PC token to its ` ```vault-vitals ` fence, in one write (MYDND-412). */
+  applyVitalsDamage?: SyncVitalsDamage
+  /** The character's feats by name, for the ones that ignore cover (MYDND-409). */
+  feats?: readonly string[]
 }
 
 const NONE: SceneEffects = { assigned: {} }
@@ -89,7 +94,7 @@ export function EffectPicker({ kind, name }: { kind: EffectKind; name: string })
       await save(key, effect)
       close()
     } catch (error) {
-      new Notice(`Could not save the effect for ${name}: ${error instanceof Error ? error.message : String(error)}`)
+      new Notice(reported('K8ABFQ', `Could not save the effect for ${name}: ${reasonOf(error)}`, error))
     } finally {
       setBusy(false)
     }

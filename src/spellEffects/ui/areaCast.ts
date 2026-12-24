@@ -2,13 +2,18 @@
 
 import { Notice } from 'obsidian'
 
+import { rollText } from '../../characterModel'
 import type { RollContext, useRoll } from '../../dice/host'
 import { boltShownMs } from '../model/beam'
 import { describeArea, type SpellArea } from '../model/area'
+import { laterLine } from '../model/areaTiming'
+import { chosenCover, saveBehindCover, type CoverChoice } from '../model/cover'
+import { resolveRayCast } from '../model/rays'
 import { areaCastSummary, resolveAreaCast, type SaveTarget } from '../model/save'
 import type { AreaPlacementResult, ReadyAreaAim } from '../obsidian/areaBridge'
 import type { CastOption } from './CastButton'
 import { activeConditionsOf } from './conditionCast'
+import { rollTargetSave } from './rollTargetSave'
 
 /** An area spell waiting on map placement. Nothing has been paid while one exists. */
 export interface AreaAiming {
@@ -23,6 +28,10 @@ export interface AreaAiming {
   applyingCondition: boolean
   /** Selected option for choice-condition spells, or null. */
   chosenCondition: string | null
+  /** Whether an area that starts at the caster takes them in as well (MYDND-409). */
+  includeCaster: boolean
+  /** The cover its Dexterity saves are made with (MYDND-409). */
+  cover: CoverChoice
 }
 
 /**
@@ -30,6 +39,10 @@ export interface AreaAiming {
  * sequentially for every token in the area, applies damage through defences,
  * pushes failed saves where enabled, cleans up the temporary template, and
  * notifies the GM with the summary.
+ *
+ * A save that comes on a creature's turn is not asked here (`area.later`,
+ * MYDND-418): the area is placed, a condition it simply gives lands, and the
+ * summary says what is still to come.
  */
 export async function executeAreaCast({
   name,
@@ -46,7 +59,7 @@ export async function executeAreaCast({
   character?: RollContext | null
   roll: ReturnType<typeof useRoll>
 }): Promise<void> {
-  const { option, area, aim, keep, pushing, applyingCondition, chosenCondition } = current
+  const { option, area, aim, keep, pushing, applyingCondition, chosenCondition, includeCaster, cover } = current
   const minShown = keep ? Promise.resolve() : new Promise<void>(resolve => window.setTimeout(resolve, boltShownMs()))
   const activeConditions = activeConditionsOf(area.conditions, area.conditionChoices, applyingCondition, chosenCondition)
   // Once only: a kept template's clear is a no-op (its write was tracked, so it
@@ -66,37 +79,60 @@ export async function executeAreaCast({
     // come from the placed geometry, not the measure, so clearing first is safe.
     await Promise.all([aim.playClip(placement.placed), minShown])
     if (!keep) clear()
-    const found = aim.targetsAt(placement.placed)
+    const rolls = option.roll?.kind === 'damage' ? option.roll : null
+    const owed = area.later ? laterLine(area.later, saveDc, rolls ? rollText(rolls) : null) : null
+    if (owed && activeConditions.length === 0) {
+      new Notice(`${name}: nothing lands yet. ${owed}`)
+      return
+    }
+
+    const found = aim.targetsAt(placement.placed, includeCaster)
     const targets: SaveTarget[] = await Promise.all(
       found.map(async t => ({
         id: t.id,
         label: t.label,
-        saveMod: area.save ? await aim.saveModOf(t.id, area.save) : null,
+        ...(area.save
+          ? saveBehindCover(await aim.saveOf(t.id, area.save, true), area.save, chosenCover(cover, aim.coverOf(placement.placed, t.id)))
+          : { saveMod: null }),
       })),
     )
 
-    const damage =
-      option.roll?.kind === 'damage'
-        ? { formula: option.roll.formula, type: option.roll.damageType ?? null }
-        : null
+    const damage = rolls && !area.later ? { formula: rolls.formula, type: rolls.damageType, ...(rolls.extra ? { extra: rolls.extra } : {}) } : null
     const pushFeet = pushing ? area.pushFeet : null
 
-    const result = await resolveAreaCast({
+    const shared: Pick<Parameters<typeof resolveAreaCast>[0], 'spell' | 'dc' | 'damage' | 'targets' | 'rollDamage' | 'rollSave' | 'hurt' | 'inflict'> = {
       spell: name,
-      area,
       dc: saveDc,
       damage,
       targets,
       rollDamage: (formula, label, type) => roll(formula, label, character, undefined, 'damage', type),
-      rollSave: (target, ability, dc) =>
-        roll(target.saveMod ?? 0, `${target.label} ${ability} save (DC ${dc})`, { name: target.label }, undefined, 'save', null),
-      hurt: (id, amount, type) => aim.hurt(id, amount, type),
-      push: pushFeet !== null ? id => aim.push(id, pushFeet, area.pushIgnoresSize) : undefined,
-      conditions: activeConditions,
+      rollSave: (target, ability, dc) => rollTargetSave(roll, target, ability, dc),
+      hurt: (id, strikes) => aim.hurt(id, strikes),
       inflict: activeConditions.length > 0 ? (id, conds) => aim.inflict(id, conds) : undefined,
+    }
+    if (area.rays && area.save) {
+      const struck = await resolveRayCast({
+        ...shared,
+        save: area.save,
+        halfOnSave: area.halfOnSave,
+        rays: area.rays,
+        // Which ray is chance and no part of the spell's damage, so no feat or effect reaches the die.
+        rollRay: (target, formula) => roll(formula, `${target.label} ray`, { name: target.label }, undefined, null, null),
+        conditions: activeConditions,
+      })
+      new Notice(areaCastSummary(name, struck))
+      return
+    }
+
+    const result = await resolveAreaCast({
+      ...shared,
+      area,
+      push: pushFeet !== null ? id => aim.push(id, pushFeet, area.pushIgnoresSize) : undefined,
+      // With no save in the note, its condition hangs on a hit this cast does not roll, unless being in the area is enough.
+      conditions: area.save || area.unsaved ? activeConditions : [],
     })
 
-    new Notice(areaCastSummary(name, result))
+    new Notice([areaCastSummary(name, result), owed].filter(Boolean).join(' '))
   } catch (error) {
     clear()
     throw error

@@ -20,7 +20,7 @@ import {
   ritualFromRecord,
   textFromEntries,
 } from '../helpers/spellHelpers'
-import { spellDice } from '../helpers/spellDice'
+import { inDiceOrder, spellDice } from '../helpers/spellDice'
 
 /**
  * Maps one 5etools spell record to the importer's common mapped-note shape.
@@ -43,7 +43,7 @@ export async function mapSpell(record: FiveEToolsRecord): Promise<MappedNote> {
     duration: durationText(record.duration),
     concentration: concentrationFromRecord(record),
     ritual: ritualFromRecord(record),
-    damageTypes: damageTypesFromRecord(record.damageInflict),
+    damageTypes: inDiceOrder(damageTypesFromRecord(record.damageInflict), record.entries),
     dice: spellDice(record),
     classes: classesFromRecord(record.classes),
     body: textFromEntries(record.entriesHigherLevel, record.entries),

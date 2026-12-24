@@ -1,6 +1,6 @@
 // @ts-check
 // Attunement rules. PHB 2024: a character can be attuned to at most three
-// magic items at once, and only items that ask for it can be attuned to at all.
+// magic items at once unless a feature says more, and only items that ask for it can be attuned to at all.
 //
 // Pure functions over the equipment rows `inventory.listEquipment` returns, so
 // the limit is stated once and every surface that needs it — the toggle, the
@@ -11,7 +11,26 @@
 // magic item's Effects count, and derive cannot import from `apps/`. Stating the
 // rule twice is exactly what this module exists to prevent.
 
+// The limit without a feature that raises it.
 export const ATTUNEMENT_LIMIT = 3
+
+/**
+ * How many items this character may attune to: three, or the most any of its
+ * `attunement_limit` effects says (MYDND-407). Each states the whole limit, so
+ * the highest wins, and one below three costs nothing.
+ *
+ * @param {readonly ({ type?: unknown, amount?: unknown } | null | undefined)[] | null | undefined} effects
+ *   the character's baked effects
+ * @returns {number}
+ */
+export function attunementLimit(effects) {
+  let limit = ATTUNEMENT_LIMIT
+  for (const effect of effects ?? []) {
+    if (effect?.type !== 'attunement_limit') continue
+    if (typeof effect.amount === 'number' && Number.isInteger(effect.amount)) limit = Math.max(limit, effect.amount)
+  }
+  return limit
+}
 
 /**
  * The part of an equipment row these rules read.
@@ -56,9 +75,12 @@ export function attunedCount(rows) {
   return attunedRows(rows).length
 }
 
-/** @param {readonly AttunableRow[] | null | undefined} rows */
-export function atAttunementLimit(rows) {
-  return attunedCount(rows) >= ATTUNEMENT_LIMIT
+/**
+ * @param {readonly AttunableRow[] | null | undefined} rows
+ * @param {number} [limit] the character's own, from `attunementLimit`
+ */
+export function atAttunementLimit(rows, limit = ATTUNEMENT_LIMIT) {
+  return attunedCount(rows) >= limit
 }
 
 // Why this row's attunement toggle is unavailable, as a phrase to show the
@@ -67,13 +89,14 @@ export function atAttunementLimit(rows) {
 /**
  * @param {AttunableRow | null | undefined} row
  * @param {readonly AttunableRow[] | null | undefined} rows
+ * @param {number} [limit] the character's own, from `attunementLimit`
  * @returns {string | null}
  */
-export function attunementBlockedReason(row, rows) {
+export function attunementBlockedReason(row, rows, limit = ATTUNEMENT_LIMIT) {
   if (!requiresAttunement(row)) return 'This item does not require attunement.'
   if (row?.attuned) return null
-  if (atAttunementLimit(rows)) {
-    return `Already attuned to ${ATTUNEMENT_LIMIT} items — break one first.`
+  if (atAttunementLimit(rows, limit)) {
+    return `Already attuned to ${limit} items — break one first.`
   }
   return null
 }

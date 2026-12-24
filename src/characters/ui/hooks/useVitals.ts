@@ -1,9 +1,12 @@
+// One character's `vault-vitals` for the sheet: the projection, its effects, and
+// every action that writes the fence, each one transform and one write.
+
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Notice } from 'obsidian'
 
 import { useCompendium } from '../../../compendium/host'
 import { useCharacters } from '../context'
-import { resolveFeatEffects, type FeatEffects, type ResolvedEffect } from '../../../compendium'
+import { resolveFeatEffects, type FeatEffects } from '../../../compendium'
 import {
   projectVitals,
   type ProjectedVitals,
@@ -13,13 +16,18 @@ import {
   clearDefense,
   emptyVitals,
   endConcentration,
+  featNamesOf,
   heal as healVitals,
   hurtFamiliar,
   longRest as longRestVitals,
+  payFor,
   recordDeathSave,
+  restRecovery,
+  resolveDeathSave,
   refundSlot,
   refundUse,
   restoreUses,
+  rollEffects,
   revertShape,
   setDefense,
   setExhaustion,
@@ -28,6 +36,7 @@ import {
   setXp,
   shapeInto,
   shortRest as shortRestVitals,
+  spendableRerolls,
   spendHitDie as spendHitDieVitals,
   spendPoints,
   spendSlot,
@@ -36,13 +45,20 @@ import {
   toggleCondition,
   toggleEffect,
   type CastCost,
+  type PactSlots,
+  refundPact,
+  settlePact,
+  slotTable,
+  spendPact,
   type DefenseType,
   type Vitals,
   type WildShapeForm,
 } from '../../../characterModel'
+import type { OfferCost } from '../../../dice'
 import { useRollActions } from '../../../dice/host'
 import type { Sheet } from '../../../characterModel'
 import type { HpPanelActions } from '../HpPanel'
+import { reasonOf, reported } from '../../../platform'
 
 /**
  * One character's mutable vitals, its feat effects, and the actions that change
@@ -63,7 +79,13 @@ import type { HpPanelActions } from '../HpPanel'
  * hit points that could disagree with the file — which is the whole argument of
  * ADR 0003, applied to a component.
  *
- * `busy` exists only to stop a double-click issuing two writes for one intent.
+ * `busy` exists to stop a double-click issuing two writes for one intent.
+ *
+ * ## A failed read locks the character
+ *
+ * With no vitals in hand `vitals` is the empty set, which reads as full health
+ * with every slot and use unspent. So a page asks `error` first and draws no
+ * numbers, and `busy` stays true until the note is read (MYDND-459).
  */
 
 export interface VitalsState {
@@ -83,12 +105,17 @@ export interface VitalsState {
   } & SpellSlotActions
   loading: boolean
   busy: boolean
+  /** Why the note's vitals could not be read. `vitals` means nothing then. */
+  error: string | null
 }
 
 /** The spell panel's writes (MYDND-36). Each is one write to `vault-vitals`. */
 export interface SpellSlotActions {
   spendSlot(rank: number, max: number): void
   refundSlot(rank: number): void
+  /** Spend or give back a Pact Magic slot (MYDND-401). */
+  spendPact(pact: PactSlots): void
+  refundPact(pact: PactSlots): void
   spendUse(key: string, max: number): void
   refundUse(key: string): void
   /** Spend what a cast costs and start concentrating, in one write (MYDND-46). */
@@ -110,36 +137,12 @@ export interface SpellSlotActions {
 
 const emptyEffects: FeatEffects = { effects: [], resolved: [], unknown: [] }
 
-/** `defenseGrants.js`' types, which reach the Defences tab as `worn_defenses`. */
-const WORN_DEFENSE_TYPES = new Set(['resistance', 'immunity', 'vulnerability', 'condition_immunity'])
-
-/**
- * Hand-declared effects, given the envelope the gate needs.
- *
- * `sourceKind`/`sourceFeatureId` are stamped the same way `featEffects.ts`
- * stamps a catalog one, because `effectKey` is `null` without them and an
- * activated effect then never applies. A declared effect may name its own
- * `source` and `benefitKey`; what it may not do is go without an id.
- */
-function declaredEffects(raw: readonly Record<string, unknown>[]): ResolvedEffect[] {
-  return raw.map((effect, i) => ({
-    ...effect,
-    type: String(effect.type),
-    source: typeof effect.source === 'string' ? effect.source : 'Declared',
-    sourceKind: 'feat' as const,
-    sourceFeatureId:
-      typeof effect.sourceFeatureId === 'string' ? effect.sourceFeatureId : `declared-${i}`,
-    benefitKey: typeof effect.benefitKey === 'string' ? effect.benefitKey : null,
-    benefitName: typeof effect.benefitName === 'string' ? effect.benefitName : null,
-  }))
-}
-
 export function useVitals(notePath: string | null, sheet: Sheet | null, generation: number): VitalsState {
   const { feats } = useCompendium()
   const { vitals: store } = useCharacters()
-  const { setEffects } = useRollActions()
+  const { setEffects, clearEffects } = useRollActions()
 
-  const [loaded, setLoaded] = useState<{ key: string; vitals: Vitals; effects: FeatEffects } | null>(null)
+  const [loaded, setLoaded] = useState<{ key: string; vitals: Vitals; effects: FeatEffects; error: string | null } | null>(null)
   const [busy, setBusy] = useState(false)
 
   // The feat list is in the vitals fence, and the sheet also carries one from
@@ -153,29 +156,7 @@ export function useVitals(notePath: string | null, sheet: Sheet | null, generati
   // now, which is what makes `resolveFeatEffects` reachable on an imported
   // character at all. The coercion stays — a fence is editable, so `feats:` may
   // be anything by the time it is read back.
-  const featNames = useMemo(() => {
-    const raw = sheet?.feats
-    if (!Array.isArray(raw)) return []
-    return raw.map(f => String(f ?? '').trim()).filter(Boolean)
-  }, [sheet])
-
-  // A Vault character's baked class and species effects that switch on and off
-  // or grant a defence (MYDND-48) — Rage among them. Already enveloped by the
-  // bake, so they go in as they are.
-  // …and what the worn items add (MYDND-278): Boots of Elvenkind's Stealth
-  // advantage, armour's Stealth disadvantage, the unproficient-armour penalty,
-  // a worn item's dice intervention. Laid over by the loadout overlay, already
-  // gated on attunement or the slot. Its defences are left out: the Defences
-  // tab has them as `worn_defenses` already, and would list each twice.
-  const featureEffects = useMemo(
-    () => [
-      ...(Array.isArray(sheet?.feature_effects) ? (sheet.feature_effects as ResolvedEffect[]) : []),
-      ...(Array.isArray(sheet?.worn_effects)
-        ? (sheet.worn_effects as ResolvedEffect[]).filter(e => !WORN_DEFENSE_TYPES.has(e.type))
-        : []),
-    ],
-    [sheet],
-  )
+  const featNames = useMemo(() => featNamesOf([], sheet?.feats), [sheet])
 
   const key = `${notePath ?? ''}:${generation}`
 
@@ -190,28 +171,29 @@ export function useVitals(notePath: string | null, sheet: Sheet | null, generati
     // A local async function rather than an async effect: an effect must return
     // its cleanup, and an async one returns a promise React cannot call.
     async function run() {
-      const vitals = await store.read(path)
-      const names = [...new Set([...vitals.feats, ...featNames])]
-      const fromCatalog = names.length === 0 ? emptyEffects : await resolveFeatEffects(feats, names)
-      // Catalog first, then declared, so a hand-written effect never displaces
-      // a published one — and `interventions()` prompts the head of the list.
-      // Declared ones cover what the catalog does not model — since MYDND-26 it
-      // carries three interventions, not all. See the note on `Vitals.effects`.
-      const effects: FeatEffects = {
-        ...fromCatalog,
-        effects: [...fromCatalog.effects, ...featureEffects, ...declaredEffects(vitals.effects)],
+      try {
+        const vitals = await store.read(path)
+        const names = featNamesOf(vitals.feats, featNames)
+        const fromCatalog = names.length === 0 ? emptyEffects : await resolveFeatEffects(feats, names)
+        const effects: FeatEffects = { ...fromCatalog, effects: rollEffects(sheet, vitals, fromCatalog.effects) }
+        if (!cancelled) setLoaded({ key, vitals, effects, error: null })
+      } catch (err) {
+        if (cancelled) return
+        const error = reported('SST8YZ', `Could not read the hit points and resources in ${path}: ${reasonOf(err)}`, err)
+        setLoaded({ key, vitals: emptyVitals(), effects: emptyEffects, error })
       }
-      if (!cancelled) setLoaded({ key, vitals, effects })
     }
     void run()
     return () => {
       cancelled = true
     }
-  }, [notePath, key, store, feats, featNames, featureEffects])
+  }, [notePath, key, store, feats, featNames, sheet])
 
   // Three statements in one: no note means ready with nothing, and otherwise
   // "the response in hand belongs to an older generation" *is* "still loading".
-  const ready = notePath === null || loaded?.key === key
+  const answered = notePath === null || loaded?.key === key
+  const error = notePath !== null && loaded?.key === key ? loaded.error : null
+  const ready = answered && error === null
   const vitals = (notePath === null ? null : loaded?.vitals) ?? emptyVitals()
   const effects = (notePath === null ? null : loaded?.effects) ?? emptyEffects
 
@@ -219,42 +201,66 @@ export function useVitals(notePath: string | null, sheet: Sheet | null, generati
   // from an effect rather than during render, because this writes to another
   // component's store and `set-state-in-effect` is about *this* component's.
   useEffect(() => {
-    setEffects(effects.effects, vitals.activeEffects)
-  }, [setEffects, effects, vitals.activeEffects])
+    // While the note is re-read after a write there is nothing to register, and
+    // what is registered still holds: a roll in that moment keeps its offers.
+    // Nor after a failed read, whose empty vitals would offer spent re-rolls.
+    if (!ready) return
+    // **Paid straight to the store, not through `mutate`** (MYDND-405): the roll
+    // awaits the payment before it resolves, and `mutate` returns nothing to await
+    // and ignores a call made while another write is in flight.
+    const spend = async (cost: OfferCost): Promise<void> => {
+      if (notePath) await store.mutate(notePath, v => payFor(v, cost))
+    }
+    setEffects(
+      [...effects.effects, ...spendableRerolls(sheet, vitals)],
+      vitals.activeEffects,
+      sheet ? { name: sheet.name, spend } : undefined,
+    )
+  }, [setEffects, effects, vitals, sheet, notePath, store, ready])
+
+  // Off when the sheet closes or shows another character, or a monster rolled
+  // next would be offered this one's features. Its own effect: the one above
+  // re-runs on every write, and clearing there would close an open prompt.
+  useEffect(() => clearEffects, [clearEffects, notePath])
 
   const mutate = useCallback(
     (transform: (v: Vitals, s: Sheet | null) => Vitals) => {
-      if (!notePath || busy) return
+      if (!notePath || busy || error) return
       setBusy(true)
       void (async () => {
         try {
           await store.mutate(notePath, transform)
-        } catch (error) {
+        } catch (err) {
           // Surfaced, never swallowed: `parseNote` throws on frontmatter it
           // refuses to overwrite, and that is exactly the case a GM must see
           // rather than have silently skipped.
-          new Notice(`Could not update ${notePath}: ${(error as Error).message}`)
+          new Notice(reported('9BS3F3', `Could not update ${notePath}: ${reasonOf(err)}`, err))
         } finally {
           setBusy(false)
         }
       })()
     },
-    [notePath, busy, store],
+    [notePath, busy, error, store],
   )
 
   const actions = useMemo(
     () => ({
-      damage: (amount: number) => mutate((v, s) => takeDamage(v, s?.hp?.max ?? null, amount)),
-      heal: (amount: number) => mutate(v => healVitals(v, amount)),
+      damage: (amount: number, critical = false) =>
+        mutate((v, s) => takeDamage(v, s?.hp?.max ?? null, amount, { critical })),
+      heal: (amount: number) => mutate((v, s) => healVitals(v, s?.hp?.max ?? null, amount)),
       setTemp: (amount: number) => mutate(v => setTempVitals(v, amount)),
       // The sheet decides what comes back — a pact-only caster's slots, a
       // short-rest free cast — so the plan is worked out inside the write,
       // against the sheet in the same file.
       shortRest: () => mutate((v, s) => shortRestVitals(v, shortRestPlan(s))),
-      longRest: () => mutate(v => longRestVitals(v)),
+      longRest: () => mutate((v, s) => longRestVitals(v, restRecovery(s, 'long_rest'))),
       spendHitDie: (label: string, rolled: number) => mutate((v, s) => spendHitDieVitals(v, s, label, rolled)),
       deathSave: (kind: 'success' | 'failure') => mutate(v => recordDeathSave(v, kind)),
-      clearDeathSaves: () => mutate(v => ({ ...v, deathSaves: { successes: 0, failures: 0 } })),
+      // Resolved inside the write, against the maximum in the same file (MYDND-396).
+      deathSaveRolled: (face: number, total: number) =>
+        mutate((v, s) => resolveDeathSave(v, s?.hp?.max ?? null, face, total)),
+      // The table's ruling undoes an instant death too, as healing does.
+      clearDeathSaves: () => mutate(v => ({ ...v, deathSaves: { successes: 0, failures: 0 }, instantDeath: false })),
       awardXp: (delta: number) => mutate(v => addXp(v, delta)),
       startTrackingXp: () => mutate(v => setXp(v, 0)),
       toggle: (k: string) => mutate(v => toggleEffect(v, k)),
@@ -262,7 +268,12 @@ export function useVitals(notePath: string | null, sheet: Sheet | null, generati
       setInspiration: (on: boolean) => mutate(v => setInspiration(v, on)),
       setExhaustion: (level: number) => mutate(v => setExhaustion(v, level)),
       spendSlot: (rank: number, max: number) => mutate(v => spendSlot(v, rank, max)),
-      refundSlot: (rank: number) => mutate(v => refundSlot(v, rank)),
+      // Settled first: a note from before pact slots were counted apart may hold
+      // more spent at this rank than it has, and giving back the excess would
+      // show no change.
+      refundSlot: (rank: number) => mutate((v, s) => refundSlot(settlePact(v, s && slotTable(s)?.pact), rank)),
+      spendPact: (pact: PactSlots) => mutate(v => spendPact(v, pact)),
+      refundPact: (pact: PactSlots) => mutate(v => refundPact(v, pact)),
       spendUse: (key: string, max: number) => mutate(v => spendUse(v, key, max)),
       refundUse: (key: string) => mutate(v => refundUse(v, key)),
       cast: (cost: CastCost) => {
@@ -292,6 +303,7 @@ export function useVitals(notePath: string | null, sheet: Sheet | null, generati
     effects,
     actions,
     loading: !ready,
-    busy,
+    busy: busy || error !== null,
+    error,
   }
 }

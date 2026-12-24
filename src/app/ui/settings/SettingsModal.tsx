@@ -2,7 +2,7 @@
 // in four groups with a search; it replaced the `/settings` page.
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 
-import { DEFAULT_LOOK, DESTINATIONS, pageChanged, parseLookFile, PLUGIN_TITLE, serialiseLook } from '../../../platform'
+import { DEFAULT_LOOK, DESTINATIONS, pageChanged, parseLookFile, PLUGIN_TITLE, reasonOf, reported, serialiseLook } from '../../../platform'
 import { Icon, useElementWidth, useLook } from '../../../platform/host'
 import { PageSheetBody } from '../../../catalogs/host'
 import { CampaignSections } from './CampaignSections'
@@ -249,7 +249,7 @@ function Footer() {
       host.replace({ look: parsed.look, pages: kept })
       setMessage('Look imported.')
     } catch (cause) {
-      setMessage(`Not imported: ${cause instanceof Error ? cause.message : String(cause)}`)
+      setMessage(reported('ACNW3M', `Not imported: ${reasonOf(cause)}`, cause))
     }
   }
 

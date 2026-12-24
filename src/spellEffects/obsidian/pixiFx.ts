@@ -14,6 +14,7 @@ import type { FtPoint, FxCast } from '../model/fxProfiles'
 import { castSpell } from './fxCast'
 import { DESIGN_PX_PER_FT, drawDecals, drawLights, drawParticles, type Draw, type FxLayer, type FxPainter } from './fxDraw'
 import { STAMP_KINDS, STAMP_SPECS, paintStamp, type StampKind } from './fxTextures'
+import { mapIsOff, trackOnMap } from './onTheMap'
 import { atlasTab, scaleOf, windowOf, type AtlasTab } from './scene'
 
 /**
@@ -278,6 +279,8 @@ interface FxHost {
   stage: Stage
   atlas: StampAtlas
   attached: boolean
+  /** Off the list of what is on the map (`onTheMap.ts`); set while attached. */
+  forget: (() => void) | null
   ticking: boolean
   readonly tick: (ticker: { deltaMS?: number }) => void
 }
@@ -336,6 +339,7 @@ function createHost(stage: Stage, atlas: StampAtlas): FxHost {
     stage,
     atlas,
     attached: false,
+    forget: null,
     ticking: false,
     painter: {
       pxPerFt: DESIGN_PX_PER_FT,
@@ -469,6 +473,8 @@ function detachHost(host: FxHost, resetEngine: boolean): void {
   }
   if (host.attached) {
     host.attached = false
+    host.forget?.()
+    host.forget = null
     if (!host.root.destroyed && !host.stage.viewport.destroyed) {
       host.stage.viewport.removeChild?.(host.root)
     }
@@ -495,10 +501,37 @@ function hostFor(stage: Stage, atlas: StampAtlas): FxHost {
   return created
 }
 
+/** How much of the engine was in use before a cast, to put it back to. */
+type Filled = Record<'effects' | 'particles' | 'lights' | 'decals', number>
+
+const filled = ({ engine }: FxHost): Filled => ({
+  effects: engine.effects.length,
+  particles: engine.particles.length,
+  lights: engine.lights.length,
+  decals: engine.decals.length,
+})
+
+/**
+ * Takes a cast that failed as it started back out of the host (MYDND-463). The
+ * other casts keep running; with none, the whole layer goes, or it would sit on
+ * the map with no ticker to end it.
+ */
+function dropFailed(host: FxHost, before: Filled): void {
+  if (host.casts.size === 0) {
+    detachHost(host, true)
+    return
+  }
+  const { engine } = host
+  for (const kind of ['effects', 'particles', 'lights', 'decals'] as const) {
+    engine[kind].length = Math.min(engine[kind].length, before[kind])
+  }
+}
+
 /**
  * Plays a cast natively on Atlas' PixiJS 8 stage and settles once its effect
  * has run (its particles and decals fade on after), or answers null where the
- * stage cannot take it so the caller falls back to Atlas' own look.
+ * stage cannot take it, or fails as it starts, so the caller falls back to
+ * Atlas' own look. Null too once the plugin is off.
  *
  * Overlapping casts (such as a multi-beam Eldritch Blast volley) share one
  * pooled GPU `FxHost` per viewport and settle independently as each beam ends.
@@ -506,7 +539,7 @@ function hostFor(stage: Stage, atlas: StampAtlas): FxHost {
  * cast regardless.
  */
 export function playSpellFx(tab: AtlasTab, onMap: MapCast): Promise<void> | null {
-  const stage = stageOf(tab)
+  const stage = mapIsOff() ? null : stageOf(tab)
   if (!stage) return null
   const { cell, feetPerCell } = scaleOf(tab)
   const mapPxPerFt = cell / feetPerCell
@@ -518,17 +551,23 @@ export function playSpellFx(tab: AtlasTab, onMap: MapCast): Promise<void> | null
   const cast: FxCast = { ...onMap, caster: feet(onMap.caster), aim: feet(onMap.aim), hits: onMap.hits.map(feet) }
 
   let host: FxHost
-  let owned: Effect<Draw>[]
   try {
     host = hostFor(stage, atlas)
+  } catch {
+    // Built off the map, so there is nothing to take down.
+    return null
+  }
+  const before = filled(host)
+  let owned: Effect<Draw>[]
+  try {
     host.painter.pxPerFt = mapPxPerFt
     host.painter.unitPx = mapPxPerFt / DESIGN_PX_PER_FT
-    const startIdx = host.engine.effects.length
     castSpell(host.engine, cast)
-    owned = host.engine.effects.slice(startIdx)
+    owned = host.engine.effects.slice(before.effects)
     if (!host.attached) {
       stage.viewport.addChild?.(host.root)
       host.attached = true
+      host.forget = trackOnMap(() => detachHost(host, true))
     }
     drawHost(host, Object.values(host.pools))
     if (!host.ticking) {
@@ -536,6 +575,7 @@ export function playSpellFx(tab: AtlasTab, onMap: MapCast): Promise<void> | null
       host.ticking = true
     }
   } catch {
+    dropFailed(host, before)
     return null
   }
 

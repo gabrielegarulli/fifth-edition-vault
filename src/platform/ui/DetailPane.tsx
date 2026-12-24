@@ -101,3 +101,16 @@ export function Prose({ prose, path }: { prose: string; path: string }) {
 export function DetailLoading() {
   return <p className="px-3 py-6 text-center text-smaller text-faint">Reading the note…</p>
 }
+
+/**
+ * A read that failed, where the answer would have been (MYDND-459). `error` is
+ * the hook's own sentence, report code included. `canvas` is for a `.bst` root,
+ * which has its own palette.
+ */
+export function ReadFailed({ error, canvas = false }: { error: string; canvas?: boolean }) {
+  return (
+    <p role="alert" className={canvas ? 'bst-note bst-note--warn' : 'm-0 text-smaller text-error'}>
+      {error}
+    </p>
+  )
+}

@@ -66,6 +66,8 @@
  *   uses?: Amount,
  *   resets?: string | null,
  *   damageType?: string | null,
+ *   damageTypes?: readonly string[] | null,
+ *   from?: string | null,
  *   on?: readonly (number | string)[] | null,
  *   to?: number | null,
  *   condition?: string | null,
@@ -79,6 +81,7 @@
  *   sourceFeatureId?: string | null,
  *   sourceKind?: string | null,
  *   benefitKey?: string | null,
+ *   copyKey?: string | null,
  *   [field: string]: unknown,
  * }} Effect
  */
@@ -266,6 +269,45 @@ const ARMOR_RULE_TYPES = [
   'ignore_armor_strength',
 ]
 
+// MYDND-405. What finishing a rest gives beyond what every rest gives: Human's
+// Resourceful (Heroic Inspiration on a Long Rest) and Ranger's Tireless (one
+// Exhaustion level on a Short Rest). `rest` is a `RESET_KINDS`, `recovers` is
+// `heroic_inspiration` or `exhaustion`, and `amount` counts levels of Exhaustion,
+// 1 when it names none. A counted pool coming back is still `feature_resource`'s `resets`.
+const REST_TYPES = [
+  'rest_recovery',
+]
+
+// MYDND-407. "You can now attune to up to four magic items at once": the
+// Artificer's three features and the Thief's Use Magic Device. `amount` is the
+// whole limit rather than an addition, as the features word it, so the highest
+// wins and a second one never stacks. `attunementLimit` reads it.
+const ATTUNEMENT_TYPES = [
+  'attunement_limit',
+]
+
+// MYDND-438. Damage of the named types, less an amount: "any Bludgeoning,
+// Piercing, and Slashing damage dealt to you by that attack is reduced by your
+// Proficiency Bonus". Not a `resistance`, which halves and is met after it.
+//
+// `damageTypes` are the types it counts, together, and none named is every type;
+// `from: 'attack'` keeps it to an attack's hit, so an area spell passes it by;
+// `requires: 'heavy_armor'` asks what is worn. An unknown `from` or `requires`
+// never applies. It is standing and the character's own: a Reaction that spares
+// somebody else rolls a die at the table, and is prose. `damageReductions` reads it.
+const DAMAGE_TAKEN_TYPES = [
+  'damage_reduction',
+]
+
+// MYDND-438. "You have Advantage on the attack rolls of Sorcerer spells you
+// cast." A type of its own beside `attack_roll_advantage`, as `spell_attack_bonus`
+// is beside `attack_roll_bonus`: a qualifier there would be ignored by a version
+// that does not know it, and hand Advantage to every weapon swing. `classes`
+// narrows it as it narrows `spell_save_dc_bonus`; none named is every spell attack.
+const SPELL_ATTACK_MODE_TYPES = [
+  'spell_attack_advantage',
+]
+
 /**
  * Every effect type the app understands. Closed: an effect whose type is not in
  * here is not a thing the app does, and `isKnownEffectType` says so rather than
@@ -278,7 +320,8 @@ export const EFFECT_TYPES = Object.freeze(
   [
     ...FOUNDATION_TYPES, ...BONUS_TYPES, ...RULED_TYPES,
     ...PROFICIENCY_TYPES, ...OVERRIDE_TYPES, ...SPELLCASTING_TYPES,
-    ...SCORE_TYPES, ...AC_BASE_TYPES, ...ARMOR_RULE_TYPES,
+    ...SCORE_TYPES, ...AC_BASE_TYPES, ...ARMOR_RULE_TYPES, ...REST_TYPES, ...ATTUNEMENT_TYPES,
+    ...DAMAGE_TAKEN_TYPES, ...SPELL_ATTACK_MODE_TYPES,
   ].sort(),
 )
 

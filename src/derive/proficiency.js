@@ -223,8 +223,12 @@ export function armorProficiency(resolved, itemType) {
 }
 
 /**
- * The equipped armour and shields this character is **confidently** untrained in
- * — VAULT-154, the consequence half of the armour side.
+ * The equipped armour this character is **confidently** untrained in — VAULT-154,
+ * the consequence half of the armour side.
+ *
+ * **A Shield is never in it** (MYDND-403). The 2024 Disadvantage and casting
+ * lockout are for Light, Medium and Heavy armour; a Shield used without training
+ * only gives no AC, which `vaultAc` is told by `armorProficiency`'s own answer.
  *
  * **`'unknown'` is not in the list, and that is the whole contract.** It is the
  * same call `deriveWeaponActions` makes when it withholds `+PB` on a `'no'` and
@@ -250,7 +254,8 @@ export function unproficientArmor(resolved, equippedItems = []) {
   const out = []
   for (const row of equippedItems ?? []) {
     const itemType = row?.content_item?.item_type
-    if (!armorCategoryOf(itemType)) continue
+    const category = armorCategoryOf(itemType)
+    if (!category || category === 'shield') continue
     if (armorProficiency(resolved, itemType) !== 'no') continue
     out.push({
       id: row?.id ?? null,
@@ -261,7 +266,7 @@ export function unproficientArmor(resolved, equippedItems = []) {
       // The tier the refusal was decided on, and the only thing a GM override
       // can be written against. Same role `weaponCategory` plays on an attack
       // row, and what makes the refusal fixable rather than only a complaint.
-      category: armorCategoryOf(itemType),
+      category,
     })
   }
   return out

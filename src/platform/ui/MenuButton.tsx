@@ -27,6 +27,11 @@ export type MenuEntry =
       label: string
       detail?: string
       disabled?: boolean
+      /**
+       * Cannot be chosen now, and `detail` says why. Unlike `disabled` it keeps
+       * its place in the Tab order, and the focus it had when it became so.
+       */
+      unavailable?: boolean
       /** Stays open after a press: a cast with attacks still to aim (MYDND-172). */
       keepOpen?: boolean
       onSelect(): void
@@ -69,7 +74,9 @@ export function MenuPanel({
             type="button"
             className="menu-item"
             disabled={item.disabled}
+            aria-disabled={item.unavailable ? true : undefined}
             onClick={() => {
+              if (item.unavailable) return
               if (!item.keepOpen) close()
               item.onSelect()
             }}

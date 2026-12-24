@@ -1,4 +1,4 @@
-import type { ActivityKind } from '../../platform'
+import type { ActivityKind } from '../../campaign'
 
 /**
  * Each log kind's colour, as a rarity tone — the palette the `.bst-chip--*`

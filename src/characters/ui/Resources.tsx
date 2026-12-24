@@ -8,6 +8,7 @@ import { useRoll, Rollable } from '../../dice/host'
 import type { SpellSlotActions } from './hooks/useVitals'
 import { isLocalId } from '../../characterModel'
 import { Icon } from '../../platform/host'
+import { RESOURCE_ROW } from './resourceRow'
 import { Pips } from './SpellPanel'
 
 /**
@@ -25,9 +26,6 @@ const RESET_LABEL: Record<string, string> = {
   short_rest: 'short rest',
   long_rest: 'long rest',
 }
-
-const ROW =
-  'flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-background-modifier-border px-2.5 py-1.5 last:border-b-0'
 
 type Actions = Pick<SpellSlotActions, 'spendUse' | 'refundUse' | 'spendPoints' | 'restoreUses'>
 
@@ -50,7 +48,7 @@ export function ResourceRows({
         r.points ? (
           <PointsRow key={r.key} resource={r} used={used[r.key] ?? 0} actions={actions} busy={busy} />
         ) : (
-          <div key={r.key} className={ROW}>
+          <div key={r.key} className={RESOURCE_ROW}>
             <span className="min-w-40 flex-1 text-normal">
               {r.name}
               {r.detail ? <span className="block text-smallest text-faint">{r.detail}</span> : null}
@@ -106,7 +104,7 @@ function PointsRow({
   }
 
   return (
-    <div className={ROW}>
+    <div className={RESOURCE_ROW}>
       <span className="min-w-40 flex-1 text-normal">
         {r.name}
         {r.detail ? <span className="block text-smallest text-faint">{r.detail}</span> : null}

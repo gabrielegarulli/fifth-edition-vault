@@ -2,6 +2,7 @@
 // outside ui/ and obsidian/. Nothing here reaches React or obsidian, so any test
 // loads it in plain Node. Rules: scripts/eslint-domain-order.mjs.
 
+export { featDraft, sheetScores } from './model/featDraft'
 export { VAULT_SHEET_TEMPLATE_ID, type MirrorCatalogs } from './store/atlasMirror'
 export {
   type CharacterNoteSettings,
@@ -10,5 +11,5 @@ export {
   DDB_SOURCE_KEY,
   sanitiseFileName,
 } from './store/characters'
-export { createCharacterStores } from './store/characterStores'
+export { createCharacterStores, type StoreCatalogs } from './store/characterStores'
 export type { InventoryStore } from './store/inventory'

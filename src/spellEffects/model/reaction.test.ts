@@ -282,6 +282,17 @@ describe('acReactionsFrom (MYDND-324)', () => {
     ])
   })
 
+  // MYDND-401: pact slots are spent on a counter of their own.
+  it('counts a Warlock’s pact slots for PC Shield', () => {
+    const pact = (used: number) =>
+      PC_NO_SLOTS.replace('  "1": 2\nspells:', '  "1": 2\n  "2": 2\npact_slots:\n  "2": 2\nspells:').replace(
+        'spell_slots_used:',
+        `pact_slots_used: ${used}\nspell_slots_used:`,
+      )
+    expect(acReactionsFrom(pact(1)).map(r => r.detail)).toEqual(['1 slot left'])
+    expect(acReactionsFrom(pact(2))).toEqual([])
+  })
+
   it('skips PC Shield when all spell slots are spent and no free cast remains', () => {
     expect(acReactionsFrom(PC_NO_SLOTS)).toEqual([])
   })
@@ -332,7 +343,9 @@ describe('attack kind helpers and reactionArea', () => {
   it('classifies melee vs ranged spells and strikes', () => {
     expect(spellAttackKind('Fire Bolt', '120 feet')).toBe('ranged')
     expect(spellAttackKind('Thorn Whip', '30 feet')).toBe('melee')
-    expect(spellAttackKind('Inflict Wounds', 'Touch')).toBe('melee')
+    expect(spellAttackKind('Vampiric Touch', 'self')).toBe('melee')
+    // Cast on yourself, then hurled 60 feet: "Make a ranged spell attack" (MYDND-398).
+    expect(spellAttackKind('Produce Flame', 'self')).toBe('ranged')
     expect(spellAttackKind('Chill Touch', 'Touch')).toBe('melee')
     // A swing's weapon as `swingOf` builds it: `category` is simple/martial, `itemType` the split.
     const longbow = { weapon: { itemType: 'Ranged Weapon', category: 'martial' } }

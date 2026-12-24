@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { Sheet } from '../../characterModel'
 import type { StatblockFence } from '../../compendium'
 import { checkParty, monsterFromFence, pcFromSheet } from './partyCheck'
-import { classLevel, healingCheck, healKit } from './partyCheckHeal'
+import { castsFromSlots, classLevel, healingCheck, healKit } from './partyCheckHeal'
 
 /**
  * The healing half of the Party check. Every source here is SRD 5.2.1's; the
@@ -81,13 +81,13 @@ const TROLL: StatblockFence = {
 describe('healKit', () => {
   it('reads a Life cleric: healing spells, Preserve Life and Aid, with their slots', () => {
     const kit = healKit(CLERIC)
-    expect(kit.slots).toBe(9)
+    expect(kit.slots).toEqual({ 1: 4, 2: 3, 3: 2 })
     const byName = Object.fromEntries(kit.sources.map(s => [s.name, s]))
     // Cure Wounds 2d8 + 4, an action; Healing Word 2d4 + 4, a bonus action.
     expect(byName['Cure Wounds']).toMatchObject({ avg: 13, bonus: false, slot: true })
     expect(byName['Healing Word']).toMatchObject({ avg: 9, bonus: true, slot: true })
     expect(byName['Preserve Life']).toMatchObject({ avg: 25, uses: 2, slot: false })
-    expect(kit.temp).toEqual([{ name: 'Aid', kind: 'pre', avg: 5, targets: 3, slot: true }])
+    expect(kit.temp).toEqual([{ name: 'Aid', kind: 'pre', avg: 5, targets: 3, slot: true, raisesMax: true }])
   })
 
   it('reads Second Wind off its resource roll, and Lay on Hands as one pool', () => {
@@ -107,9 +107,94 @@ describe('healKit', () => {
     expect(healKit(sheet({ ...CLERIC, spell_slots: {} })).sources.map(s => s.name)).toEqual(['Preserve Life'])
   })
 
+  it('leaves out a spell no slot is high enough for', () => {
+    const kit = healKit(sheet({ ...CLERIC, spells: [{ level: 6, spells: ['Heal', 'Healing Word'] }] }))
+    expect(kit.sources.map(s => s.name)).toEqual(['Healing Word', 'Preserve Life'])
+  })
+
   it('reads a class level off the classes line', () => {
     expect(classLevel('Fighter 5 / Cleric (Life Domain) 3', 'cleric')).toBe(3)
     expect(classLevel('Wizard 7', 'Fighter')).toBe(0)
+  })
+})
+
+describe('castsFromSlots', () => {
+  const CLERIC_11 = { 1: 4, 2: 3, 3: 3, 4: 3, 5: 2, 6: 1 }
+
+  it('casts Heal from the sixth-level slot only, and the rest on the next spell', () => {
+    // 16 slots, half on healing: one Heal, seven Cure Wounds.
+    expect(castsFromSlots(CLERIC_11, 8, [6, 1])).toEqual([1, 7])
+  })
+
+  it('counts a slot above the level, and none below it', () => {
+    expect(castsFromSlots(CLERIC_11, 16, [5])).toEqual([3])
+    expect(castsFromSlots({ 1: 4 }, 4, [3])).toEqual([0])
+  })
+
+  it('spends the lowest slot that will do, so a later spell keeps its own', () => {
+    expect(castsFromSlots({ 1: 2, 6: 1 }, 3, [1, 6])).toEqual([3, 0])
+    expect(castsFromSlots({ 1: 2, 6: 1 }, 2, [1, 6])).toEqual([2, 0])
+    expect(castsFromSlots({ 1: 1, 3: 1, 6: 1 }, 3, [3, 1])).toEqual([2, 1])
+  })
+
+  it('never casts more than the budget', () => {
+    expect(castsFromSlots(CLERIC_11, 0, [1])).toEqual([0])
+    expect(castsFromSlots(CLERIC_11, 2, [6, 1])).toEqual([1, 1])
+  })
+})
+
+/** One character against enough damage to spend everything they have. */
+const spendAll = (over: Partial<Sheet>, others = 0) =>
+  healingCheck({
+    party: [pcFromSheet(sheet(over)), ...Array.from({ length: others }, (_, i) => pcFromSheet(sheet({ name: `Ally ${i + 1}` })))],
+    rounds: 4,
+    damageTaken: 4000,
+    partyHp: 80,
+    partyDpr: 1000,
+    actionDpr: [1, ...Array<number>(others).fill(1)],
+    bonusDpr: [0, ...Array<number>(others).fill(0)],
+    attacksPerTurn: 3,
+    resources: 1,
+  })
+
+describe('slots by level, and temporary HP that do not stack (MYDND-404)', () => {
+  const CASTER = {
+    name: 'Caster',
+    classes: 'Cleric 11',
+    level: 11,
+    spellcasting: { ability: 'WIS', mod: 5, attack: 9, dc: 17 } as Sheet['spellcasting'],
+    spell_slots: { '1': 4, '2': 3, '3': 3, '4': 3, '5': 2, '6': 1 },
+  }
+
+  it('a Cleric 11 casts Heal once, and Cure Wounds from the slots Heal cannot use', () => {
+    const r = spendAll({ ...CASTER, spells: [{ level: 1, spells: ['Cure Wounds', 'Heal'] }] })
+    expect(r.used.map(u => [u.name, u.used])).toEqual([
+      ['Heal', 1],
+      ['Cure Wounds', 7],
+    ])
+  })
+
+  it('a Cleric 5 casts Mass Healing Word from its two third-level slots only', () => {
+    const r = spendAll(
+      {
+        ...CASTER,
+        spell_slots: { '1': 4, '2': 3, '3': 2 },
+        spells: [{ level: 1, spells: ['Healing Word', 'Mass Healing Word'] }],
+      },
+      3,
+    )
+    expect(Object.fromEntries(r.used.map(u => [u.name, u.used]))).toEqual({ 'Mass Healing Word': 2, 'Healing Word': 2 })
+  })
+
+  it('takes the larger of False Life and Heroism, not both', () => {
+    const temp = (...names: string[]) => spendAll({ ...CASTER, spells: [{ level: 1, spells: names }] }).temp
+    // False Life is 2d4 + 4 = 9 once; Heroism is 5 a round for four rounds.
+    expect(temp('False Life')).toBeCloseTo(9)
+    expect(temp('Heroism')).toBeCloseTo(20)
+    expect(temp('False Life', 'Heroism')).toBeCloseTo(20)
+    // Aid raises the maximum, so it adds to either.
+    expect(temp('Aid')).toBeCloseTo(5)
+    expect(temp('Aid', 'False Life', 'Heroism')).toBeCloseTo(25)
   })
 })
 
@@ -158,7 +243,7 @@ describe('the with-healing verdict', () => {
             sources: [{ name: 'Weak Heal', avg: 1, uses: 5, slot: false, bonus: false, self: false, targets: 1 }],
             temp: [],
             uncannyDodge: false,
-            slots: 0,
+            slots: {},
             selfPickups: 0,
           },
         },

@@ -10,8 +10,8 @@ import type { Effect } from '@vault/derive/effects.js'
 import { vaultBonusCantrips, vaultSpellListAccess } from '@vault/derive/vaultDerive.js'
 
 import { baseClassName, type ClassFence, type SubclassFence } from '../../../compendium'
-import { additionalSpellsAnswer, additionalSpellsKey, slotMapFor } from '../../../characterModel'
-import { classData, type BuilderDraft, type ClassSource } from '../draft'
+import { additionalSpellsAnswer, additionalSpellsKey, slotMapFor, spellOwner, spellsOfClass } from '../../../characterModel'
+import { classData, type BuilderDraft, type ClassSource, type SpellPick } from '../draft'
 
 import { asRecord } from './shared'
 import { featureRows } from './features'
@@ -82,6 +82,7 @@ export function casters(
       return [
         {
           index: i,
+          classId: source.row.id,
           name: sub.name,
           list: casting.list ?? baseClassName(source.row.name),
           extraLists,
@@ -98,6 +99,7 @@ export function casters(
       return [
         {
           index: i,
+          classId: source.row.id,
           name: source.row.name,
           list: baseClassName(source.row.name),
           extraLists,
@@ -115,6 +117,8 @@ export function casters(
 export interface Caster {
   /** Its `draft.classes` index. */
   index: number
+  /** The class note's id, a subclass caster's too: what its picks' `class` names. */
+  classId: string
   /** The class, or for a subclass that casts, the subclass ("Eldritch Knight"). */
   name: string
   /** The class whose spell list it learns from: its own, or the subclass's (Wizard). */
@@ -213,6 +217,57 @@ export function offeredByAffinity(spell: { affinities: readonly string[] }, pick
   return !picks || spell.affinities.length === 0 || spell.affinities.some(a => picks.has(a))
 }
 
-export function spellsComplete(draft: BuilderDraft, caps: CasterCaps): boolean {
-  return isSpellSelectionComplete(draft.spells, caps)
+/** Which classes' lists hold a pick, for one that names no class. */
+export type PickLists = (pick: { id: string }) => readonly string[] | null | undefined
+
+/** What telling one class's picks from another's takes. */
+type PickOwner = Pick<Caster, 'classId' | 'list'>
+
+const pickOwners = (all: readonly PickOwner[]) => all.map(c => ({ id: c.classId, list: c.list }))
+
+/** `PickLists` off the lists the Spells step offers. */
+export function pickLists(all: readonly PickOwner[], spellsFor: (className: string) => readonly { id: string }[]): PickLists {
+  return pick => all.filter(c => spellsFor(c.list).some(s => s.id === pick.id)).map(c => c.list)
+}
+
+/**
+ * The draft with every pick naming its class (MYDND-401), by `spellOwner`'s
+ * rule: an older pick, and one whose class no longer casts. The same draft when
+ * there is nothing to settle. Written only by the next change to a spell, so
+ * opening a character changes nothing.
+ */
+export function withSpellOwners(draft: BuilderDraft, all: readonly PickOwner[], listsOf?: PickLists): BuilderDraft {
+  const owners = pickOwners(all)
+  const settle = (picks: SpellPick[]): SpellPick[] => {
+    const named = picks.map(s => {
+      const owner = spellOwner(s, owners, listsOf)
+      return owner === null || owner === s.class ? s : { ...s, class: owner }
+    })
+    if (named.every((s, i) => s === picks[i])) return picks
+    return named.filter((s, i) => named.findIndex(o => o.id === s.id && o.class === s.class) === i)
+  }
+  const cantrips = settle(draft.spells.cantrips)
+  const known = settle(draft.spells.known)
+  if (cantrips === draft.spells.cantrips && known === draft.spells.known) return draft
+  return { ...draft, spells: { ...draft.spells, cantrips, known } }
+}
+
+/** One casting class's own picks. */
+export function spellsOfCaster(
+  draft: BuilderDraft,
+  caster: PickOwner,
+  all: readonly PickOwner[],
+  listsOf?: PickLists,
+): ReturnType<typeof spellsOfClass> {
+  return spellsOfClass(draft, caster.classId, pickOwners(all), listsOf)
+}
+
+/** Whether one casting class has every spell its caps allow, out of its own picks (MYDND-401). */
+export function spellsComplete(
+  draft: BuilderDraft,
+  caster: PickOwner & Pick<Caster, 'caps'>,
+  all: readonly PickOwner[],
+  listsOf?: PickLists,
+): boolean {
+  return isSpellSelectionComplete(spellsOfCaster(draft, caster, all, listsOf), caster.caps)
 }

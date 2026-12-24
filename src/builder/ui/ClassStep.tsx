@@ -5,7 +5,7 @@ import { useState, type ReactNode } from 'react'
 
 import {
   featureRows,
-  prereqsMet,
+  multiclassProblems,
   totalLevelOf,
   withClass,
   withExtraClass,
@@ -15,7 +15,7 @@ import {
 } from '../../choices'
 import { sourceLabel, type ClassFence, type ClassRow, type SubclassRow } from '../../compendium'
 import { useCompendium } from '../../compendium/host'
-import { Markdown, useDetail } from '../../platform/host'
+import { Markdown, ReadFailed, useDetail } from '../../platform/host'
 import { Banner, Message, type FeaturesStepProps, type SetDraft } from '../../choices/host'
 import { stripPreamble } from '../../platform'
 import { ClassCard } from './ClassCard'
@@ -38,9 +38,9 @@ export { ordinal } from './ClassPicks'
  *   default. The class's skills and its subclass are sections too.
  *
  * **Multiclass** follows the web builder: the first class alone sets saves and
- * skills, and a class whose ability prerequisites the scores do not meet is
- * *warned*, not refused — `multiclassPrereqsMet` passes homebrew it does not
- * know, and a table may wave the rule.
+ * skills. The ability prerequisites are asked of the new class **and of every
+ * class already held** (MYDND-402), and one the scores do not meet is *warned*,
+ * not refused: the table knows no homebrew, and a game may waive the rule.
  */
 export function ClassStep({
   draft,
@@ -72,7 +72,7 @@ export function ClassStep({
   const compendium = useCompendium()
   const [adding, setAdding] = useState(false)
   const [pending, setPending] = useState<{ row: ClassRow; from: HTMLElement } | null>(null)
-  const { detail } = useDetail(compendium.classes, pending?.row.id ?? null)
+  const { detail, error } = useDetail(compendium.classes, pending?.row.id ?? null)
   const picked = draft.classes.filter(c => c.id)
   const listing = picked.length === 0 || adding
   const total = totalLevelOf(draft)
@@ -159,10 +159,14 @@ export function ClassStep({
           onClose={() => setPending(null)}
           returnTo={pending.from}
         >
-          {picked.length > 0 && !prereqsMet(draft, pending.row.name, feats) ? (
-            <Message kind="warning">The ability scores do not meet {pending.row.name}&apos;s multiclass prerequisites.</Message>
-          ) : null}
-          {detail === null ? (
+          {multiclassProblems(draft, feats, pending.row.name).map(p => (
+            <Message key={p.className} kind="warning">
+              {p.text}.
+            </Message>
+          ))}
+          {error ? (
+            <ReadFailed error={error} canvas />
+          ) : detail === null ? (
             <p className="bst-cb-note">Reading the note…</p>
           ) : (
             <ul className="bst-cb-dlg-feats">

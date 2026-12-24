@@ -25,6 +25,7 @@ const SPELLS = [spell('Hex', 1, ['Warlock']), spell('Burning Hands', 1, ['Sorcer
 
 const fiend = (names: string[]): Caster => ({
   index: 0,
+  classId: 'warlock',
   name: 'Warlock',
   list: 'Warlock',
   extraLists: [],

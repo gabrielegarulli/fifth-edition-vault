@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { schoolLabel } from '../../compendium'
 import { useCompendium, SpellFacts, SpellText } from '../../compendium/host'
 import type { SpellRow } from '../../compendium'
-import { useDetail, useVaultGeneration, openNote, useObsidian } from '../../platform/host'
+import { useDetail, useVaultGeneration, openNote, ReadFailed, useObsidian } from '../../platform/host'
 import { useRoster, useVaultCharacterJson, useCharacters, useOptionalCharacters } from '../../characters/host'
 import { addSpell, castingClasses, characterSpells, isLocalId } from '../../characterModel'
 import { describeAnimation, spellAnimation } from '../../spellEffects'
@@ -29,7 +29,7 @@ export function SpellCatalogDetail({ spell, onClose }: { spell: SpellRow; onClos
   const app = useObsidian()
   const compendium = useCompendium()
   const host = useOptionalCharacters()
-  const { detail, loading } = useDetail(compendium.spells, spell.id)
+  const { detail, loading, error } = useDetail(compendium.spells, spell.id)
   const [adding, setAdding] = useState(false)
   const animates = useSpellAnimations()
 
@@ -57,7 +57,7 @@ export function SpellCatalogDetail({ spell, onClose }: { spell: SpellRow; onClos
       </div>
 
       <div className="my-dnd-vault__scroll bst-detail-scroll">
-        <SpellText spell={spell} detail={detail} loading={loading} />
+        <SpellText spell={spell} detail={detail} loading={loading} error={error} />
       </div>
 
       <div className="bst-detail-foot">
@@ -115,7 +115,7 @@ function AnimationLine({ spell, prose }: { spell: SpellRow; prose: string }) {
  */
 function AddToCharacter({ spell, onCancel }: { spell: SpellRow; onCancel: () => void }) {
   const { saveVaultCharacter } = useCharacters()
-  const { entries, loading: rosterLoading } = useRoster()
+  const { entries, loading: rosterLoading, error: rosterError } = useRoster()
   const generation = useVaultGeneration()
   const characters = entries.filter(e => isLocalId(e.ddbId)).sort((a, b) => a.name.localeCompare(b.name))
   const [path, setPath] = useState('')
@@ -137,9 +137,19 @@ function AddToCharacter({ spell, onCancel }: { spell: SpellRow; onCancel: () => 
   async function add(): Promise<void> {
     if (!json || !entry) return
     setBusy(true)
+    // The class whose list has it (MYDND-401). With none by that name (an
+    // Eldritch Knight's list is the Wizard's) the pick names no class, and the
+    // sheet works it out from the class notes it reads.
+    const owner = castingClasses(json).find(c => spell.classes.some(l => l.trim().toLowerCase() === c.name?.trim().toLowerCase()))
     try {
       const saved = await saveVaultCharacter(
-        addSpell(json, { id: spell.id, name: spell.name, source: spell.source, level: spell.level }),
+        addSpell(json, {
+          id: spell.id,
+          name: spell.name,
+          source: spell.source,
+          level: spell.level,
+          ...(owner?.id ? { class: owner.id } : {}),
+        }),
         path,
       )
       if (saved) setAdded(entry.name)
@@ -163,6 +173,7 @@ function AddToCharacter({ spell, onCancel }: { spell: SpellRow; onCancel: () => 
 
   return (
     <section aria-label={`Add ${spell.name} to a character`} className="bst-add">
+      {rosterError ? <ReadFailed error={rosterError} canvas /> : null}
       {!rosterLoading && characters.length === 0 ? (
         <p className="bst-note">
           No Vault characters to add it to. A D&amp;D Beyond character&rsquo;s spells come from D&amp;D Beyond.
@@ -171,7 +182,7 @@ function AddToCharacter({ spell, onCancel }: { spell: SpellRow; onCancel: () => 
         <label className="bst-field">
           Character
           <select className="bst-select" aria-label="Character" value={path} onChange={e => setPath(e.target.value)}>
-            <option value="">{rosterLoading ? 'Reading the party…' : '— Choose a character'}</option>
+            <option value="">{rosterLoading && !rosterError ? 'Reading the party…' : '— Choose a character'}</option>
             {characters.map(e => (
               <option key={e.path} value={e.path}>
                 {e.name}

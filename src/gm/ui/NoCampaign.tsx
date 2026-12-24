@@ -1,4 +1,5 @@
-import { useOpenSettings, useRouteLink, usePlatform } from '../../platform/host'
+import { useOpenSettings, useRouteLink } from '../../platform/host'
+import { useCampaignHost } from '../../campaign/host'
 
 /**
  * What a campaign-keyed page shows when no campaign has been chosen.
@@ -18,7 +19,7 @@ export function NoCampaign({ what }: { what: string }) {
   const link = useRouteLink()
   // The settings modal, at its campaigns (MYDND-357); `/settings` opens it too.
   const openSettings = useOpenSettings()
-  const { campaigns } = usePlatform()
+  const { campaigns } = useCampaignHost()
   return (
     <div className="my-dnd-vault__scroll p-4">
       <p className="text-smaller text-muted">

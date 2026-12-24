@@ -11,8 +11,8 @@ duration: 10 minute
 concentration: false
 ritual: false
 damage_types:
-  - cold
   - fire
+  - cold
 damage_dice: 2d8
 classes:
   - Druid

@@ -20,6 +20,7 @@ import {
 } from '../../../characterModel'
 import { useCharacters } from '../context'
 import type { ItemRow, MagicItemRow } from '../../../compendium'
+import { reported } from '../../../platform'
 
 /**
  * The three forms the inventory opens — add, coins, transfer (MYDND-37).
@@ -117,7 +118,7 @@ export function AddItemForm({
       new Notice(`Added ${option?.name ?? typed} to ${characterName}`)
       onDone()
     } catch (err) {
-      new Notice(`Could not add the item: ${message(err)}`)
+      new Notice(reported('HR3VXE', `Could not add the item: ${message(err)}`, err))
     } finally {
       setBusy(false)
     }
@@ -259,7 +260,7 @@ export function CoinsForm({
       new Notice(`Updated ${characterName}’s coins`)
       onDone()
     } catch (err) {
-      new Notice(`Could not update the coins: ${message(err)}`)
+      new Notice(reported('B32ZSF', `Could not update the coins: ${message(err)}`, err))
     } finally {
       setBusy(false)
     }
@@ -335,7 +336,7 @@ export function TransferForm({
       new Notice(`Gave ${label} to ${recipients.find(r => r.path === toPath)?.name ?? 'them'}`)
       onDone()
     } catch (err) {
-      new Notice(`Transfer failed: ${message(err)}`)
+      new Notice(reported('33VW6M', `Transfer failed: ${message(err)}`, err))
     } finally {
       setBusy(false)
     }

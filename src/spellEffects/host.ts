@@ -4,16 +4,13 @@
 
 export { CastButton, type CastOption, castOptions } from './ui/CastButton'
 export { PushButton } from './ui/PushButton'
-export { EffectPicker, SceneEffectsProvider, useSceneEffects, type SceneEffects } from './ui/EffectPicker'
+export { EffectPicker, SceneEffectsProvider, type SceneEffects } from './ui/EffectPicker'
 export { ReactionPrompt } from './ui/ReactionPrompt'
 export { ClipLibraryProvider } from './ui/ClipBrowser'
 export { SpellAnimationsProvider, useSpellAnimations } from './ui/SpellAnimations'
+export { MapPicksProvider } from './ui/MapPicks'
+export { registerMapCleanup } from './obsidian/onTheMap'
+export { registerTokensFollowSheets } from './obsidian/followSheet'
 export { vaultClipLibrary, type ClipLibrary } from './obsidian/clips'
 export { StrikeButton } from './ui/StrikeButton'
-export {
-  MovementRangeProvider,
-  MovementSpeed,
-  MovementSpeedCell,
-  useMovementRange,
-  type MovementRangeContextValue,
-} from './ui/MovementRange'
+export { MovementRangeProvider, MovementSpeed, MovementSpeedCell, useMovementRange } from './ui/MovementRange'

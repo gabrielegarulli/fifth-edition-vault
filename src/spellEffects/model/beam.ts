@@ -56,6 +56,14 @@ export interface RawToken {
   y?: unknown
   /** Atlas' token tags; ours mark a clip's token (`CLIP_TAG`). */
   tags?: unknown
+  /** The ids of the conditions it is under, in the map's own rules. */
+  conditions?: unknown
+  /** The side it fights on, where the GM set one: `players`, `opponents` or one the collection named. */
+  side?: unknown
+  /** How it sees; a token with `enabled` is the players' where no side is set. */
+  vision?: unknown
+  /** Degrees, clockwise. */
+  rotation?: unknown
 }
 
 /** Atlas' token ring stroke width in pixels for a grid square of `cell` px (`computeTokenStrokeWidth`). */

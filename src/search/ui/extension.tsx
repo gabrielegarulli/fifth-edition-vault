@@ -1,5 +1,6 @@
 // The slot a domain above the search fills (MYDND-353): `HarvestingProvider`
-// puts its components and recipes here. Empty, the search finds neither.
+// puts its components and recipes, and crafting's quirks, here. Empty, the search
+// finds none of them.
 
 import { createContext, useContext, type ReactNode } from 'react'
 

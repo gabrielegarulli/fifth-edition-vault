@@ -35,6 +35,7 @@ export function FamiliarPicker({
   draft,
   setDraft,
   companions,
+  unread,
   weaponNames,
 }: FeaturesStepProps & { item: LevelItem; answer: unknown }) {
   const current = (answer as { monsterId?: string } | undefined)?.monsterId ?? ''
@@ -64,6 +65,7 @@ export function FamiliarPicker({
           featureId={item.feature.id}
           answer={answer as Record<string, unknown>}
           defs={companions?.get(current) ?? null}
+          unread={unread === true}
           tamerLevel={draft.classes[item.classIndex]?.level ?? 1}
           speeds={Object.keys(parseSpeed(familiarEntry(draft, item.feature.id)?.data?.speed))}
           weaponNames={weaponNames ?? []}
@@ -81,6 +83,7 @@ function ImprovementSlots({
   featureId,
   answer,
   defs,
+  unread,
   tamerLevel,
   speeds,
   weaponNames,
@@ -89,13 +92,14 @@ function ImprovementSlots({
   featureId: string
   answer: Record<string, unknown>
   defs: ImprovementDef[] | null
+  unread: boolean
   tamerLevel: number
   speeds: string[]
   weaponNames: readonly string[]
   setDraft: SetDraft
 }) {
   const count = improvementSlots(tamerLevel)
-  if (defs === null) return <Prose text="Reading the companion's improvements…" />
+  if (defs === null) return <Prose text={unread ? "The companion's improvements could not be read." : "Reading the companion's improvements…"} />
   if (defs.length === 0) {
     return <Prose text="This familiar's note has no vault-companion fence. Run export:monsters to give it its improvements." />
   }

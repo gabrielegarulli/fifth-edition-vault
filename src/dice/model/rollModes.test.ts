@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { applyPenalty, describeRollMode, rollModes } from './rollModes'
+import { applyPenalty, describeRollMode, rollModes, rollWithMode } from './rollModes'
 
 const check = (ability: string) => ({ kind: 'check' as const, ability })
 const save = (ability: string) => ({ kind: 'save' as const, ability })
@@ -117,8 +117,70 @@ describe('Advantage on Initiative (MYDND-265)', () => {
   })
 })
 
+describe('conditions on Initiative (MYDND-393)', () => {
+  const initiative = { kind: 'check' as const, ability: 'DEX', initiative: true }
+
+  it('gives an Invisible character Advantage on Initiative, beside its attacks, and on no other check', () => {
+    const at = rollModes([], [], ['invisible'])
+    expect(at(initiative)).toMatchObject({ mode: 'advantage', advantage: ['Invisible'] })
+    expect(at(attack).mode).toBe('advantage')
+    expect(at(check('DEX')).mode).toBeNull()
+  })
+
+  it.each(['Incapacitated', 'Paralyzed', 'Petrified', 'Stunned', 'Unconscious'])(
+    'puts a %s character at Disadvantage on Initiative and names it, on no other roll',
+    condition => {
+      const at = rollModes([], [], [condition.toLowerCase()])
+      expect(at(initiative)).toMatchObject({ mode: 'disadvantage', disadvantage: [condition] })
+      expect(at(check('DEX')).mode).toBeNull()
+      expect(at(save('DEX')).mode).toBeNull()
+      expect(at(attack).mode).toBeNull()
+    },
+  )
+
+  it('names Stunned and Incapacitated both when both are declared, as one disadvantage', () => {
+    const info = rollModes([], [], ['stunned', 'incapacitated'])(initiative)
+    expect(info).toMatchObject({ mode: 'disadvantage', disadvantage: ['Stunned', 'Incapacitated'] })
+    expect(describeRollMode(info, 'initiative')).toBe('Disadvantage on initiative — Stunned, Incapacitated')
+  })
+
+  it('cancels Invisible against Stunned on Initiative', () => {
+    const info = rollModes([], [], ['invisible', 'stunned'])(initiative)
+    expect(info.mode).toBeNull()
+    expect(describeRollMode(info, 'initiative')).toMatch(/cancel.*Invisible, Stunned/)
+  })
+})
+
 
 // MYDND-278: a skill's own effect, and a line's own disadvantage.
+describe('what one Initiative roll carries itself (MYDND-404)', () => {
+  const surprised = { kind: 'check', ability: 'DEX', initiative: true, disadvantage: ['Surprised'] } as const
+
+  it('is Disadvantage for a surprised combatant, and cancels with Feral Instinct', () => {
+    expect(rollModes([], [], [])(surprised)).toMatchObject({ mode: 'disadvantage', disadvantage: ['Surprised'] })
+    const feral = rollModes([{ type: 'initiative_advantage', source: 'Feral Instinct' }], [], [])
+    expect(feral(surprised)).toMatchObject({ mode: null, advantage: ['Feral Instinct'], disadvantage: ['Surprised'] })
+  })
+
+  it('is Advantage from a stat block', () => {
+    expect(
+      rollModes([], [], [])({ kind: 'check', ability: 'DEX', initiative: true, advantage: ['Stat block'] }),
+    ).toMatchObject({ mode: 'advantage', advantage: ['Stat block'] })
+  })
+
+  it('becomes the modifier and the key for a roll with no chip', () => {
+    const at = rollModes([], [], ['Invisible'], 2)
+    expect(rollWithMode(3, at({ kind: 'check', ability: 'DEX', initiative: true }))).toEqual({
+      expr: '-1',
+      modifiers: { shiftKey: true, altKey: false },
+    })
+    expect(rollWithMode(3, rollModes([], [], [])(surprised))).toEqual({
+      expr: '+3',
+      modifiers: { shiftKey: false, altKey: true },
+    })
+  })
+})
+
 describe('an effect narrowed to a skill', () => {
   const stealthy = [{ type: 'ability_check_disadvantage', ability: 'dex', skill: 'stealth', source: 'Chain Mail' }]
 
@@ -200,5 +262,48 @@ describe('Exhaustion is −2 per level on every d20 Test (MYDND-310)', () => {
     expect(applyPenalty('+7', 0)).toBe('+7')
     expect(applyPenalty('1d8+3', -2)).toBeNull()
     expect(applyPenalty('DC 15', -2)).toBeNull()
+  })
+})
+
+// MYDND-438: Innate Sorcery's "Advantage on the attack rolls of Sorcerer spells you cast".
+describe('Advantage on a class’s spell attacks', () => {
+  const sorcery = {
+    type: 'spell_attack_advantage',
+    classes: ['Sorcerer'],
+    source: 'Innate Sorcery',
+    activation: 'activated',
+    sourceKind: 'feature',
+    sourceFeatureId: 'innate-sorcery',
+  }
+  const spell = (name: string | null) => ({ kind: 'attack' as const, spell: { class: name } })
+
+  it('reaches that class’s spell attacks, and no weapon, other class or feat’s spell', () => {
+    const at = rollModes([sorcery], ['innate-sorcery'], [])
+    expect(at(spell('Sorcerer'))).toMatchObject({ mode: 'advantage', advantage: ['Innate Sorcery'] })
+    for (const t of [attack, spell('Warlock'), spell(null)]) expect(at(t).mode).toBeNull()
+  })
+
+  it('does nothing until it is switched on', () => {
+    expect(rollModes([sorcery], [], [])(spell('Sorcerer')).mode).toBeNull()
+  })
+
+  it('reaches every spell attack where it names no class', () => {
+    const at = rollModes([{ type: 'spell_attack_advantage', source: 'Boon' }], [], [])
+    expect(at(spell(null)).mode).toBe('advantage')
+    expect(at(attack).mode).toBeNull()
+  })
+
+  it('leaves what reaches every attack reaching a spell’s', () => {
+    expect(rollModes([], [], ['poisoned'])(spell('Sorcerer')).mode).toBe('disadvantage')
+    expect(rollModes([sorcery], ['innate-sorcery'], ['poisoned'])(spell('Sorcerer')).mode).toBeNull()
+  })
+})
+
+// MYDND-438: the target carries the name, "Sleight of Hand", and the effect its key.
+describe('a skill of more than one word', () => {
+  it('is matched by its key, sleight_of_hand', () => {
+    const at = rollModes([{ type: 'ability_check_advantage', ability: 'dex', skill: 'sleight_of_hand', source: 'Gloves' }], [], [])
+    expect(at({ kind: 'check', ability: 'DEX', skill: 'Sleight of Hand' }).mode).toBe('advantage')
+    expect(at({ kind: 'check', ability: 'DEX', skill: 'Stealth' }).mode).toBeNull()
   })
 })

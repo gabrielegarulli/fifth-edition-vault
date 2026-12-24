@@ -12,7 +12,7 @@ tags:
   - srd-5-2-1
 aliases:
   - Gnome
-export_hash: sha256-86a5b1016dd3
+export_hash: sha256-efaaf9a562bf
 ---
 
 # Gnome
@@ -64,6 +64,7 @@ speciesSpellcasting:
           key: speak with animals
           cantrip: false
           kind: innate
+          uses: pb
           id: speak-with-animals
           name: Speak with Animals
     - name: Rock Gnome

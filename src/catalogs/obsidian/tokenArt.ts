@@ -1,6 +1,9 @@
+// The Bestiary's token art in Obsidian: the art picker, the type tokens, the
+// line Atlas VTT reads the art from, and the two ways into Atlas's own import.
 import { type App, ItemView, Notice, normalizePath, TFile } from 'obsidian'
 
 import { pickVaultImage } from '../../characters/host'
+import { statblockArt } from '../../compendium'
 import { ObsidianStateVault } from '../../platform/host'
 import {
   artPath,
@@ -13,7 +16,8 @@ import {
   typeTokenKey,
   typeTokenSvg,
 } from '../model/tokenArt'
-import { setMonsterImage } from '../store/monsterArt'
+import { completeMonsterImage, setMonsterImage } from '../store/monsterArt'
+import { reported } from '../../platform'
 
 /**
  * A monster's token art, in the vault (MYDND-290): the catalogs' `tokenArt`
@@ -28,8 +32,10 @@ import { setMonsterImage } from '../store/monsterArt'
  *
  * Every image is written as `<note's folder>/images/<slug>.webp`, where the
  * exporter finds it on a re-export (`../model/tokenArt.ts`), then the note's
- * `image:` is set in one `Vault.process` (`../store/monsterArt.ts`). Nothing is
- * fetched: the art is the vault's own, or drawn here.
+ * `image:` is set in one `Vault.process` (`../store/monsterArt.ts`), in its
+ * properties and in its `statblock` block, the only place Atlas looks for it
+ * without Fantasy Statblocks (MYDND-442). Nothing is fetched: the art is the
+ * vault's own, or drawn here.
  *
  * **A type's token is the GM's to choose** (`typeImages`, the plugin's
  * settings, read when a pass starts): any image in the vault, such as icons a
@@ -39,6 +45,18 @@ import { setMonsterImage } from '../store/monsterArt'
  */
 export function obsidianTokenArt(app: App, typeImages: () => TypeTokenImages): TokenArtHost {
   const vault = new ObsidianStateVault(app)
+  /** What each note's block said when it was last read, by its mtime then. */
+  const read = new Map<string, { mtime: number; hidden: boolean }>()
+  const isHidden = async ({ path }: ArtTarget): Promise<boolean> => {
+    const file = app.vault.getFileByPath(path)
+    if (!file || !hasImage(app, path)) return false
+    const known = read.get(path)
+    if (known?.mtime === file.stat.mtime) return known.hidden
+    const { mtime } = file.stat
+    const hidden = statblockArt(await app.vault.cachedRead(file)) === 'missing'
+    read.set(path, { mtime, hidden })
+    return hidden
+  }
   return {
     async pickArt(monster, folders) {
       const picked = await pickVaultImage(app, () => folders, `Pick token art for ${monster.name}`)
@@ -55,7 +73,7 @@ export function obsidianTokenArt(app: App, typeImages: () => TypeTokenImages): T
         new Notice(`${monster.name}'s token art is ${target}.`)
         return true
       } catch (error) {
-        new Notice(`Could not set ${monster.name}'s token art: ${messageOf(error)}`, 10_000)
+        new Notice(reported('2UF482', `Could not set ${monster.name}'s token art: ${messageOf(error)}`, error), 10_000)
         return false
       }
     },
@@ -75,7 +93,32 @@ export function obsidianTokenArt(app: App, typeImages: () => TypeTokenImages): T
         if (notice && ((n + 1) % 25 === 0 || n + 1 === monsters.length)) notice.setMessage(`Drawing type tokens… ${n + 1} of ${monsters.length}`)
       }
       notice?.hide()
-      new Notice(describeReport(report), report.failed.length > 0 ? 15_000 : 6_000)
+      if (report.failed.length > 0) new Notice(reported('Q5BE9N', describeReport(report), report.failed), 15_000)
+      else new Notice(describeReport(report), 6_000)
+      return report
+    },
+
+    async hiddenFromAtlas(monsters) {
+      const out: ArtTarget[] = []
+      for (let at = 0; at < monsters.length; at += READS) {
+        const some = monsters.slice(at, at + READS)
+        const hidden = await Promise.all(some.map(isHidden))
+        out.push(...some.filter((_, n) => hidden[n]))
+      }
+      return out
+    },
+
+    async showToAtlas(monsters) {
+      const report: TypeArtReport = { written: 0, kept: 0, failed: [] }
+      for (const monster of monsters) {
+        try {
+          report[await completeMonsterImage(vault, monster.path)] += 1
+        } catch (error) {
+          report.failed.push({ name: monster.name, message: messageOf(error) })
+        }
+      }
+      if (report.failed.length > 0) new Notice(reported('8DZV3M', describeShown(report), report.failed), 15_000)
+      else new Notice(describeShown(report), 6_000)
       return report
     },
 
@@ -98,24 +141,31 @@ export function obsidianTokenArt(app: App, typeImages: () => TypeTokenImages): T
         return false
       }
       try {
-        if (!hasImage(app, monster.path)) {
-          await giveTypeArt(app, vault, monster, { drawn: new Map(), chosen: typeImages() }, false)
-          // Atlas reads `image:` from the metadata cache, which catches up
-          // with the write a moment later.
-          await cachedImage(app, file)
-        }
+        // Its type token when it has no art; the line Atlas reads when it has
+        // art given before MYDND-442, which is in the properties alone.
+        await writeAndIndex(app, file, () =>
+          hasImage(app, monster.path)
+            ? completeMonsterImage(vault, monster.path)
+            : giveTypeArt(app, vault, monster, { drawn: new Map(), chosen: typeImages() }, false),
+        )
       } catch (error) {
-        new Notice(`Could not give ${monster.name} its type token: ${messageOf(error)}`, 10_000)
+        new Notice(reported('WSCRS4', `Could not write ${monster.name}'s token art: ${messageOf(error)}`, error), 10_000)
         return false
       }
       if (!(await runOnNote(app, file, ATLAS_ONE_TOKEN))) {
-        new Notice(`Atlas VTT could not make ${monster.name}’s token: it is not enabled, or the note is not a stat block it knows.`, 10_000)
+        new Notice(
+          reported('U2TA7K', `Atlas VTT could not make ${monster.name}’s token: it is not enabled, or the note is not a stat block it knows.`),
+          10_000,
+        )
         return false
       }
       return true
     },
   }
 }
+
+/** How many notes are read at once while looking for art Atlas cannot see. */
+const READS = 50
 
 /** Atlas VTT's own command, "Import tokens from Fantasy Statblocks" (`registerCommands.ts`). */
 export const ATLAS_IMPORT = 'atlas-vtt:import-statblock-tokens'
@@ -141,10 +191,13 @@ function isStatblockNote(app: App, path: string): boolean {
  * long as the command's check takes, then closed and the pane made active
  * again. Atlas reads the path before its import goes async, so closing the tab
  * at once is safe.
+ *
+ * The note is held to the command's own test first: `executeCommandById`
+ * answers `true` for a command that exists, also when its check declined.
  */
 async function runOnNote(app: App, file: TFile, command: string): Promise<boolean> {
   const commands = atlasCommands(app)
-  if (!commands?.executeCommandById) return false
+  if (!commands?.executeCommandById || !isStatblockNote(app, file.path)) return false
   const back = app.workspace.getActiveViewOfType(ItemView)?.leaf ?? null
   const leaf = app.workspace.getLeaf('tab')
   try {
@@ -157,20 +210,30 @@ async function runOnNote(app: App, file: TFile, command: string): Promise<boolea
   }
 }
 
-/** Resolves once the metadata cache shows the note's `image:`, or after two seconds regardless. */
-function cachedImage(app: App, file: TFile): Promise<void> {
-  if (hasImage(app, file.path)) return Promise.resolve()
-  return new Promise(resolve => {
-    const done = () => {
-      app.metadataCache.offref(ref)
-      window.clearTimeout(timer)
-      resolve()
-    }
-    const ref = app.metadataCache.on('changed', changed => {
-      if (changed.path === file.path && hasImage(app, file.path)) done()
-    })
-    const timer = window.setTimeout(done, 2_000)
+/** How long a write waits for Obsidian to index the note again. */
+const INDEXING = 3_000
+
+/**
+ * Write the note, and resolve once Obsidian has indexed it again. **Until then
+ * its cached frontmatter is missing, not old**, and Atlas's command, which asks
+ * the cache for `statblock:`, declines without a word: 2 imports in 12 did
+ * nothing at all (MYDND-442). Listened for from before the write, so an index
+ * that is quick is not missed. A note that needed nothing resolves at once.
+ */
+async function writeAndIndex(app: App, file: TFile, write: () => Promise<'written' | 'kept'>): Promise<void> {
+  let indexed = () => {}
+  const again = new Promise<void>(resolve => (indexed = resolve))
+  const ref = app.metadataCache.on('changed', changed => {
+    if (changed.path === file.path) indexed()
   })
+  let timer: number | undefined
+  try {
+    if ((await write()) === 'kept') return
+    await Promise.race([again, new Promise<void>(resolve => (timer = window.setTimeout(resolve, INDEXING)))])
+  } finally {
+    window.clearTimeout(timer)
+    app.metadataCache.offref(ref)
+  }
 }
 
 /**
@@ -286,7 +349,15 @@ const messageOf = (error: unknown): string => (error instanceof Error ? error.me
 export function describeReport({ written, kept, failed }: TypeArtReport): string {
   const parts = [written === 1 ? 'Gave type art to 1 monster' : `Gave type art to ${written} monsters`]
   if (kept > 0) parts.push(kept === 1 ? '1 already had art' : `${kept} already had art`)
-  const head = `${parts.join('; ')}.`
+  return withFailures(`${parts.join('; ')}.`, failed)
+}
+
+/** `Atlas can see the art of 336 monsters now.` and the failures, by name. */
+export function describeShown({ written, failed }: TypeArtReport): string {
+  return withFailures(`Atlas can see the art of ${written === 1 ? '1 monster' : `${written} monsters`} now.`, failed)
+}
+
+function withFailures(head: string, failed: TypeArtReport['failed']): string {
   if (failed.length === 0) return head
   const named = failed.slice(0, 3).map(f => `${f.name} (${f.message})`).join(', ')
   return `${head} ${failed.length} failed: ${named}${failed.length > 3 ? ', …' : ''}.`

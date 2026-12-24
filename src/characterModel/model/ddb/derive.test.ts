@@ -956,6 +956,49 @@ describe('spell slots on the sheet', () => {
     expect(sheet.spell_slots).toEqual({})
     expect(sheet.spellcasting).toBeNull()
   })
+
+  // MYDND-394. An Artificer has two slots at level 1 in both editions.
+  it('gives an Artificer two slots at level 1', () => {
+    const sheet = buildSheet({ level: 1, stats: abilities(10, 10), classes: [{ level: 1, definition: { name: 'Artificer' } }] }, 1)
+    expect(sheet.spell_slots).toEqual({ '1': 2 })
+  })
+
+  // MYDND-394. A 2024 Paladin has the 2014 one's name; only its spell rules
+  // tell them apart. The field names are D&D Beyond's as understood, not yet
+  // measured on a saved payload.
+  const paladin = (level: number, spellRules: Record<string, unknown> | null) => ({
+    level,
+    definition: { name: 'Paladin', canCastSpells: true, spellRules },
+  })
+  const wizard1 = { level: 1, definition: { name: 'Wizard', canCastSpells: true } }
+  const firstRow = (count: number) => [[], [count, 0, 0, 0, 0, 0, 0, 0, 0]]
+
+  it('reads a 2024 Paladin off its slots at level 1', () => {
+    const sheet = buildSheet({ level: 1, stats: abilities(10, 10), classes: [paladin(1, { levelSpellSlots: firstRow(2) })] }, 1)
+    expect(sheet.spell_slots).toEqual({ '1': 2 })
+  })
+
+  it('reads a 2024 Paladin off its rounding, and rounds its half up beside a Wizard', () => {
+    // ⌈3/2⌉ + 1 = 3 on the full-caster table.
+    const sheet = buildSheet(
+      { level: 4, stats: abilities(10, 10), classes: [paladin(3, { multiClassSpellSlotRounding: 2 }), wizard1] },
+      1,
+    )
+    expect(sheet.spell_slots).toEqual({ '1': 4, '2': 2 })
+  })
+
+  it('keeps a 2014 Paladin on the 2014 table and the floor', () => {
+    const rules = { multiClassSpellSlotDivisor: 2, multiClassSpellSlotRounding: 1, levelSpellSlots: firstRow(0) }
+    expect(buildSheet({ level: 1, stats: abilities(10, 10), classes: [paladin(1, rules)] }, 1).spell_slots).toEqual({})
+    // ⌊3/2⌋ + 1 = 2.
+    const sheet = buildSheet({ level: 4, stats: abilities(10, 10), classes: [paladin(3, rules), wizard1] }, 1)
+    expect(sheet.spell_slots).toEqual({ '1': 3 })
+  })
+
+  it('keeps a Paladin with no spell rules on the 2014 table', () => {
+    const sheet = buildSheet({ level: 4, stats: abilities(10, 10), classes: [paladin(3, null), wizard1] }, 1)
+    expect(sheet.spell_slots).toEqual({ '1': 3 })
+  })
 })
 
 describe('weapon proficiency and versatile dice (MYDND-139)', () => {

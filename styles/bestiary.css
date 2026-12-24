@@ -349,7 +349,11 @@
   gap: 4px 6px;
 }
 
+/* A basis of 0: the body takes what the head and the foot leave. From its
+   content's height it shared the shrinking with the foot, whose `min-height: 0`
+   let a long stat block push the foot's buttons out of the panel (MYDND-444). */
 .my-dnd-vault .bst-detail-scroll {
+  flex-basis: 0;
   padding-bottom: 8px;
 }
 .my-dnd-vault .bst-section-title {
@@ -494,6 +498,36 @@
   margin: 0;
   font-size: 12px;
   color: var(--bst-muted);
+}
+/*
+ * An open monster on a short pane (MYDND-444). Its head and foot are some 640px
+ * together, so under 840px the body between them was a slot, then nothing, and
+ * the foot fell off the end. There the panel scrolls as one and the foot stays
+ * on its bottom edge; shorter still, the foot would cover half of it, so it
+ * goes at the end. Measured on the panel: the pane is the viewport.
+ */
+.my-dnd-vault .bst-detail--monster,
+.my-dnd-vault .bst-enc-monster {
+  container: bst-monster / size;
+  overflow: hidden auto;
+}
+@container bst-monster (height < 840px) {
+  .my-dnd-vault .bst-detail-scroll {
+    flex: none;
+    overflow: visible;
+  }
+  .my-dnd-vault .bst-detail-foot {
+    position: sticky;
+    bottom: 0;
+    flex: none;
+    max-height: none;
+    background: var(--bst-surface);
+  }
+}
+@container bst-monster (height < 400px) {
+  .my-dnd-vault .bst-detail-foot {
+    position: static;
+  }
 }
 /* The open monster's token art (MYDND-290): three buttons that wrap rather than overflow a 380px panel. */
 .my-dnd-vault .bst-foot-row--wrap {

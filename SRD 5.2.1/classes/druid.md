@@ -15,7 +15,7 @@ tags:
   - hit-die/d8
 aliases:
   - Druid
-export_hash: sha256-f425bb3275e7
+export_hash: sha256-673cbda62650
 ---
 
 # Druid
@@ -195,7 +195,7 @@ Once on each of your turns when you hit a creature with an attack roll using a w
 
 ### Level 8: Ability Score Improvement
 
-You gain the Ability Score Improvement Feat or another feat of your choice for which you qualify.
+You gain the Ability Score Improvement feat or another feat of your choice for which you qualify.
 
 ### Level 10: Subclass Feature
 
@@ -203,7 +203,7 @@ You gain a feature from your Druid Subclass.
 
 ### Level 12: Ability Score Improvement
 
-You gain the Ability Score Improvement Feat or another feat of your choice for which you qualify.
+You gain the Ability Score Improvement feat or another feat of your choice for which you qualify.
 
 ### Level 14: Subclass Feature
 
@@ -223,7 +223,7 @@ The extra damage of your Primal Strike increases to 2d8.
 
 ### Level 16: Ability Score Improvement
 
-You gain the Ability Score Improvement Feat or another feat of your choice for which you qualify.
+You gain the Ability Score Improvement feat or another feat of your choice for which you qualify.
 
 ### Level 18: Beast Spells
 
@@ -805,7 +805,7 @@ features:
       optionOf: Elemental Fury
   - name: Ability Score Improvement
     level: 8
-    description: You gain the Ability Score Improvement Feat or another feat of your choice for which you qualify.
+    description: You gain the Ability Score Improvement feat or another feat of your choice for which you qualify.
     choices:
       type: asi
   - name: Subclass Feature
@@ -813,7 +813,7 @@ features:
     description: You gain a feature from your Druid Subclass.
   - name: Ability Score Improvement
     level: 12
-    description: You gain the Ability Score Improvement Feat or another feat of your choice for which you qualify.
+    description: You gain the Ability Score Improvement feat or another feat of your choice for which you qualify.
     choices:
       type: asi
   - name: Subclass Feature
@@ -833,7 +833,7 @@ features:
       The extra damage of your Primal Strike increases to 2d8.
   - name: Ability Score Improvement
     level: 16
-    description: You gain the Ability Score Improvement Feat or another feat of your choice for which you qualify.
+    description: You gain the Ability Score Improvement feat or another feat of your choice for which you qualify.
     choices:
       type: asi
   - name: Beast Spells

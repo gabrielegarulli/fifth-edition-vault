@@ -114,9 +114,19 @@ The frontmatter's extra keys are **the card's copies of the stat block**:
 | `moves` | other movement modes it has: `"fly"`, `"swim"`, `"climb"`, `"burrow"` |
 | `xp` | experience points, for building encounters |
 
+`moves` also decides which beasts a Druid's Wild Shape lists: a form with a Fly
+Speed waits for Druid level 8. Leave `"fly"` out of a flying beast's `moves` and
+it is listed early, then refused when the Druid picks it.
+
 Two more are read when they are true: `legendary: true` for a monster with
 legendary actions, and `spellcasting: true` for one that casts spells. Both mark
 the card. `image` is the path to its token art in your vault.
+
+`initiative` is the modifier, then the passive score in brackets: `"+3 (13)"`.
+Leave it out and the monster rolls its Dexterity modifier. For a creature with
+Advantage on Initiative, write a passive score 5 higher than usual, `"+3 (18)"`,
+as a printed block does: the Encounter page then rolls it with Advantage. 5
+lower is Disadvantage.
 
 The fence takes everything a printed stat block has. The Bestiary shows
 `hit_dice`, `initiative`, `saves`, `skillsaves`, `resistances`, `immunities`,

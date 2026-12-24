@@ -10,6 +10,7 @@ import { DamageValue, Rollable } from '../../../dice/host'
 import type { RollTarget } from '../../../dice'
 import { EffectPicker, PushButton, StrikeButton } from '../../../spellEffects/host'
 import { toppleDc } from '../../../spellEffects'
+import { MASTERY_CUE } from '../../../compendium'
 import { SpellLink, useSpellIndex } from '../../../compendium/host'
 import { ATTACK, Block, LABEL, rollContextOf } from './primitives'
 
@@ -150,7 +151,7 @@ function AttackRow({
   character: RollContext
   extra?: ReactNode
 }) {
-  // The line's own disadvantage (unproficient armour) joins the sheet's mode.
+  // The line's own disadvantage (unproficient armour, a Heavy weapon) joins the sheet's mode.
   const target = useMemo<RollTarget>(
     () => (a.disadvantage?.length ? { kind: 'attack', disadvantage: a.disadvantage } : ATTACK),
     [a.disadvantage],
@@ -253,22 +254,6 @@ export function critTraits(critRange: number | undefined): string[] {
 
 const titleCase = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
 
-/**
- * What each mastery lets the wielder do, as a cue beside the weapon
- * (MYDND-278). The sheet cannot see a hit, so these are reminders; Push alone
- * has a button, because it moves a token.
- */
-export const MASTERY_CUE: Record<string, string> = {
-  cleave: 'on a hit, attack a second creature within 5 ft, without your ability modifier to damage (once per turn)',
-  graze: 'on a miss, deal damage equal to your ability modifier',
-  nick: 'the Light extra attack is part of the Attack action',
-  push: 'on a hit, push a Large or smaller target up to 10 ft away',
-  sap: 'on a hit, the target has Disadvantage on its next attack roll before your next turn',
-  slow: 'on a hit that deals damage, the target’s Speed drops by 10 ft until your next turn',
-  topple: 'on a hit, the target makes a Constitution save (DC 8 + ability modifier + PB) or falls Prone',
-  vex: 'on a hit that deals damage, you have Advantage on your next attack against it before your next turn ends',
-}
-
 function FeatureDieRow({
   die: f,
   character,
@@ -280,8 +265,11 @@ function FeatureDieRow({
 }) {
   return (
     <div className={ROW}>
-      <span className="min-w-0 flex-1 text-normal">{f.name}</span>
-      <Rollable value={f.formula} label={f.name} character={character} />
+      <span className="min-w-0 flex-1 text-normal">
+        {f.name}
+        {f.detail ? <span className="block text-smallest font-normal text-muted">{f.detail}</span> : null}
+      </span>
+      {f.formula ? <Rollable value={f.formula} label={f.name} character={character} /> : null}
       {extra}
     </div>
   )

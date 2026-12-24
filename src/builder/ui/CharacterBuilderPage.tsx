@@ -3,6 +3,7 @@
 
 import { useEffect, useId, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { Notice } from 'obsidian'
+import { speciesFeatGrant, speciesFeatKeys } from '@vault/derive/speciesChoices.js'
 import { useLocation, useNavigate } from 'react-router-dom'
 
 import {
@@ -13,12 +14,16 @@ import {
   equipmentOptions,
   itemRowForEquipment,
   kitComplete,
+  multiclassProblems,
   openChoicesOf,
+  ORIGIN_FEAT_OWNER,
+  pickLists,
   saveErrors,
   scoreOverCapText,
   scoresOverCap,
   stepProblems,
   toVaultJson,
+  unmetFeatPicks,
   visibleSteps,
   withHpMaxOverride,
   type BuilderDraft,
@@ -27,8 +32,8 @@ import {
   type StepKey,
 } from '../../choices'
 import { subclassesOf } from '../../compendium'
-import { BUILDER_EDIT_PREFIX, SPELLS_STEP_HASH, sheetPath } from '../../platform'
-import { useGo } from '../../platform/host'
+import { BUILDER_EDIT_PREFIX, SPELLS_STEP_HASH, sheetPath, reasonOf, reported } from '../../platform'
+import { ReadFailed, useGo } from '../../platform/host'
 import { useCompendium } from '../../compendium/host'
 import { buildVaultSheet, HP_MAX_OVERRIDE_MAX, type VaultCharacterJson } from '../../characterModel'
 import { useCharacters } from '../../characters/host'
@@ -93,7 +98,7 @@ function Builder({ editPath }: { editPath: string | null }) {
         const json = await characters.readVaultCharacter(path)
         if (!cancelled) setLoaded({ json, error: null })
       } catch (err) {
-        if (!cancelled) setLoaded({ json: null, error: err instanceof Error ? err.message : String(err) })
+        if (!cancelled) setLoaded({ json: null, error: reported('D48UPN', reasonOf(err), err) })
       }
     }
     void run()
@@ -167,6 +172,7 @@ function BuilderForm({ editPath, original }: { editPath: string | null; original
     contexts,
     featureItems,
     featData,
+    featOffers,
     scores,
     masteryCount,
     masteryWeapons,
@@ -184,6 +190,7 @@ function BuilderForm({ editPath, original }: { editPath: string | null; original
     languagesHeld,
     optionalFeatures,
     loading,
+    error: readError,
   } = useBuilderSources(draft, setDraft)
   const originFeats = feats.filter(f => f.kind === 'origin')
 
@@ -222,9 +229,22 @@ function BuilderForm({ editPath, original }: { editPath: string | null; original
     const row = classSources[i]?.row
     return row ? subclassesOf(subclasses, row, classes).length : 0
   }
-  const openChoices = openChoicesOf({ items: featureItems, draft, feats: featData, masteryCount, invocationCount, casters: casterList, fences, subclassCount, background: backgroundRow, skillsHeld, featLanguageGrants })
+  const openChoices = openChoicesOf({ items: featureItems, draft, feats: featData, masteryCount, invocationCount, casters: casterList, fences, subclassCount, background: backgroundRow, skillsHeld, featLanguageGrants, pickLists: pickLists(casterList, spellsFor) })
   // Not a question but the same kind of thing: said, and never a gate.
   const overCap = scoresOverCap(draft, featData).map(scoreOverCapText)
+  // Nor is a prerequisite not met (MYDND-402): a class's, or a picked feat's.
+  const unmet: BuilderProblem[] = [
+    ...multiclassProblems(draft, featData).map(({ text }) => ({ text, step: 'class' as const })),
+    ...unmetFeatPicks(
+      draft,
+      featOffers,
+      feats,
+      new Map<string, StepKey>([
+        ...featureItems.filter(i => i.kind === 'asi' || i.kind === 'boon').map(i => [i.feature.id, 'class'] as const),
+        ...speciesFeatKeys(speciesFeatGrant(race, draft.race)).map(key => [key, 'species'] as const),
+      ]),
+    ),
+  ]
 
   // What stops a save: name, species and class. Open questions never do.
   const errors = saveErrors(draft)
@@ -233,6 +253,7 @@ function BuilderForm({ editPath, original }: { editPath: string | null; original
     ...steps.flatMap(s => stepProblems(s.key, draft, ctx).map(text => ({ text, step: s.key }))),
     ...openChoices,
     ...overCap.map(text => ({ text, step: 'abilities' as const })),
+    ...unmet,
   ]
 
   // Cheap — pure functions over the draft — so it is simply recomputed. The
@@ -265,18 +286,33 @@ function BuilderForm({ editPath, original }: { editPath: string | null; original
       setSavedPath(path)
       if (willGrant && grants) {
         // After the character note exists, because the inventory lives in it.
-        // A failure part-way re-saves with `granted: false`, so the kit can be
-        // handed over by a later save rather than recorded as given and lost.
+        // One write for the whole kit, the gold included, so a failure hands
+        // over none of it and saving again cannot double it (MYDND-456).
         try {
-          for (const { item, quantity, displayName } of grants.items) {
-            await inventoryStore.addEquipmentToInventory(path, { contentItemId: item.id, quantity, customName: displayName ?? null })
-          }
-          if (grants.gold > 0) await inventoryStore.updateCurrency(path, { gp: grants.gold })
+          const given = await inventoryStore.apply(path, {
+            changes: [
+              ...grants.items.map(({ item, quantity, displayName }) => ({
+                add: { content_item_id: item.id, quantity, custom_name: displayName ?? null },
+              })),
+              ...(grants.gold > 0 ? [{ receive: Math.round(grants.gold * 100) }] : []),
+            ],
+          })
+          if (given.error !== null) throw new Error(given.error)
           // Recorded in the draft too, so the builder's next save hands over nothing.
           setDraft(d => ({ ...d, equipment: { ...d.equipment, granted: true } }))
         } catch (err) {
-          new Notice(`Could not hand over the starting equipment: ${err instanceof Error ? err.message : String(err)}`)
+          new Notice(
+            reported(
+              '2QJHKZ',
+              `${json.name} is saved, but the starting equipment was not handed over. Save again to retry. ${reasonOf(err)}`,
+              err,
+            ),
+            20000,
+          )
+          // Re-saved with `granted: false`, so the note does not record as given
+          // a kit that was not. And no "Created", and no leaving: the retry is here.
           await saveVaultCharacter(json, path)
+          return
         }
       }
       new Notice(`${savedPath ? 'Saved' : 'Created'} ${json.name}`)
@@ -380,7 +416,7 @@ function BuilderForm({ editPath, original }: { editPath: string | null; original
               race={race}
               problems={here}
               weaponNames={weaponNames}
-              feat={{ feats, featData, scores, spellsFor, spells }}
+              feat={{ feats, featData, featOffers, scores, spellsFor, spells }}
             />
           )}
           {current.key === 'class' && (
@@ -399,11 +435,13 @@ function BuilderForm({ editPath, original }: { editPath: string | null; original
                 items: featureItems,
                 feats,
                 featData,
+                featOffers,
                 scores,
                 skillSources,
                 skillsHeld,
                 masteryCount,
                 masteryWeapons,
+                unread: readError !== null,
                 invocationCount,
                 spellsFor,
                 spells,
@@ -426,6 +464,7 @@ function BuilderForm({ editPath, original }: { editPath: string | null; original
               background={backgroundRow}
               originFeats={originFeats}
               originFeatRow={feats.find(f => f.id === draft.originFeat?.id) ?? null}
+              originOffer={featOffers(ORIGIN_FEAT_OWNER)}
               pickOriginFeat={name => (name ? (compendium.feats.byName(name) ?? null) : null)}
               spellsFor={spellsFor}
               open={openChoices.filter(c => c.step === 'background')}
@@ -483,7 +522,7 @@ function BuilderForm({ editPath, original }: { editPath: string | null; original
             />
           )}
 
-          {loading ? <p className="bst-cb-note">Reading the notes…</p> : null}
+          {readError ? <ReadFailed error={`${readError} Nothing can be saved until it can be read.`} canvas /> : loading ? <p className="bst-cb-note">Reading the notes…</p> : null}
           {nav}
         </div>
       </div>
@@ -593,7 +632,7 @@ function useLivePreview(json: VaultCharacterJson): Preview | null {
         const built = await buildVaultSheet(JSON.parse(key) as VaultCharacterJson, compendium, PREVIEW_ID)
         if (!cancelled) setPreview({ key, built, error: null })
       } catch (err) {
-        if (!cancelled) setPreview({ key, built: null, error: err instanceof Error ? err.message : String(err) })
+        if (!cancelled) setPreview({ key, built: null, error: reported('QBTJ32', reasonOf(err), err) })
       }
     }
     void run()

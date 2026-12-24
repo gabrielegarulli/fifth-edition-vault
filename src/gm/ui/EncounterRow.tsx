@@ -1,14 +1,17 @@
 // One combatant row in the `/gm/encounter` turn order: initiative, HP, conditions, and concentration.
 
 import { useState } from 'react'
+import { healthState } from '@vault/derive/combatant.js'
 import { fmtMod } from '@vault/derive/dnd5e.js'
 
+import { deathCauseLabel } from '../../characterModel'
 import type { ConditionRow } from '../../compendium'
 import { conditionLabel } from '../../dice'
 import { catalogRowPath, nameKey } from '../../platform'
-import { Icon, useRouteLink } from '../../platform/host'
+import { Icon, ReadFailed, useRouteLink } from '../../platform/host'
 import type { ResolvedCombatantStatus } from '../model/encounterStatus'
 import type { Combatant } from '../store/encounter'
+import { EncounterSwap } from './EncounterSwap'
 
 /**
  * One row of the `/gm/encounter` turn order (MYDND-91, MYDND-309).
@@ -22,9 +25,16 @@ import type { Combatant } from '../store/encounter'
  * `45` over `59` writes once and never fires a spurious concentration check.
  * Initiative is buffered the same way (MYDND-378): mid-fight a new number moves
  * the row, and typing `19` must not move it to 1 first.
+ *
+ * Surprise is marked before Start, when it changes a roll; once the fight is on
+ * the box shows only on a row still marked, so it can be cleared before a
+ * re-roll. The swap is the other way round: there is no order to change until
+ * the fight starts (MYDND-404).
  */
 export function EncounterRow({
   c,
+  combatants,
+  started,
   status,
   acting,
   looking,
@@ -36,6 +46,8 @@ export function EncounterRow({
   onLook,
   onInit,
   onRoll,
+  onSwap,
+  onSurprised,
   onHpSet,
   onDamage,
   onHeal,
@@ -44,6 +56,9 @@ export function EncounterRow({
   onRemove,
 }: {
   c: Combatant
+  /** The whole order, for the swap. */
+  combatants: readonly Combatant[]
+  started: boolean
   status: ResolvedCombatantStatus
   acting: boolean
   looking: boolean
@@ -55,8 +70,11 @@ export function EncounterRow({
   onLook: () => void
   onInit: (value: number | null) => void
   onRoll: () => void
+  onSwap: (otherId: string) => void
+  onSurprised: (surprised: boolean) => void
   onHpSet: (hp: number) => void
-  onDamage: (amount: number) => Promise<boolean>
+  /** `critical` is offered only for a PC dying at 0 (MYDND-396): two death-save failures. */
+  onDamage: (amount: number, critical?: boolean) => Promise<boolean>
   onHeal: (amount: number) => Promise<boolean>
   onToggleCondition: (name: string) => void
   onSetConcentration: (spell: string | null) => Promise<boolean>
@@ -81,10 +99,11 @@ export function EncounterRow({
   }
 
   const [amount, setAmount] = useState('')
+  const [critical, setCritical] = useState(false)
   const [editingConc, setEditingConc] = useState(false)
   const [concDraft, setConcDraft] = useState('')
 
-  const statusLocked = busy || (c.kind === 'pc' && vitalsLoading)
+  const statusLocked = busy || (c.kind === 'pc' && (vitalsLoading || status.unread !== null))
   const down = status.down
   const r = status.maxHp > 0 ? status.hp / status.maxHp : 1
   const tone = down ? 'down' : r <= 0.5 ? 'low' : r < 1 ? 'hurt' : 'full'
@@ -129,10 +148,17 @@ export function EncounterRow({
     if (next !== c.initiative) onInit(next)
   }
 
+  // A PC dying at 0 hit points, read live from its vitals: the one row where
+  // a critical changes anything (MYDND-396).
+  const dying = status.synced && status.down && !status.dead
+
   const submitDamage = async () => {
     if (!amountOk) return
-    const ok = await onDamage(parsedAmount)
-    if (ok) setAmount('')
+    const ok = await onDamage(parsedAmount, dying && critical)
+    if (ok) {
+      setAmount('')
+      setCritical(false)
+    }
   }
 
   const submitHeal = async () => {
@@ -158,7 +184,9 @@ export function EncounterRow({
         ? 'stable'
         : 'down'
     : c.kind === 'pc'
-      ? vitalsLoading
+      ? status.unread !== null
+        ? 'character · not read'
+        : vitalsLoading
         ? 'reading vitals…'
         : status.synced
           ? 'character · synced'
@@ -191,7 +219,7 @@ export function EncounterRow({
           className="bst-plain bst-enc-roll"
           disabled={busy}
           aria-label={`Roll ${c.name} initiative`}
-          title={`Roll initiative (${fmtMod(c.dexMod)})`}
+          title={`Roll initiative (${fmtMod(c.dexMod)}${c.surprised ? ', Disadvantage: surprised' : ''})`}
           onClick={onRoll}
         >
           <Icon name="dices" />
@@ -238,7 +266,7 @@ export function EncounterRow({
         // `healthState` answers `unknown` for a combatant with no maximum,
         // which an ad-hoc row legitimately has. Showing a 0/0 bar would be a
         // lie about a creature nobody statted.
-        <span className="bst-note">no HP tracked</span>
+        <span className="bst-note">{status.unread !== null ? 'HP not read' : 'no HP tracked'}</span>
       )}
       <button
         type="button"
@@ -262,10 +290,20 @@ export function EncounterRow({
       </button>
 
       <div className="bst-enc-sub">
+        {status.unread !== null ? <ReadFailed error={status.unread} canvas /> : null}
         <div className="bst-enc-chips">
+          {/* The 2024 word, which monster traits and actions ask about (MYDND-408). */}
+          {!down && !status.dead && healthState(status) === 'bloodied' && <span className="bst-pchip">Bloodied</span>}
           {status.down && status.deathSaves && (
             <span className="bst-pchip bst-pchip--down">
-              {status.dead ? 'Dead' : status.stable ? 'Stable' : 'Dying'} · {status.deathSaves.successes}✓{' '}
+              {status.dead
+                ? status.deathCause
+                  ? `Dead (${deathCauseLabel(status.deathCause)})`
+                  : 'Dead'
+                : status.stable
+                  ? 'Stable'
+                  : 'Dying'}{' '}
+              · {status.deathSaves.successes}✓{' '}
               {status.deathSaves.failures}✗
             </span>
           )}
@@ -320,6 +358,23 @@ export function EncounterRow({
         </div>
 
         <div className="bst-enc-tools">
+          {started && combatants.length > 1 && (
+            <EncounterSwap c={c} combatants={combatants} busy={busy} onSwap={onSwap} />
+          )}
+          {/* Never `disabled`: that drops the keyboard's focus on every tick, and
+              a click during a write is already ignored by `update`. */}
+          {(!started || c.surprised) && (
+            <label className="bst-check" title="Disadvantage on Initiative. Roll again if it was already rolled.">
+              <input
+                type="checkbox"
+                className="bst-checkbox"
+                checked={c.surprised}
+                aria-label={`${c.name} surprised`}
+                onChange={e => onSurprised(e.target.checked)}
+              />
+              <span>Surprised</span>
+            </label>
+          )}
           <select
             aria-label={`Add condition for ${c.name}`}
             className="bst-select bst-enc-cond-select"
@@ -415,6 +470,19 @@ export function EncounterRow({
               >
                 Damage
               </button>
+              {dying && (
+                <label className="bst-check">
+                  <input
+                    type="checkbox"
+                    className="bst-checkbox"
+                    checked={critical}
+                    disabled={statusLocked}
+                    aria-label={`Critical hit on ${c.name}`}
+                    onChange={e => setCritical(e.target.checked)}
+                  />
+                  <span>Crit</span>
+                </label>
+              )}
               <button
                 type="button"
                 className="bst-plain bst-hpctl-btn bst-hpctl-btn--heal bst-enc-hp-btn"

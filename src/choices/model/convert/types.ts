@@ -119,7 +119,12 @@ export interface ConversionPlan {
   skillExpertise: string[]
   feats: Match<FeatRow>[]
   ignoredFeats: string[]
-  spells: Array<Match<SpellRow> & { ddbLevel: number }>
+  /**
+   * `classRows`: which of `classes` D&D Beyond lists it under (MYDND-401), by
+   * index, so a class corrected in the review carries its spells; absent when
+   * it does not say.
+   */
+  spells: Array<Match<SpellRow> & { ddbLevel: number; classRows?: number[] }>
   items: ItemPlan[]
   currency: InventoryCurrency
   /** The sheet as imported, for the review's before/after and the vitals seed. */

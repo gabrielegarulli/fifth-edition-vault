@@ -37,11 +37,13 @@ import { effectsOfType, resolveAmount } from './effects.js'
  * class name arrives from `content_class.name`. An effect naming a class the
  * character does not have simply never matches — there is nothing to report.
  *
- * @param {Effect | null | undefined} effect
+ * Exported for `rollModes`: a `spell_attack_advantage` carries the same `classes`.
+ *
+ * @param {{ classes?: unknown } | null | undefined} effect
  * @param {string | null | undefined} className
  * @returns {boolean}
  */
-function reachesClass(effect, className) {
+export function reachesClass(effect, className) {
   const classes = effect?.classes
   if (!Array.isArray(classes) || classes.length === 0) return true
   if (!className) return false

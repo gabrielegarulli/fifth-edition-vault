@@ -1,4 +1,9 @@
+// Which d20 rolls are advantaged or disadvantaged right now, and by what, plus
+// Exhaustion's penalty: the resolver the sheet's roll chips ask per target.
+
+import { fmtMod } from '@vault/derive/dnd5e.js'
 import { effectApplies } from '@vault/derive/effects.js'
+import { reachesClass } from '@vault/derive/spellcasting.js'
 
 /**
  * Which rolls on the sheet are advantaged or disadvantaged right now, and by
@@ -15,22 +20,35 @@ import { effectApplies } from '@vault/derive/effects.js'
  *
  * The 2024 rules' conditions, as they touch a d20 roll the *character* makes:
  *
- * | Condition  | Their rolls |
- * | ---------- | ----------- |
- * | Blinded    | disadvantage on attacks |
- * | Frightened | disadvantage on checks and attacks (while the source is in sight) |
- * | Invisible  | advantage on attacks |
- * | Poisoned   | disadvantage on checks and attacks |
- * | Prone      | disadvantage on attacks |
- * | Restrained | disadvantage on attacks and on Dexterity saves |
+ * | Condition     | Their rolls |
+ * | ------------- | ----------- |
+ * | Blinded       | disadvantage on attacks |
+ * | Frightened    | disadvantage on checks and attacks (while the source is in sight) |
+ * | Incapacitated | disadvantage on Initiative |
+ * | Invisible     | advantage on attacks and on Initiative |
+ * | Paralyzed     | disadvantage on Initiative (it includes Incapacitated) |
+ * | Petrified     | disadvantage on Initiative (it includes Incapacitated) |
+ * | Poisoned      | disadvantage on checks and attacks |
+ * | Prone         | disadvantage on attacks |
+ * | Restrained    | disadvantage on attacks and on Dexterity saves |
+ * | Stunned       | disadvantage on Initiative (it includes Incapacitated) |
+ * | Unconscious   | disadvantage on Initiative (it includes Incapacitated) |
+ *
+ * The four that include Incapacitated carry its Initiative rule themselves
+ * (MYDND-393), so the marker names the condition the character is actually
+ * under. One also marked Incapacitated is named twice and is still one
+ * disadvantage. Incapacitated also ends Concentration: that is a write, not a
+ * roll, and `toggleCondition` makes it.
  *
  * What is left out is left out on purpose: Grappled is disadvantage only
  * against *other* targets; Exhaustion is a −2 per level, not a mode — it is
- * `penalty`, below; Paralyzed, Petrified, Stunned and Unconscious make Strength and Dexterity
- * saves *fail*, which is not a roll at all. "Declare, don't simulate" — those
- * are the table's to apply, and a marker claiming them would be wrong half the
- * time. Frightened is kept: "while the source is in sight" is nearly always
- * true in the fight where it was applied, and the marker names its source.
+ * `penalty`, below; Paralyzed, Petrified, Stunned and Unconscious also make
+ * Strength and Dexterity saves *fail*, which is not a roll at all. "Declare,
+ * don't simulate" — on the sheet those are the table's to apply, and a marker
+ * claiming them would be wrong half the time. A save one of our casts makes a
+ * token roll does fail (`spellEffects/model/targetSave.ts`, MYDND-403). Frightened is kept: "while the source is in
+ * sight" is nearly always true in the fight where it was applied, and the
+ * marker names its source.
  *
  * ## Advantage and disadvantage cancel
  *
@@ -65,14 +83,35 @@ import { effectApplies } from '@vault/derive/effects.js'
  * ability.
  */
 export type RollTarget =
-  | { kind: 'check'; ability: string; initiative?: boolean; skill?: string }
-  | { kind: 'save'; ability: string; concentration?: boolean }
+  /**
+   * `advantage` and `disadvantage` name what this one roll carries itself
+   * (MYDND-404): being surprised, or a stat block's own Advantage on Initiative.
+   */
+  | {
+      kind: 'check'
+      ability: string
+      initiative?: boolean
+      skill?: string
+      /** It adds a skill or tool proficiency, which Reliable Talent asks (MYDND-405). */
+      proficient?: boolean
+      advantage?: readonly string[]
+      disadvantage?: readonly string[]
+    }
+  /**
+   * `ability: null` is the death saving throw (MYDND-396), tied to no ability:
+   * what reaches every save reaches it, and what names one ability does not.
+   */
+  | { kind: 'save'; ability: string | null; concentration?: boolean }
   /**
    * `disadvantage` names what a single line imposes on itself (MYDND-278):
    * unproficient armour reaches a Strength or Dexterity weapon's swing and not
    * a spell attack, so `weaponActions.js` answers it per line.
+   *
+   * `spell` says it is a spell attack, and which class's spell it is (MYDND-438):
+   * `spell_attack_advantage` reaches those and no weapon. A null class is a spell
+   * no class cast, a feat's or an item's, which an effect naming one passes by.
    */
-  | { kind: 'attack'; disadvantage?: readonly string[] }
+  | { kind: 'attack'; disadvantage?: readonly string[]; spell?: { class: string | null } }
 
 export type RollMode = 'advantage' | 'disadvantage'
 
@@ -93,6 +132,9 @@ type Rule = { mode: RollMode; applies(target: RollTarget): boolean }
 
 const ATTACKS = (t: RollTarget): boolean => t.kind === 'attack'
 const CHECKS = (t: RollTarget): boolean => t.kind === 'check'
+const INITIATIVE = (t: RollTarget): boolean => t.kind === 'check' && !!t.initiative
+/** Incapacitated's one roll (2024), and so that of the four that include it. */
+const INCAPACITATED: Rule[] = [{ mode: 'disadvantage', applies: INITIATIVE }]
 
 /** Keyed by the lowercased condition name, the way `vault-vitals` stores it. */
 const CONDITION_RULES: Record<string, Rule[]> = {
@@ -101,7 +143,13 @@ const CONDITION_RULES: Record<string, Rule[]> = {
     { mode: 'disadvantage', applies: ATTACKS },
     { mode: 'disadvantage', applies: CHECKS },
   ],
-  invisible: [{ mode: 'advantage', applies: ATTACKS }],
+  incapacitated: INCAPACITATED,
+  invisible: [
+    { mode: 'advantage', applies: ATTACKS },
+    { mode: 'advantage', applies: INITIATIVE },
+  ],
+  paralyzed: INCAPACITATED,
+  petrified: INCAPACITATED,
   poisoned: [
     { mode: 'disadvantage', applies: ATTACKS },
     { mode: 'disadvantage', applies: CHECKS },
@@ -111,6 +159,8 @@ const CONDITION_RULES: Record<string, Rule[]> = {
     { mode: 'disadvantage', applies: ATTACKS },
     { mode: 'disadvantage', applies: t => t.kind === 'save' && t.ability === 'DEX' },
   ],
+  stunned: INCAPACITATED,
+  unconscious: INCAPACITATED,
 }
 
 /** The conditions that change a roll, for a caller that wants to say which do. */
@@ -174,7 +224,7 @@ function effectRule(effect: Record<string, unknown>): Rule | null {
     case 'ability_check_disadvantage':
       return { mode: 'disadvantage', applies: forAbility('check') }
     case 'initiative_advantage':
-      return { mode: 'advantage', applies: t => t.kind === 'check' && !!t.initiative }
+      return { mode: 'advantage', applies: INITIATIVE }
     case 'saving_throw_advantage':
       return effect.condition ? null : { mode: 'advantage', applies: forAbility('save') }
     case 'saving_throw_disadvantage':
@@ -183,14 +233,19 @@ function effectRule(effect: Record<string, unknown>): Rule | null {
       return effect.weapon ? null : { mode: 'advantage', applies: ATTACKS }
     case 'attack_roll_disadvantage':
       return effect.weapon ? null : { mode: 'disadvantage', applies: ATTACKS }
+    case 'spell_attack_advantage':
+      return { mode: 'advantage', applies: t => t.kind === 'attack' && !!t.spell && reachesClass(effect, t.spell.class) }
     default:
       return null
   }
 }
 
-/** `Sleight of Hand` / `sleight-of-hand` → `sleight-of-hand`. */
+/**
+ * `Sleight of Hand` / `sleight_of_hand` → `sleight-of-hand`: a target carries
+ * the skill's name and an effect its key, and the two must meet (MYDND-438).
+ */
 export function skillSlug(name: string): string {
-  return name.trim().toLowerCase().replace(/\s+/g, '-')
+  return name.trim().toLowerCase().replace(/[\s_]+/g, '-')
 }
 
 /** Title-case a stored condition for display: `poisoned` → `Poisoned`. */
@@ -238,7 +293,10 @@ export function rollModes(
       const list = rule.mode === 'advantage' ? advantage : disadvantage
       if (!list.includes(source)) list.push(source)
     }
-    if (target.kind === 'attack') {
+    if (target.kind === 'check') {
+      for (const source of target.advantage ?? []) if (!advantage.includes(source)) advantage.push(source)
+    }
+    if (target.kind !== 'save') {
       for (const source of target.disadvantage ?? []) if (!disadvantage.includes(source)) disadvantage.push(source)
     }
     const mode =
@@ -248,6 +306,20 @@ export function rollModes(
           ? 'disadvantage'
           : null
     return { mode, advantage, disadvantage, penalty, penaltySource }
+  }
+}
+
+/**
+ * What to hand `useRoll` for a modifier rolled in a mode with no chip to click:
+ * the penalty on the modifier, and the mode as the key a player would hold.
+ */
+export function rollWithMode(
+  modifier: number,
+  info: RollModeInfo,
+): { expr: string; modifiers: { shiftKey: boolean; altKey: boolean } } {
+  return {
+    expr: fmtMod(modifier + info.penalty),
+    modifiers: { shiftKey: info.mode === 'advantage', altKey: info.mode === 'disadvantage' },
   }
 }
 

@@ -12,10 +12,12 @@ export {
   SourceSelect,
   withCurrent,
 } from './ui/fields'
-export { Banner, ErrorIcon, Message, MessageIcon, type MessageKind, WarningIcon } from './ui/Messages'
+export { featOption, UnmetPrerequisite } from './ui/featOptions'
+export { Banner, ErrorIcon, Message, MessageIcon, WarningIcon } from './ui/Messages'
 export { NoteProblems } from './ui/NoteProblems'
 export { OriginFeatChoices } from './ui/OriginFeatChoices'
 export { LanguageGrantPicks } from './ui/LanguageGrantPicks'
 export { SpeciesFeatPicker } from './ui/SpeciesFeatPicker'
 export { FeatPreview, ItemPreview, ReadButton, SpellPreview, TraitsPreview } from './ui/Previews'
 export { useBuilderSources } from './ui/useBuilderSources'
+export { type FeatOfferState, useFeatOffer } from './ui/useFeatOffer'

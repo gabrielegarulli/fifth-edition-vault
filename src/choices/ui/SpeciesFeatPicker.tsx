@@ -12,10 +12,11 @@ import {
   type SpeciesFeatGrant,
 } from '@vault/derive/speciesChoices.js'
 
-import { featContext, isAsiFeat, spellListsTaken, type FeatData } from '../model/choices'
+import { featContext, isAsiFeat, spellListsTaken, type FeatData, type FeatOffers } from '../model/choices'
 import { withFeatureChoice, type BuilderDraft } from '../model/draft'
 import type { FeatRow, SpellRow } from '../../compendium'
 import { AbilityBonus } from './FeaturesStep/feats'
+import { featOption, UnmetPrerequisite } from './featOptions'
 import { OptionSelect, withCurrent, type SetDraft } from './fields'
 import { Message } from './Messages'
 import { OriginFeatChoices } from './OriginFeatChoices'
@@ -48,7 +49,7 @@ export function SpeciesFeatPicker({
   scores,
   spellsFor,
   spells,
-  taken,
+  featOffers,
   problems,
 }: {
   grant: SpeciesFeatGrant
@@ -61,11 +62,8 @@ export function SpeciesFeatPicker({
   scores: Record<string, number>
   spellsFor: (list: string) => SpellRow[]
   spells: readonly SpellRow[]
-  /**
-   * Feats held elsewhere that may not be taken again: the background's origin
-   * feat, unless it says it is repeatable.
-   */
-  taken: ReadonlySet<string>
+  /** What each pick may offer: the feats held elsewhere, and the prerequisites not met (MYDND-402). */
+  featOffers: FeatOffers
   /** `stepProblems('species')`: a warning shows under the pick it is about. */
   problems: readonly string[]
 }) {
@@ -86,8 +84,8 @@ export function SpeciesFeatPicker({
         const answer = answers[i]
         const featId = answer?.featId ?? ''
         const name = answer?.featName ?? ''
-        // The species' other picks are taken too, when it grants more than one.
-        const held = new Set([...taken, ...answers.flatMap((a, j) => (j !== i && a?.featId ? [a.featId] : []))])
+        // Held from anywhere, the species' other picks included.
+        const offer = featOffers(key)
         const set = (next: FeatAnswer | null) => setDraft(d => withFeatureChoice(d, key, next))
         return (
           <div key={key} className="bst-col">
@@ -97,12 +95,7 @@ export function SpeciesFeatPicker({
               placeholder={pool.length === 0 ? 'No feats exported' : '— Choose'}
               options={withCurrent(pool, featId ? { id: featId, name: name || featId } : null).map(f => {
                 const kind = (f as Partial<FeatRow>).kind ?? null
-                return {
-                  value: f.id,
-                  label: held.has(f.id) && f.id !== featId ? `${f.name} (taken)` : f.name,
-                  disabled: f.id !== featId && held.has(f.id),
-                  ...(grouped && kind && KIND_GROUP[kind] ? { group: KIND_GROUP[kind] } : {}),
-                }
+                return featOption(f, offer, featId, grouped && kind ? KIND_GROUP[kind] : undefined)
               })}
               onChange={v => {
                 const f = pool.find(x => x.id === v)
@@ -122,6 +115,7 @@ export function SpeciesFeatPicker({
             {!featId && problems.includes(problem) ? <Message kind="warning">Still to choose</Message> : null}
             {featId ? (
               <>
+                <UnmetPrerequisite feat={feats.find(f => f.id === featId)} offer={offer} />
                 <AbilityBonus
                   feat={featData.find(f => f.id === featId)}
                   value={answer?.abilityBonus ?? null}

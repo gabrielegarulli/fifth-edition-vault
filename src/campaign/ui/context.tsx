@@ -1,9 +1,9 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 
-import { touchesFolder } from '../model/folders'
+import { touchesFolder } from '../../platform'
+import { useCatalogRows } from '../../platform/host'
 import type { Activity } from '../store/activity'
 import { resolveCampaignId, type Campaigns } from '../store/campaigns'
-import { useCatalogRows } from './hooks/useVaultGeneration'
 
 /**
  * What every domain may read about the campaign in play: the campaigns, the
@@ -11,16 +11,17 @@ import { useCatalogRows } from './hooks/useVaultGeneration'
  *
  * The stored choice is the one piece of real state here, and only a little:
  * a per-machine choice that lives in the plugin's `data.json` rather than in a
- * note (see `state/campaigns.ts` for where that line is drawn and why). The
+ * note (see `store/campaigns.ts` for where that line is drawn and why). The
  * stores themselves are stateless; everything they change is in the vault, and
  * the vault's change events — `useVaultGeneration` — tell React to re-read. So
  * there is no cache to invalidate and no second copy of a campaign's settings
  * that could disagree with its note.
  *
- * The bottom of the order above `derive`, so the dice, the GM surfaces and
+ * The `campaign` domain, one row above `platform` (MYDND-384; it was
+ * `platform`'s `PlatformProvider` until then), so the dice, the GM surfaces and
  * harvesting all read the campaign from here without depending on each other.
  */
-export interface PlatformHost {
+export interface CampaignHost {
   campaigns: Campaigns
   activity: Activity
   /**
@@ -48,9 +49,9 @@ export interface PlatformHost {
 // which campaign is active with no provider mounted: the loadout overlay does.
 export { resolveCampaignId }
 
-const PlatformContext = createContext<PlatformHost | null>(null)
+const CampaignContext = createContext<CampaignHost | null>(null)
 
-export function PlatformProvider({
+export function CampaignProvider({
   campaigns,
   activity,
   initialCampaignId,
@@ -79,7 +80,7 @@ export function PlatformProvider({
    * no-op). Returns the unsubscribe. Optional so the harness mounts without it.
    */
   subscribeCampaign?: (listener: (id: string | null) => void) => () => void
-  /** See `PlatformHost.campaignsReadOnly`; the web build's, for a player. */
+  /** See `CampaignHost.campaignsReadOnly`; the web build's, for a player. */
   campaignsReadOnly?: boolean
   children: ReactNode
 }) {
@@ -96,7 +97,7 @@ export function PlatformProvider({
   // The listener sets state from a callback, not from the effect's body.
   useEffect(() => subscribeCampaign?.(setActive), [subscribeCampaign])
 
-  const host = useMemo<PlatformHost>(
+  const host = useMemo<CampaignHost>(
     () => ({
       campaigns,
       activity,
@@ -111,13 +112,13 @@ export function PlatformProvider({
     [campaigns, activity, activeCampaignId, chosenCampaignId, onCampaignChange, campaignsReadOnly],
   )
 
-  return <PlatformContext.Provider value={host}>{children}</PlatformContext.Provider>
+  return <CampaignContext.Provider value={host}>{children}</CampaignContext.Provider>
 }
 
 /** Deliberately not defaulted to a stub — a missing provider is a wiring bug. */
-export function usePlatform(): PlatformHost {
-  const host = useContext(PlatformContext)
-  if (!host) throw new Error('usePlatform must be used inside a PlatformProvider')
+export function useCampaignHost(): CampaignHost {
+  const host = useContext(CampaignContext)
+  if (!host) throw new Error('useCampaignHost must be used inside a CampaignProvider')
   return host
 }
 
@@ -129,6 +130,6 @@ export function usePlatform(): PlatformHost {
  * campaign; writing the roll into `/gm/log` is the extra. Throwing here would
  * make every roll depend on a session log, which is the wrong way round.
  */
-export function useOptionalPlatform(): PlatformHost | null {
-  return useContext(PlatformContext)
+export function useOptionalCampaignHost(): CampaignHost | null {
+  return useContext(CampaignContext)
 }

@@ -250,10 +250,10 @@ export function vaultSpellListAccess(effects = []) {
 // show it once.
 /**
  * @param {readonly Effect[]} [effects]
- * @returns {{ key: string, spellName: string, spellId: string | null, mode: 'prepared' | 'cantrip' | 'spellbook', ability: string | null, source: string | null }[]}
+ * @returns {{ key: string, spellName: string, spellId: string | null, mode: 'prepared' | 'cantrip' | 'spellbook', ability: string | null, source: string | null, featureId?: string }[]}
  */
 export function vaultGrantedSpells(effects = []) {
-  /** @type {{ key: string, spellName: string, spellId: string | null, mode: 'prepared' | 'cantrip' | 'spellbook', ability: string | null, source: string | null, detail?: string }[]} */
+  /** @type {{ key: string, spellName: string, spellId: string | null, mode: 'prepared' | 'cantrip' | 'spellbook', ability: string | null, source: string | null, featureId?: string, detail?: string }[]} */
   const rows = []
   const seen = new Set()
   for (const e of effectsOfType(effects, 'spell_grant')) {
@@ -276,6 +276,9 @@ export function vaultGrantedSpells(effects = []) {
       // class list carries it", which is what the panel does for every spell.
       ability: e.ability ?? null,
       source: e.source ?? null,
+      // Whose feature it is, so a multiclass caster's grant casts off its own
+      // class's ability (MYDND-401).
+      ...(e.sourceFeatureId ? { featureId: e.sourceFeatureId } : {}),
       // How an innate grant is cast, when that is not "with a slot" (MYDND-283):
       // "Cast only as a Ritual", "Costs 1 Focus Point".
       ...(typeof own.detail === 'string' && own.detail ? { detail: own.detail } : {}),
@@ -294,11 +297,11 @@ export function vaultGrantedSpells(effects = []) {
 // casts without the stale pick having to be deleted.
 /**
  * @param {VaultChar} char
- * @returns {{ key: string, label: string, spellId: string, spellName: string, spellLevel: number, uses: number | null, resets: string | null }[] | null}
+ * @returns {{ key: string, label: string, spellId: string, spellName: string, spellLevel: number, uses: number | null, resets: string | null, classId?: string }[] | null}
  */
 export function vaultFreeCastSpells(char) {
   const classes = data(char).classes ?? []
-  /** @type {{ key: string, label: string, spellId: string, spellName: string, spellLevel: number, uses: number | null, resets: string | null }[]} */
+  /** @type {{ key: string, label: string, spellId: string, spellName: string, spellLevel: number, uses: number | null, resets: string | null, classId?: string }[]} */
   const rows = []
   for (const [featureId, choice] of Object.entries(data(char).featureChoices ?? {})) {
     if (choice?.type !== 'spell_choice') continue
@@ -314,6 +317,8 @@ export function vaultFreeCastSpells(char) {
         spellLevel: spell.spellLevel,
         uses: choice.uses ?? null,
         resets: choice.resets ?? null,
+        // The class it is cast as: a Cleric / Warlock's Mystic Arcanum is Charisma's (MYDND-401).
+        ...(cls.id ? { classId: cls.id } : {}),
       })
     })
   }

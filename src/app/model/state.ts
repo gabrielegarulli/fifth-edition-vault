@@ -1,15 +1,14 @@
 import {
-  createActivity,
-  createCampaigns,
   campaignsFolder,
   DEFAULT_NOTE_FOLDERS,
   sessionsFolder,
   type NoteFoldersSettings,
 } from '../../platform'
 import { createEncounters, createShop } from '../../gm'
-import { createCharacterStores, type MirrorCatalogs } from '../../characters'
+import { createCharacterStores, type StoreCatalogs } from '../../characters'
 import type { SheetRules } from '../../characterModel'
 import type { StateVault } from '../../platform'
+import { createActivity, createCampaigns } from '../../campaign'
 
 /**
  * The state layer — what replaces `vault_state`, `campaign_codes` and the
@@ -53,8 +52,9 @@ export function createState(
   characterFolder?: () => string,
   // The active campaign's rules, read live (MYDND-278, MYDND-344).
   campaignRules?: () => SheetRules,
-  // The item catalogs the Atlas mirror names a bag's catalog picks from (MYDND-388).
-  itemCatalogs?: MirrorCatalogs,
+  // The item catalogs the Atlas mirror names a bag's catalog picks from
+  // (MYDND-388), and their notes, for what a worn item does (MYDND-449).
+  itemCatalogs?: StoreCatalogs,
 ) {
   // The three stores that write a character note, all through the Atlas
   // mirror (MYDND-190); one wiring of them, shared with the characters domain.

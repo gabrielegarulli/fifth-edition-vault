@@ -10,7 +10,7 @@ tags:
   - srd-5-2-1
 aliases:
   - Mixing Potions
-export_hash: sha256-ec952deed648
+export_hash: sha256-d1bdec1698d5
 ---
 
 # Mixing Potions
@@ -26,7 +26,7 @@ When a character mixes two potions together, roll on the Potion Miscibility tabl
 | 1d100 | Result |
 | --- | --- |
 | 01 | Both potions lose their effects, and the mixture creates a magical explosion in a 5-foot-radius Sphere centered on itself. Each creature in that area takes 4d10 Force damage. |
-| 02–08 | Both potions lose their effects, and the mixture becomes an ingested poison of your choice (see "x" in x). |
+| 02–08 | Both potions lose their effects, and the mixture becomes an ingested poison of your choice (see "Poison" in "Gameplay Toolbox"). |
 | 09–15 | Both potions lose their effects. |
 | 16–25 | One potion loses its effect. |
 | 26–35 | Both potions work, but with their numerical effects and durations halved. If a potion has no numerical effect and no duration, it instead loses its effect. |

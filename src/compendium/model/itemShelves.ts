@@ -2,6 +2,7 @@
 // the short facts (bonuses, charges, recharge, weight, restrictions) the
 // cards show.
 
+import { isConsumable, type MagicEconomy } from '@vault/derive/magicItemLadders.js'
 import { magicItemValueCp } from '@vault/derive/magicItemValue.js'
 
 import type { MagicItemRow } from './items'
@@ -230,7 +231,9 @@ const VARIANT: ReadonlyArray<[RegExp, ItemIcon]> = [
 /** The rail's Type label, short enough for half the rail. */
 export const categoryLabel = (c: Category): string => (c === 'Ammunition' ? 'Ammo' : c)
 
-export const CONSUMABLE: ReadonlySet<Category> = new Set(['Potion', 'Scroll', 'Ammunition'])
+/** Used up: the same answer the item's price is halved by (MYDND-407). */
+const usedUp = (row: Pick<MagicItemRow, 'name' | 'itemType'>): boolean =>
+  isConsumable({ name: row.name, item_type: row.itemType })
 
 // --- what an item does --------------------------------------------------------
 
@@ -376,7 +379,7 @@ export function itemFlagsOf(row: MagicItemRow): Flag[] {
     })
   }
   if (row.charges !== null) flags.push({ text: `${row.charges} charges`, tone: 'charges' })
-  if (CONSUMABLE.has(categoryOf(row))) flags.push({ text: 'Consumable', tone: 'neutral' })
+  if (usedUp(row)) flags.push({ text: 'Consumable', tone: 'neutral' })
   if (row.cursed) flags.push({ text: 'Cursed', tone: 'curse' })
   if (row.sentient) flags.push({ text: 'Sentient', tone: 'neutral' })
   return flags
@@ -388,7 +391,7 @@ export const rowCorner = (row: MagicItemRow): string =>
 
 /** The narrow row's flags: `ATT CURSE`. */
 export const rowFlags = (row: MagicItemRow): string =>
-  [row.requiresAttunement ? 'ATT' : null, row.cursed ? 'CURSE' : null, CONSUMABLE.has(categoryOf(row)) ? 'CONSUM' : null]
+  [row.requiresAttunement ? 'ATT' : null, row.cursed ? 'CURSE' : null, usedUp(row) ? 'CONSUM' : null]
     .filter(Boolean)
     .join(' ')
 
@@ -457,11 +460,27 @@ export function chargesChip(max: number, used: number): LensChip {
 
 /**
  * What one magic item is worth in this campaign, in copper — moved here from
- * the page in MYDND-76, unchanged. The override wins when set (including `0`),
- * anything else takes its rarity band scaled by the campaign's percentage, and
- * `varies`, `artifact` and `unknown (magic)` are in no band and stay null.
+ * the page in MYDND-76. The override wins when set (including `0`), anything
+ * else takes its rarity band on the campaign's ladder, halved for a consumable
+ * (MYDND-407) and scaled by the campaign's percentage, and `varies`, `artifact` and `unknown (magic)` are in no band and stay null.
  * `magicItemValue.js` is canonical for it; see the page's history for why the
  * Value column read nothing before MYDND-5.
  */
-export const itemValueCp = (item: Pick<MagicItemRow, 'rarity' | 'valueCp'>, percent: number): number | null =>
-  magicItemValueCp({ rarity_id: item.rarity, value_cp: item.valueCp, component_type: null }, percent)
+export const itemValueCp = (item: PricedRow, economy: MagicEconomy): number | null =>
+  magicItemValueCp(valuedItemOf(item), economy.percent, economy.ladder)
+
+/** What a price reads off a catalog row. A bare rarity is a whole band's price. */
+export type PricedRow = Pick<MagicItemRow, 'rarity' | 'valueCp'> & Partial<Pick<MagicItemRow, 'name' | 'itemType'>>
+
+/**
+ * A catalog row in the shape the pricing rules read. The one mapping, for the
+ * catalog, the shop's shelf and the workshop, so the three cannot quote
+ * different prices for one item.
+ */
+export const valuedItemOf = (item: PricedRow) => ({
+  rarity_id: item.rarity,
+  value_cp: item.valueCp,
+  component_type: null,
+  item_type: item.itemType ?? null,
+  name: item.name ?? null,
+})

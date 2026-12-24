@@ -1,12 +1,15 @@
 import { useState } from 'react'
 
-import { isAsiFeat } from '../../choices'
+import { EPIC_BOON_LEVEL, isAsiFeat, unmetText, type FeatOffer } from '../../choices'
+import { useFeatOffer } from '../../choices/host'
+import type { FeatRow } from '../../compendium'
 import { useCompendium } from '../../compendium/host'
 import type { Sheet, VaultCharacterJson } from '../../characterModel'
-import { useCatalogRows, useDetails } from '../../platform/host'
+import { ReadFailed, useCatalogRows } from '../../platform/host'
 import { useCharacters } from './context'
 import { removableFeats, sheetFeatKey, withFeatAdded, withFeatRemoved } from '../../characterModel'
-import { FeatQuestions, isRepeatableFeat, useFeatQuestions } from './FeatQuestions'
+import { featDraft, sheetScores } from '../model/featDraft'
+import { FeatQuestions, useFeatQuestions } from './FeatQuestions'
 
 /**
  * Add and remove a Vault character's feats from the Features tab (MYDND-58) —
@@ -21,9 +24,21 @@ import { FeatQuestions, isRepeatableFeat, useFeatQuestions } from './FeatQuestio
  * MYDND-276): Magic Initiate's list, ability and spells, Skilled's three
  * proficiencies, through the builder's own `OriginFeatChoices`. Before, a feat
  * added here was saved with no answer and granted nothing its choices decide.
- * And a feat whose note says Repeatable stays in the list once held, as the
+ * And a feat whose note says Repeatable can be taken again once held, as the
  * builder's background step allows.
+ *
+ * **It marks what the builder marks** (MYDND-402, `useFeatOffer`): a feat held
+ * from anywhere, the background's included, is listed as taken and refused, and
+ * one whose prerequisite is not met says so and is added all the same. A
+ * Fighting Style is offered only to a character with that feature.
  */
+
+/** A feat in the list: taken, or its prerequisite and whether it is met. */
+function optionLabel(feat: FeatRow, offer: FeatOffer): string {
+  if (offer.taken.has(feat.id)) return `${feat.name} (taken)`
+  if (!feat.prerequisite) return feat.name
+  return `${feat.name} (${feat.prerequisite}${offer.unmet(feat) ? ', not met' : ''})`
+}
 
 export function FeatEditor({ json, notePath, sheet }: { json: VaultCharacterJson; notePath: string; sheet: Sheet }) {
   const compendium = useCompendium()
@@ -36,20 +51,18 @@ export function FeatEditor({ json, notePath, sheet }: { json: VaultCharacterJson
 
   const removable = removableFeats(json)
   const heldIds = [...new Set(removable.map(f => f.id))]
-  // The held feats' notes, for which of them say Repeatable.
-  const held = useDetails(compendium.feats, heldIds)
-  const taken = new Set(heldIds.filter(id => !isRepeatableFeat(held.details.get(id)?.fence)))
-  const totalLevel = (Array.isArray(json.classes) ? json.classes : []).reduce((sum, c) => sum + (c?.level ?? 0), 0)
+  const { offer, loading, error: offerError } = useFeatOffer(featDraft(json), sheetScores(sheet))
   // An Epic Boon is a feat of level 19 and up; anything else is offered at any
-  // level, bar the ASI's own note, which models nothing. Held, it is still
-  // listed above, and offered again only if it is repeatable.
+  // level, bar the ASI's own note, which models nothing.
   const pool = featRows
-    .filter(f => !taken.has(f.id) && !isAsiFeat(f) && (f.kind !== 'epic_boon' || totalLevel >= 19))
+    .filter(f => !isAsiFeat(f) && offer.stylable(f) && (f.kind !== 'epic_boon' || offer.level >= EPIC_BOON_LEVEL))
     .sort((a, b) => a.name.localeCompare(b.name))
 
   const picked = featRows.find(f => f.id === pickId) ?? null
   const questions = useFeatQuestions(picked, json, sheet)
-  const ready = !held.loading && questions.complete
+  const unmet = picked ? offer.unmet(picked) : null
+  const unread = offerError ?? questions.error
+  const ready = !loading && questions.complete && !!picked && !offer.taken.has(picked.id)
 
   function reset(): void {
     setAdding(false)
@@ -138,14 +151,22 @@ export function FeatEditor({ json, notePath, sheet }: { json: VaultCharacterJson
             >
               <option value="">{pool.length === 0 ? 'No feats exported' : '— Choose a feat'}</option>
               {pool.map(f => (
-                <option key={f.id} value={f.id}>
-                  {f.prerequisite ? `${f.name} (${f.prerequisite})` : f.name}
+                <option key={f.id} value={f.id} disabled={offer.taken.has(f.id)}>
+                  {optionLabel(f, offer)}
                 </option>
               ))}
             </select>
           </label>
 
-          <FeatQuestions questions={questions} sheet={sheet} />
+          {picked && unmet ? (
+            <p role="status" className="m-0 text-smaller text-warning">
+              {unmetText(picked.name, unmet)}. It can still be added.
+            </p>
+          ) : null}
+
+          {unread ? <ReadFailed error={unread} /> : null}
+
+          <FeatQuestions questions={questions} sheet={sheet} training={offer.training} />
 
           <div className="flex justify-end gap-2">
             <button

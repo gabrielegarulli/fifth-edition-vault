@@ -13,6 +13,7 @@ ritual: false
 damage_types:
   - acid
 damage_dice: 4d4
+upcast_dice: 1d4
 classes:
   - Wizard
 tags:

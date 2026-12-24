@@ -23,13 +23,22 @@ export const RAIL_SLIM_WIDTH = 54
 const WIDEST_PAGE_STEP = 1280
 
 /**
+ * What the Vault look takes from `<main>` beside a rail: its sheet's right
+ * margin (`styles/vault-look.css`). Counted under every look, so the rail does
+ * not move when the look changes.
+ */
+const VAULT_LOOK_GUTTER = 16
+
+/**
  * The pane width the rail is expanded from: `<main>` keeps 1280px beside it,
  * so the expanded rail never takes away a layout a page had without it.
+ * Without the gutter, the Vault look's open row covered the list from 1500 to
+ * 1515px, and sat beside it on either side of that (MYDND-444).
  * Below, the rail is slim, which may cost a page its layout in the 54px just
  * above one of its own steps; that was agreed over a rail that came and went
  * every few dozen pixels of a drag (MYDND-337).
  */
-export const RAIL_WIDE_FROM = WIDEST_PAGE_STEP + RAIL_EXPANDED_WIDTH
+export const RAIL_WIDE_FROM = WIDEST_PAGE_STEP + RAIL_EXPANDED_WIDTH + VAULT_LOOK_GUTTER
 
 /** Which nav the pane's width calls for: the tab bar, the slim rail, or the rail that can expand. */
 export type RailBand = 'phone' | 'slim' | 'wide'

@@ -3,24 +3,26 @@
 
 import { useCallback, useEffect, useMemo, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
 
-import type { Compendium } from '../../compendium'
 import { useCompendium } from '../../compendium/host'
 import { useCharacters } from '../../characters/host'
-import { useSessions } from '../../gm/host'
+import { useEncounterPresets, useSessions } from '../../gm/host'
 import { DESTINATIONS } from '../../platform'
 import { useVaultGeneration } from '../../platform/host'
 import {
   builderEntries,
   characterEntries,
   compendiumEntries,
-  type CompendiumRows,
+  compendiumRows,
+  encounterEntries,
   pageEntries,
   sessionEntries,
 } from '../model/entries'
-import { appliedGroups, NOTHING_APPLIES } from '../model/appliedBy'
+import { APPLIED_KINDS, appliedGroups, NOTHING_APPLIES } from '../model/appliedBy'
 import type { SearchExtensionIndex } from '../model/extension'
+import { FEATURE_KINDS } from '../model/features'
+import { buildRuleLinks } from '../model/ruleLinks'
 import {
-  anchorOf,
+  anchorsOf,
   searchEntries,
   stepKind,
   type LinkedGroups,
@@ -30,21 +32,24 @@ import {
 } from '../model/search'
 import { useSearchExtension } from './extension'
 import { useAppliedByIndex } from './useAppliedBy'
+import { useFeatures } from './useFeatures'
 
 const NO_ENTRIES: SearchEntry[] = []
 
-/** What the search finds, and the extension's index it took some of them from. */
+/** What the search finds, and the indexes some of it came from: its own, and the extension's. */
 interface Found {
   entries: SearchEntry[]
-  extension: SearchExtensionIndex | null
+  indexes: readonly SearchExtensionIndex[]
+  /** The features inside classes and species are still being read: `entries` has all but them. */
+  featuresPending: boolean
 }
 
-const NOTHING_FOUND: Found = { entries: NO_ENTRIES, extension: null }
+const NOTHING_FOUND: Found = { entries: NO_ENTRIES, indexes: [], featuresPending: false }
 
-/** The groups an extension's anchor links, its keys turned back into entries. */
-function extensionGroups(extension: SearchExtensionIndex | null, anchor: SearchEntry, entries: readonly SearchEntry[]): LinkedGroups | null {
-  const links = extension?.linked(anchor)
-  if (!links) return null
+/** The groups the indexes link to the anchors, their keys turned back into entries. */
+function indexGroups(indexes: readonly SearchExtensionIndex[], anchors: readonly SearchEntry[], entries: readonly SearchEntry[]): LinkedGroups {
+  const links = anchors.flatMap(anchor => indexes.flatMap(index => index.linked(anchor) ?? []))
+  if (links.length === 0) return []
   const byKey = new Map(entries.map(e => [e.key, e]))
   return links.map(({ use, keys }) => ({ use, entries: keys.flatMap(k => byKey.get(k) ?? []) }))
 }
@@ -54,25 +59,6 @@ function extensionGroups(extension: SearchExtensionIndex | null, anchor: SearchE
  * each key at once; the search, the entries' first read and the rows wait.
  */
 export const SEARCH_DELAY_MS = 200
-
-/** Every catalog's rows, as `compendiumEntries` takes them. Not in a render: memoise it. */
-export function compendiumRows(compendium: Compendium): CompendiumRows {
-  return {
-    spells: compendium.spells.list(),
-    monsters: compendium.monsters.list(),
-    magicItems: compendium.magicItems.list(),
-    items: compendium.items.list(),
-    feats: compendium.feats.list(),
-    classes: compendium.classes.list(),
-    subclasses: compendium.subclasses.list(),
-    species: compendium.species.list(),
-    backgrounds: compendium.backgrounds.list(),
-    conditions: compendium.conditions.list(),
-    diseases: compendium.diseases.list(),
-    optionalFeatures: compendium.optionalFeatures.list(),
-    languages: compendium.languages.list(),
-  }
-}
 
 /**
  * Everything the search finds. **`enabled` false reads nothing**: the bar is
@@ -84,15 +70,16 @@ export function useSearchEntries(enabled: boolean, builderKinds: readonly string
   const compendium = useCompendium()
   const { roster } = useCharacters()
   const { sessions } = useSessions()
+  const { presets } = useEncounterPresets(enabled)
   const extension = useSearchExtension()
   const generation = useVaultGeneration({ match: () => enabled })
 
   const rules = useMemo(
     () => {
-      if (!enabled) return NOTHING_FOUND
+      if (!enabled) return { entries: NO_ENTRIES, indexes: [] }
       const rows = compendiumRows(compendium)
-      const index = extension?.build(rows) ?? null
-      return { entries: [...compendiumEntries(rows), ...(index?.entries ?? [])], extension: index }
+      const indexes = [buildRuleLinks(rows), ...(extension ? [extension.build(rows)] : [])]
+      return { entries: [...compendiumEntries(rows), ...indexes.flatMap(i => i.entries)], indexes }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- generation is what makes list() answer differently
     [enabled, compendium, extension, generation],
@@ -112,16 +99,18 @@ export function useSearchEntries(enabled: boolean, builderKinds: readonly string
     }
   }, [enabled, roster, generation])
 
+  const features = useFeatures(enabled, generation)
   const people = characters?.value ?? NO_ENTRIES
   return useMemo(
     () =>
       enabled
         ? {
-            entries: [...rules.entries, ...people, ...sessionEntries(sessions), ...pageEntries(DESTINATIONS), ...builderEntries(builderKinds)],
-            extension: rules.extension,
+            entries: [...rules.entries, ...(features ?? NO_ENTRIES), ...people, ...encounterEntries(presets), ...sessionEntries(sessions), ...pageEntries(DESTINATIONS), ...builderEntries(builderKinds)],
+            indexes: rules.indexes,
+            featuresPending: features === null,
           }
         : NOTHING_FOUND,
-    [enabled, rules, people, sessions, builderKinds],
+    [enabled, rules, features, people, presets, sessions, builderKinds],
   )
 }
 
@@ -145,14 +134,16 @@ export interface VaultSearch {
   shown: SearchEntry[]
   /** The text to highlight in each name. */
   text: string
-  /** The condition, disease or component the query names; what links it follows the names. */
+  /** What the query names: a condition, a component, a mastery. What links it follows the names. */
   anchor: SearchEntry | null
   /** What a row there because it links `anchor` does with it. */
   relations: ReadonlyMap<string, Relation>
   /** How many of the results (after the chip, before the limit) do each. */
-  relationCounts: Record<Relation, number>
+  relationCounts: Partial<Record<Relation, number>>
   /** `anchor`'s links are still being read. */
   linkedPending: boolean
+  /** The features inside classes and species are still being read, and the list could show some. */
+  featuresPending: boolean
   /** The box holds text the search has not run on yet: the list shows skeleton rows. */
   searching: boolean
   prefix: SearchKind | null
@@ -201,51 +192,65 @@ export function useVaultSearch({
   const typed = query.trim().length > 0
   const searched = typed ? settled : ''
   const searching = typed && settled !== query
-  const { entries, extension } = useSearchEntries(searched.trim().length > 0, builderKinds)
+  const { entries, indexes, featuresPending } = useSearchEntries(searched.trim().length > 0, builderKinds)
   const [kind, setKind] = useState<SearchKind | null>(null)
   const [sel, setSel] = useState(0)
+  // The row the reader chose, by key: the features arrive after the rest, and
+  // rows landing above it must not hand its highlight to another. Untouched, the
+  // highlight is the best match, whichever that becomes.
+  const [chosen, setChosen] = useState<string | null>(null)
   const [preview, setPreview] = useState(false)
 
-  const anchor = useMemo(() => anchorOf(entries, searched), [entries, searched])
-  // A component's links are the extension's, known at once; a condition's are
-  // read from the notes, the first time one is named.
-  const ownLinks = useMemo(() => (anchor ? extensionGroups(extension, anchor, entries) : null), [extension, anchor, entries])
-  const conditionAnchor = anchor !== null && ownLinks === null
-  const index = useAppliedByIndex(conditionAnchor)
-  const linked = useMemo(
-    () => ownLinks ?? (anchor && index ? appliedGroups(index.get(anchor.name.trim().toLowerCase()) ?? NOTHING_APPLIES) : null),
-    [ownLinks, anchor, index],
+  const anchors = useMemo(() => anchorsOf(entries, searched), [entries, searched])
+  // Most links are in the indexes, known at once; a condition's are read from
+  // the notes, the first time one is named.
+  const ownLinks = useMemo(() => indexGroups(indexes, anchors, entries), [indexes, anchors, entries])
+  const condition = anchors.find(a => APPLIED_KINDS.has(a.kind)) ?? null
+  const index = useAppliedByIndex(condition !== null)
+  const linked = useMemo<LinkedGroups>(
+    () => [...(condition && index ? appliedGroups(index.get(condition.name.trim().toLowerCase()) ?? NOTHING_APPLIES) : []), ...ownLinks],
+    [ownLinks, condition, index],
   )
   const result = useMemo(() => searchEntries(entries, searched, kind, linked), [entries, searched, kind, linked])
   // Every result, uncapped (asked for on MYDND-334): a kind's chip is how to narrow.
   const shown = result.results
   const relationCounts = useMemo(() => {
-    const counts: Record<Relation, number> = { applies: 0, counters: 0, mentions: 0, madeFrom: 0, cookedWith: 0, yields: 0 }
+    const counts: Partial<Record<Relation, number>> = {}
     for (const e of result.results) {
       const use = result.relations.get(e.key)
-      if (use) counts[use] += 1
+      if (use) counts[use] = (counts[use] ?? 0) + 1
     }
     return counts
   }, [result])
-  const selectedIndex = Math.min(sel, Math.max(0, shown.length - 1))
+  const chosenAt = useMemo(() => (chosen === null ? -1 : shown.findIndex(e => e.key === chosen)), [shown, chosen])
+  const selectedIndex = chosenAt >= 0 ? chosenAt : Math.min(sel, Math.max(0, shown.length - 1))
   const selected = shown[selectedIndex] ?? null
+
+  const choose = (index: number) => {
+    setSel(index)
+    setChosen(shown[index]?.key ?? null)
+  }
+  const unchoose = useCallback(() => {
+    setSel(0)
+    setChosen(null)
+  }, [])
 
   const setQuery = useCallback((q: string) => {
     setQueryState(q)
-    setSel(0)
+    unchoose()
     setPreview(false)
-  }, [])
+  }, [unchoose])
   const pickKind = useCallback((k: SearchKind | null) => {
     setKind(k)
-    setSel(0)
+    unchoose()
     setPreview(false)
-  }, [])
+  }, [unchoose])
   const clear = useCallback(() => {
     setQueryState('')
     setKind(null)
-    setSel(0)
+    unchoose()
     setPreview(false)
-  }, [])
+  }, [unchoose])
 
   const onKeyDown = (evt: KeyboardEvent<HTMLInputElement>) => {
     const n = shown.length
@@ -256,15 +261,18 @@ export function useVaultSearch({
       if (evt.key === 'Enter') setSettled(query)
     } else if (evt.key === 'ArrowDown' && n) {
       evt.preventDefault()
-      setSel((selectedIndex + 1) % n)
+      choose((selectedIndex + 1) % n)
     } else if (evt.key === 'ArrowUp' && n) {
       evt.preventDefault()
-      setSel((selectedIndex - 1 + n) % n)
+      choose((selectedIndex - 1 + n) % n)
     } else if (evt.key === 'Enter' && selected) {
       evt.preventDefault()
       if (evt.shiftKey) act(selected, 'tab')
       else if (preview || evt.ctrlKey || evt.metaKey) act(selected)
-      else setPreview(true)
+      else {
+        choose(selectedIndex)
+        setPreview(true)
+      }
     } else if (evt.key === 'Escape') {
       evt.preventDefault()
       evt.stopPropagation()
@@ -289,16 +297,17 @@ export function useVaultSearch({
     anchor: result.anchor,
     relations: result.relations,
     relationCounts,
-    linkedPending: conditionAnchor && index === undefined,
+    linkedPending: condition !== null && index === undefined,
+    featuresPending: featuresPending && [result.active, result.parsed.prefix].every(k => k === null || FEATURE_KINDS.has(k)),
     searching,
     prefix: result.parsed.prefix,
     typed,
     selectedIndex,
     selected,
-    select: setSel,
+    select: choose,
     preview: preview && selected !== null,
     pick: (index: number) => {
-      setSel(index)
+      choose(index)
       setPreview(true)
     },
     actAt: (index: number, via: ActVia) => {

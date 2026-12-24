@@ -10,7 +10,7 @@ tags:
   - srd-5-2-1
 aliases:
   - Carrying Capacity
-export_hash: sha256-c211433b67b0
+export_hash: sha256-1cd425da0092
 ---
 
 # Carrying Capacity
@@ -25,8 +25,8 @@ While dragging, lifting, or pushing weight in excess of the maximum weight you c
 
 | Creature Size | Carry | Drag/Lift/Push |
 | --- | --- | --- |
-| Tiny | #$prompt_number:title=Enter Strength Score$# × 7.5 lb. | #$prompt_number:title=Enter Strength Score$# × 15 lb. |
-| Small/Medium | #$prompt_number:title=Enter Strength Score$# × 15 lb. | #$prompt_number:title=Enter Strength Score$# × 30 lb. |
-| Large | #$prompt_number:title=Enter Strength Score$# × 30 lb. | #$prompt_number:title=Enter Strength Score$# × 60 lb. |
-| Huge | #$prompt_number:title=Enter Strength Score$# × 60 lb. | #$prompt_number:title=Enter Strength Score$# × 120 lb. |
-| Gargantuan | #$prompt_number:title=Enter Strength Score$# × 120 lb. | #$prompt_number:title=Enter Strength Score$# × 240 lb. |
+| Tiny | Str. × 7.5 lb. | Str. × 15 lb. |
+| Small/Medium | Str. × 15 lb. | Str. × 30 lb. |
+| Large | Str. × 30 lb. | Str. × 60 lb. |
+| Huge | Str. × 60 lb. | Str. × 120 lb. |
+| Gargantuan | Str. × 120 lb. | Str. × 240 lb. |

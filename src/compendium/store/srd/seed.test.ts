@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { mergeNoteFolders, type NoteFoldersSettings } from '../../../platform/model/folders'
 import { MemoryVault } from '../../../platform/store/__fixtures__/memoryVault'
 import { packSrdNotes, SRD_FOLDERS } from '../../../../scripts/srd-pack.mjs'
-import { bodyHash, decideSrdWrite, inflateSrdArchive, seedSrdNotes, type SrdArchive } from './seed'
+import { bodyHash, decideSrdWrite, inflateSrdArchive, seedSrdNotes, stampedWrite, type SrdArchive } from './seed'
 
 /**
  * The seeder (MYDND-185). The stamp is computed here with `node:crypto`, the
@@ -155,6 +155,36 @@ describe('seedSrdNotes', () => {
     const report = await seedSrdNotes(vault, ARCHIVE, SRD)
     expect(report.preserved).toEqual(['SRD 5.2.1/spells/fireball.md'])
     expect(vault.files.get('SRD 5.2.1/spells/fireball.md')).toBe('typed in the meantime')
+  })
+})
+
+describe('art through an update (MYDND-442)', () => {
+  const block = (hp: number, art = '') => `\n\`\`\`statblock\nname: Ape\nhp: ${hp}\ncr: "1/2"\n${art}\`\`\`\n`
+  const LINE = 'image: "[[bestiary/images/ape.webp]]"\n'
+  const withArt = (hp: number) => exported('Ape', block(hp, LINE)).replace('export_hash', 'image: "bestiary/images/ape.webp"\nexport_hash')
+
+  it('keeps the art in both places, under a stamp the next update still trusts', async () => {
+    const { outcome, text } = await stampedWrite(withArt(19), exported('Ape', block(21)))
+    expect(outcome).toBe('updated')
+    expect(text).toBe(withArt(21))
+    expect((await stampedWrite(text, exported('Ape', block(23)))).outcome).toBe('updated')
+  })
+
+  it('is no update when the art is all that differs', async () => {
+    expect((await stampedWrite(withArt(19), exported('Ape', block(19)))).outcome).toBe('unchanged')
+  })
+
+  it('leaves a note alone whose art is only in its properties: that is the Bestiary’s to fix, not a rewrite', async () => {
+    const before = exported('Ape', block(19)).replace('export_hash', 'image: "bestiary/images/ape.webp"\nexport_hash')
+    expect((await stampedWrite(before, exported('Ape', block(19)))).outcome).toBe('unchanged')
+  })
+
+  it('reaches the vault through the seeder', async () => {
+    const folder = 'bestiary' as const
+    const vault = new MemoryVault({ 'SRD 5.2.1/bestiary/ape.md': withArt(19) })
+    const report = await seedSrdNotes(vault, { notes: [{ folder, name: 'ape.md', text: exported('Ape', block(21)) }], bases: [] }, SRD)
+    expect(report.updated).toBe(1)
+    expect(vault.files.get('SRD 5.2.1/bestiary/ape.md')).toBe(withArt(21))
   })
 })
 

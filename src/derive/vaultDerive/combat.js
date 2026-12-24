@@ -101,18 +101,24 @@ function mediumDexCap(effects) {
 }
 
 /**
+ * `shieldTrained: false` is a Shield held without training, which gives none of
+ * its own AC (MYDND-403, 2024). It is still held, so an Unarmored Defense that
+ * forbids one stays off, and a magic Shield's `ac_bonus` is the item's, not the
+ * Shield's, so it stays on.
+ *
  * @param {VaultChar} char
  * @param {readonly InventoryRow[]} [equippedItems]
  * @param {readonly Effect[]} [effects]
+ * @param {{ shieldTrained?: boolean }} [training]
  * @returns {number}
  */
-export function vaultAc(char, equippedItems = [], effects = []) {
+export function vaultAc(char, equippedItems = [], effects = [], { shieldTrained = true } = {}) {
   const scores = vaultAbilityScores(char, effects)
   const dexMod = scores.find(a => a.key === 'dex')?.mod ?? 0
 
   const equippedArmor = equippedItems.find(r => ARMOR_TYPES.has(r.content_item?.item_type ?? ''))
   const equippedShield = equippedItems.find(r => r.content_item?.item_type === 'Shield')
-  const shieldBonus = equippedShield ? (statedAc(equippedShield) ?? 2) : 0
+  const shieldBonus = equippedShield && shieldTrained ? (statedAc(equippedShield) ?? 2) : 0
 
   let base
   if (equippedArmor) {
@@ -186,7 +192,7 @@ export function vaultArmorPenaltyEffects(unproficient = []) {
   if ((unproficient ?? []).length === 0) return []
   // One source string for however many offending pieces there are. Two effects
   // of the same type on the same ability would render as two identical red
-  // markers, and "Plate, Shield" in one tooltip is the sentence a player needs.
+  // markers, and "Plate, Leather Armor" in one tooltip is the sentence a player needs.
   const source = `Unproficient armour (${(unproficient ?? []).map(a => a.name).join(', ')})`
   return ARMOR_PENALTY_ABILITIES.flatMap(ability => [
     { type: 'ability_check_disadvantage', ability, source },
@@ -195,6 +201,25 @@ export function vaultArmorPenaltyEffects(unproficient = []) {
 }
 
 /**
+ * Whether an effect on a check reaches this one outright: it names no other
+ * ability or skill, and no prose `trigger` the sheet cannot see. `rollModes`'
+ * own rule: switching an activated effect on is the player saying it holds.
+ *
+ * @param {Effect} effect
+ * @param {string} ability `dex`, `wis`…
+ * @param {string | null} [skill] a skill's slug, or null for a bare check
+ * @returns {boolean}
+ */
+function reachesCheck(effect, ability, skill = null) {
+  if (effect.ability && effect.ability.trim().slice(0, 3).toLowerCase() !== ability) return false
+  if (effect.skill && effect.skill.trim().toLowerCase() !== skill) return false
+  return !effect.trigger || effect.activation === 'activated'
+}
+
+/**
+ * Initiative is a Dexterity check (2024), so a bonus to those, or to every
+ * check (a Stone of Good Luck's), is on it as well (MYDND-403).
+ *
  * @param {VaultChar} char
  * @param {readonly Effect[]} [effects]
  * @returns {number}
@@ -205,7 +230,9 @@ export function vaultInitiative(char, effects = []) {
   // Alert is the archetype: "add your Proficiency Bonus to Initiative", which is
   // the amount grammar's whole reason for existing — the number changes twice a
   // level and a player who copies it down gets it wrong.
-  return dexMod + sumAmounts(effects, 'initiative_bonus', amountContext(char, modMap(scores)))
+  const ctx = amountContext(char, modMap(scores))
+  const onDexChecks = effects.filter(e => e.type === 'ability_check_bonus' && reachesCheck(e, 'dex'))
+  return dexMod + sumAmounts(effects, 'initiative_bonus', ctx) + sumAmounts(onDexChecks, 'ability_check_bonus', ctx)
 }
 
 // PHB 5.5e Unarmored Movement (Monk L2+): the Unarmored Movement column of the
@@ -434,7 +461,9 @@ export function vaultSkills(char, effects = []) {
  * Skills are checks too, but they have their own bonus type and their own
  * consumer above — a `skill_bonus` on Athletics is not an `ability_check_bonus`
  * on Strength, and a feature granting the latter helps a shove but not a
- * Perception roll.
+ * Perception roll. **An effect that names a `skill` is left out for the same
+ * reason** (MYDND-438): Advantage on Stealth is not Advantage on Dexterity
+ * checks. `rollModes` and `vaultPassives` are where a skill's is read.
  *
  * @param {VaultChar} char
  * @param {readonly Effect[]} [effects]
@@ -442,11 +471,12 @@ export function vaultSkills(char, effects = []) {
 export function vaultAbilityChecks(char, effects = []) {
   const scores = vaultAbilityScores(char, effects)
   const ctx = amountContext(char, modMap(scores))
-  const advantage = groupSources(effects, 'ability_check_advantage', 'ability')
-  const disadvantage = groupSources(effects, 'ability_check_disadvantage', 'ability')
+  const whole = effects.filter(e => !e.skill)
+  const advantage = groupSources(whole, 'ability_check_advantage', 'ability')
+  const disadvantage = groupSources(whole, 'ability_check_disadvantage', 'ability')
 
   return VAULT_ABILITY_KEYS.map(key => {
-    const bonus = effectsOfType(effects, 'ability_check_bonus')
+    const bonus = effectsOfType(whole, 'ability_check_bonus')
       .filter(e => !e.ability || e.ability === key)
       .reduce((sum, e) => sum + (resolveAmount(e.amount ?? 0, ctx) ?? 0), 0)
     const adv = advantageState(advantage, key)
@@ -507,6 +537,11 @@ export function vaultCritRange(effects = []) {
 }
 
 /**
+ * The three passive scores: 10, the skill, and what raises the passive alone.
+ * Advantage on the skill's checks adds 5 and Disadvantage takes 5 off, and a
+ * skill with both has neither (2024, MYDND-403). Only what the effects say: a
+ * condition the character is under now is not known here.
+ *
  * @param {VaultChar} char
  * @param {readonly Effect[]} [effects]
  */
@@ -522,7 +557,13 @@ export function vaultPassives(char, effects = []) {
     .filter(e => !e.skill || e.skill === slug)
     .reduce((sum, e) => sum + (resolveAmount(e.amount ?? 0, ctx) ?? 0), 0)
   /** @param {string} slug */
-  const get = (slug) => 10 + (skills.find(s => s.slug === slug)?.total ?? 0) + extra(slug)
+  const get = (slug) => {
+    const skill = skills.find(s => s.slug === slug)
+    /** @param {string} type */
+    const has = (type) => effectsOfType(effects, type).some(e => reachesCheck(e, skill?.ability ?? '', slug))
+    const lean = (has('ability_check_advantage') ? 5 : 0) - (has('ability_check_disadvantage') ? 5 : 0)
+    return 10 + (skill?.total ?? 0) + extra(slug) + lean
+  }
   return {
     perception: get('perception'),
     insight: get('insight'),

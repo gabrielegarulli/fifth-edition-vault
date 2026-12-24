@@ -6,7 +6,8 @@ import type { App } from 'obsidian'
 
 import { casterId, type Point } from '../model/beam'
 import { hexVertices, isHexGrid, reachableCells, type ReachableCell, type ReachableResult } from '../model/movement'
-import { atlasTab, gridMetaOf, scaleOf, type AtlasTab, type ViewportLike } from './scene'
+import { mapIsOff, trackOnMap } from './onTheMap'
+import { atlasTab, gridMetaOf, scaleOf, spacesOn, type AtlasTab, type ViewportLike } from './scene'
 
 const OVERLAY_CLASS = 'my-dnd-vault__atlas-overlay'
 
@@ -63,7 +64,7 @@ export interface MovementRangeRequest {
   speed: number
   prone?: boolean
   includeDash?: boolean
-  /** Called once whenever this overlay is cleared (toggle, Escape, token move, or replaced). */
+  /** Called once whenever this overlay is cleared (toggle, Escape, token move, replaced, map closed or plugin off). */
   onClear?: () => void
   /** Sheet's own document, so Escape also works when Atlas is in a pop-out window. */
   sheetDocument?: Document | null
@@ -231,7 +232,8 @@ const samePos = (a: Point | null, b: Point | null): boolean =>
 /**
  * Computes and renders the reachable grid cells for `character` on the active
  * Atlas VTT map. Replaces any previous movement highlight and clears itself
- * on Escape or when the token moves / changes floor.
+ * on Escape, when the token moves / changes floor, when the map's tab closes and
+ * when the plugin is turned off (`onTheMap.ts`).
  */
 export function showMovementRange(
   app: App,
@@ -241,7 +243,7 @@ export function showMovementRange(
   clearMovementRange()
 
   const tab = atlasTab(app)
-  if (!tab) return { kind: 'none' }
+  if (!tab || mapIsOff()) return { kind: 'none' }
 
   const state = tab.store.getState()
   const tokens = state?.objects?.tokens
@@ -272,6 +274,7 @@ export function showMovementRange(
     diagonalRule,
     prone: request.prone ?? false,
     includeDash: request.includeDash ?? true,
+    spaces: spacesOn(app, tab, tokenId),
   })
   if (!result) return { kind: 'no-caster' }
 
@@ -287,6 +290,7 @@ export function showMovementRange(
   const clear = (): void => {
     if (cleared) return
     cleared = true
+    forget()
     mounted.remove()
     unsubscribeStore?.()
     doc?.removeEventListener('keydown', onKey, true)
@@ -299,6 +303,7 @@ export function showMovementRange(
     if (event.key === 'Escape') clear()
   }
 
+  const forget = trackOnMap(clear, tab.store)
   const handle: ActiveOverlay = { clear }
   activeOverlay = handle
 

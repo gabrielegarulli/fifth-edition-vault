@@ -14,16 +14,33 @@ import { clampExhaustion, hitDicePool, MAX_EXHAUSTION, maxHpOf, type Vitals } fr
  * would silently lose headroom the next time a level-up raised the maximum.
  */
 
+/** What killed a character: the three ways the 2024 rules have (MYDND-396). */
+export type DeathCause = 'exhaustion' | 'massive_damage' | 'failures'
+
+/** The words for a cause, after "Dead · " on the sheet and the GM pages. */
+export function deathCauseLabel(cause: DeathCause): string {
+  switch (cause) {
+    case 'exhaustion':
+      return 'Exhaustion 6'
+    case 'massive_damage':
+      return 'Massive damage'
+    case 'failures':
+      return '3 failed death saves'
+  }
+}
+
 export interface ProjectedVitals {
   /** Hit points as they should be displayed, clamped to the sheet's maximum. */
   hp: { current: number; max: number | null; temp: number }
   /** True at exactly zero, which is what puts death saves on screen. */
   down: boolean
   /**
-   * Three failures, or Exhaustion 6 (MYDND-310). The sheet says so rather than
-   * deciding anything; `exhaustion` says which it was.
+   * Three failures, instant death (MYDND-396) or Exhaustion 6 (MYDND-310).
+   * The sheet says so rather than deciding anything; `deathCause` says which.
    */
   dead: boolean
+  /** Why `dead`, or null while alive. See `deathCauseLabel`. */
+  deathCause: DeathCause | null
   /** Three successes: stable, no longer dying, still at 0. */
   stable: boolean
   hitDice: ReturnType<typeof hitDicePool>
@@ -63,6 +80,21 @@ export function projectVitals(sheet: Sheet | null | undefined, vitals: Vitals): 
         : Math.max(0, max - damage)
 
   const exhaustion = clampExhaustion(vitals.exhaustion)
+  // The 2024 rule: "If your Exhaustion level is 6, you die." Death saves and
+  // instant death count only at 0 hit points (MYDND-392): a character healed
+  // back up, by Revivify or a stray write, is neither dead nor stable.
+  // `current === 0`, not `down`, because `down` is false whenever the maximum
+  // is unknown. Exhaustion first: it is dead at any hit points.
+  const deathCause: DeathCause | null =
+    exhaustion >= MAX_EXHAUSTION
+      ? 'exhaustion'
+      : current !== 0
+        ? null
+        : vitals.instantDeath
+          ? 'massive_damage'
+          : vitals.deathSaves.failures >= 3
+            ? 'failures'
+            : null
 
   const sheetTemp = sheet?.hp?.temp
   const temp =
@@ -73,9 +105,9 @@ export function projectVitals(sheet: Sheet | null | undefined, vitals: Vitals): 
   return {
     hp: { current, max, temp },
     down: max !== null && current === 0,
-    // The 2024 rule: "If your Exhaustion level is 6, you die."
-    dead: vitals.deathSaves.failures >= 3 || exhaustion >= MAX_EXHAUSTION,
-    stable: vitals.deathSaves.successes >= 3,
+    dead: deathCause !== null,
+    deathCause,
+    stable: deathCause === null && current === 0 && vitals.deathSaves.successes >= 3,
     hitDice: hitDicePool(sheet, vitals),
     deathSaves: vitals.deathSaves,
     xp: vitals.xp,

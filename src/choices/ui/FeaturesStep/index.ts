@@ -15,9 +15,9 @@
  *
  * Since MYDND-197 it is a folder, one picker per kind of question, matching
  * `model/choices/`. `FeaturesStep.tsx` lists the sections and its `Picker`
- * chooses each one's picker; this file is the surface, the three names other
+ * chooses each one's picker; this file is the surface, the names other
  * files import, exactly as when it was one file.
  */
 
-export { type MasteryWeapon, type FeaturesStepProps } from './types'
+export { type FeaturesStepProps } from './types'
 export { FeatureQuestion, FeaturesStep } from './FeaturesStep'

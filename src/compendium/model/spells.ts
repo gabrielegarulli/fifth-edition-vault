@@ -44,7 +44,7 @@ export interface SpellRow extends CatalogRow {
    * before the key.
    */
   subschools: string[]
-  /** Derived. Empty until the exporter emits `damage_types`. */
+  /** Derived. Empty until the exporter emits `damage_types`. The first is `damageDice`'s own (MYDND-441). */
   damageTypes: string[]
   /**
    * The dice the spell rolls (MYDND-49) — derived keys the spell exporter writes
@@ -65,6 +65,14 @@ export interface SpellRow extends CatalogRow {
   upcastEvery: number
   /** A cantrip's dice at character levels 1, 5, 11, 17; `''` adds nothing. */
   cantripDice: string[]
+  /**
+   * A second kind of damage landing with `damageDice` (MYDND-441): Flame Strike's
+   * 5d6 Radiant. Its types are what it can be, in the text's order, where the
+   * caster chooses; what a higher slot adds goes by `upcastEvery` too.
+   */
+  extraDamageDice: string | null
+  extraDamageTypes: string[]
+  extraUpcastDice: string | null
   tags: string[]
 }
 
@@ -124,6 +132,9 @@ export function createSpells(source: VaultSource, parseYaml: ParseYaml): SpellCa
         // Not `strList`: a tier that adds nothing is `""`, and the position is
         // the tier, so an empty string must survive rather than be filtered.
         cantripDice: Array.isArray(fm.cantrip_dice) ? fm.cantrip_dice.map(d => (typeof d === 'string' ? d : '')) : [],
+        extraDamageDice: str(fm.extra_damage_dice),
+        extraDamageTypes: strList(fm.extra_damage_types),
+        extraUpcastDice: str(fm.extra_upcast_dice),
         tags: strList(fm.tags),
       }
     },

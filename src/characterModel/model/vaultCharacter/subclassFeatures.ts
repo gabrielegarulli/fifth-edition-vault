@@ -1,3 +1,4 @@
+import { withDisadvantage } from '../sheet/disadvantage'
 import type { SheetAbility, SheetAttack, SheetFeatureDie, SheetSpellRider } from '../sheet/sheet'
 import type { VaultCharacterJson } from './fence'
 
@@ -151,11 +152,16 @@ const starDice = (h: Held): number => (h.level >= 10 ? 2 : 1)
  * The rows that roll to hit: Psychic Blades and its bonus-action blade, and the
  * Starry Form Archer. `source: 'feature'`, so the overlay's next read drops
  * and re-adds them like any feature line it owns.
+ *
+ * `hindrance` is what puts an attack with Strength or Dexterity at
+ * Disadvantage: unproficient armour (MYDND-416). The blades always use one of
+ * the two; the Archer uses Wisdom, which armour does not touch.
  */
 export function subclassAttacks(
   json: VaultCharacterJson,
   abilities: readonly SheetAbility[],
   pb: number,
+  hindrance: readonly string[] = [],
 ): SheetAttack[] {
   const out: SheetAttack[] = []
   for (const h of held(json)) {
@@ -164,17 +170,21 @@ export function subclassAttacks(
         if (h.level >= 3) {
           // Finesse and thrown: the better of Strength and Dexterity.
           const mod = Math.max(modOf(abilities, 'STR'), modOf(abilities, 'DEX'))
-          const blade = (name: string, die: string, activation: string): SheetAttack => ({
-            name,
-            source: 'feature',
-            equipped: true,
-            range: 'melee or 60 ft',
-            activation,
-            attack: pb + mod,
-            damage: `${die}${signed(mod)}`,
-            damageType: 'psychic',
-            properties: ['Finesse', 'Thrown'],
-          })
+          const blade = (name: string, die: string, activation: string): SheetAttack =>
+            withDisadvantage(
+              {
+                name,
+                source: 'feature',
+                equipped: true,
+                range: 'melee or 60 ft',
+                activation,
+                attack: pb + mod,
+                damage: `${die}${signed(mod)}`,
+                damageType: 'psychic',
+                properties: ['Finesse', 'Thrown'],
+              },
+              hindrance,
+            )
           out.push(blade('Psychic Blade', '1d6', 'action'), blade('Psychic Blade (second)', '1d4', 'bonus action'))
         }
         break

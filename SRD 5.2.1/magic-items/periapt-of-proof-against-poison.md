@@ -15,7 +15,7 @@ tags:
   - srd-5-2-1
 aliases:
   - Periapt of Proof against Poison
-export_hash: sha256-9942f89e524f
+export_hash: sha256-c21dc629500f
 ---
 
 # Periapt of Proof against Poison
@@ -28,4 +28,6 @@ This delicate silver chain has a brilliant-cut black gem pendant. While you wear
 effects:
   - type: immunity
     value: poison
+  - type: condition_immunity
+    value: poisoned
 ```

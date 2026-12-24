@@ -1,7 +1,7 @@
 import { featuresByLevel, groupSubclasses, type FeatureCell, type SubclassGroupId } from '../../compendium'
 import { useCompendium } from '../../compendium/host'
 import type { ClassRow, SubclassRow } from '../../compendium'
-import { useDetails } from '../../platform/host'
+import { ReadFailed, useDetails } from '../../platform/host'
 
 /** Four columns are what the canvas draws, and what a 1280px pane reads. */
 export const MAX_COMPARED = 4
@@ -38,7 +38,7 @@ export function SubclassCompare({
   hereLevel: number | null
 }) {
   const compendium = useCompendium()
-  const { details, loading } = useDetails(compendium.subclasses, picked)
+  const { details, loading, error } = useDetails(compendium.subclasses, picked)
   const groups = groupSubclasses(cls, subs)
   const columns = picked.map(id => subs.find(s => s.id === id)).filter((s): s is SubclassRow => !!s)
   const byColumn = columns.map(s => featuresByLevel(s.name, details.get(s.id)?.fence?.features ?? []))
@@ -107,7 +107,12 @@ export function SubclassCompare({
             </div>
           ))}
 
-          {loading && levels.length === 0 ? (
+          {error ? (
+            <div className="bst-compare-loading">
+              <ReadFailed error={error} canvas />
+            </div>
+          ) : null}
+          {loading && !error && levels.length === 0 ? (
             <p className="bst-note bst-compare-loading">Reading the subclasses…</p>
           ) : (
             levels.map(level => (

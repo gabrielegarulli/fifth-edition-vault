@@ -7,20 +7,12 @@
 export {
   DDB_CHARACTER_SERVICE,
   DdbBlockedError,
-  describeDdbStatus,
   extractDdbId,
   fetchDdbDirect,
   fetchDdbPayload,
   isLocallyBlocked,
   messageOf,
+  replyJson,
 } from './model/fetch'
-export { type DdbFile, readDdbFile, unwrapDdbEnvelope } from './model/file'
-export {
-  NEW_NOTE_CATALOG,
-  type NewNote,
-  newNoteKey,
-  type NewNoteKind,
-  type NoteOutcome,
-  notesToCreate,
-  withCreatedNotes,
-} from './model/missing'
+export { unwrapDdbEnvelope } from './model/file'
+export { NEW_NOTE_CATALOG, type NewNote } from './model/missing'

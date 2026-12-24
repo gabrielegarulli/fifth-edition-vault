@@ -2,10 +2,12 @@
 // active monster's stat block.
 
 import { useMemo, useState } from 'react'
+import { useLocation } from 'react-router-dom'
+import { Notice } from 'obsidian'
 import { makeCombatant } from '@vault/derive/combatant.js'
 import { fmtMod } from '@vault/derive/dnd5e.js'
 
-import { budgets, encounterGroups, initiativeMod, spentXp } from '../../catalogs'
+import { budgets, encounterGroups, spentXp } from '../../catalogs'
 import {
   concentrationDc,
   endConcentration,
@@ -18,14 +20,16 @@ import { useRoster } from '../../characters/host'
 import {
   conditionsByName,
   isScalableCr,
+  monsterInitiative,
   scaledMonsterName,
   scaleStatblock,
   STANDARD_CONDITIONS,
+  statblockAc,
 } from '../../compendium'
 import { useCompendium } from '../../compendium/host'
-import { Rollable, RollLog, useRoll } from '../../dice/host'
-import { sheetPath } from '../../platform'
-import { Icon, useCatalogRows, useElementWidth, usePlatform, useRouteLink } from '../../platform/host'
+import { Rollable, RollLog } from '../../dice/host'
+import { OPEN_ROW_PARAM, reasonOf, reported, sheetPath } from '../../platform'
+import { Icon, ReadFailed, useCatalogRows, useElementWidth, useRouteLink } from '../../platform/host'
 import { monsterConSaveMod, resolveCombatantStatus, setPcVitalsHp } from '../model/encounterStatus'
 import {
   addToEncounter,
@@ -39,7 +43,9 @@ import {
   setCombatantConcentration,
   setCombatantHp,
   setInitiative,
+  setSurprised,
   startEncounter,
+  swapInitiative,
   toggleCombatantCondition,
   type Combatant,
 } from '../store/encounter'
@@ -48,13 +54,16 @@ import {
   presetCombatantsFromEncounter,
   type EncounterPreset,
 } from '../store/encounterPresets'
+import { EncounterAdders } from './EncounterAdders'
 import { EncounterAside } from './EncounterAside'
 import { EncounterPresets } from './EncounterPresets'
 import { EncounterRow } from './EncounterRow'
 import { useAddMonster } from './hooks/useAddMonster'
 import { useEncounter, useEncounterPresets, useEncounterVitals } from './hooks/useGm'
+import { useInitiativeRoll } from './hooks/useInitiativeRoll'
 import { NoCampaign } from './NoCampaign'
 import { PartyCheckPanel } from './PartyCheckPanel'
+import { useCampaignHost } from '../../campaign/host'
 
 /**
  * The initiative tracker, at `/gm/encounter` — the "Encounter · turn order and
@@ -82,25 +91,30 @@ interface ConcentrationCheck {
 }
 
 export default function GmEncounterPage() {
-  const { activeCampaignId } = usePlatform()
-  const { encounter, loading, busy: encBusy, update } = useEncounter()
+  const { activeCampaignId } = useCampaignHost()
+  // `?open=<preset>`: the vault search's link to a saved encounter (MYDND-425).
+  const location = useLocation()
+  const askedPreset = new URLSearchParams(location.search).get(OPEN_ROW_PARAM)
+  const { encounter, loading, error, busy: encBusy, update } = useEncounter()
   const {
     presets,
     loading: presetsLoading,
+    error: presetsError,
     busy: presetsBusy,
     savePreset,
     removePreset,
   } = useEncounterPresets()
-  const { entries } = useRoster()
+  const { entries, error: rosterError } = useRoster()
   const {
     byPath: pcVitals,
+    errors: pcErrors,
     loading: vitalsLoading,
     busy: vitalsBusy,
     mutate: mutatePcVitals,
   } = useEncounterVitals(entries)
   const compendium = useCompendium()
   const link = useRouteLink()
-  const roll = useRoll()
+  const rollInit = useInitiativeRoll()
   const monsters = useCatalogRows(() => compendium.monsters.list())
   const conditionRows = useCatalogRows(() => compendium.conditions.list(), compendium.conditions)
   const conditionNotes = useMemo(() => conditionsByName(conditionRows), [conditionRows])
@@ -108,8 +122,6 @@ export default function GmEncounterPage() {
     () => [...new Set([...STANDARD_CONDITIONS, ...conditionNotes.keys()])].sort(),
     [conditionNotes],
   )
-  const [name, setName] = useState('')
-  const [monsterQuery, setMonsterQuery] = useState('')
   const [lookingAt, setLookingAt] = useState<string | null>(null)
   const [concCheck, setConcCheck] = useState<ConcentrationCheck | null>(null)
   const [loadingPreset, setLoadingPreset] = useState(false)
@@ -121,23 +133,9 @@ export default function GmEncounterPage() {
 
   const busy = encBusy || presetsBusy || vitalsBusy || loadingPreset
 
-  /**
-   * One combatant's initiative, rolled in the scene.
-   *
-   * Returns `null` when there is no host to roll with, and every caller treats
-   * that as "leave it alone" rather than as a zero — an initiative of 0 is a
-   * real value a GM might type, so writing one as a failure mode would be
-   * indistinguishable from a decision.
-   */
-  const rollInit = async (who: string, modifier: number, notePath?: string): Promise<number | null> => {
-    const outcome = await roll(
-      fmtMod(modifier),
-      `${who} — Initiative`,
-      { name: who, notePath },
-      undefined,
-      'initiative',
-    )
-    return outcome ? outcome.total : null
+  /** A roll reads a note first, so it can fail before any die is thrown. */
+  const couldNotRoll = (who: string) => (error: unknown) => {
+    new Notice(reported('M4XJ7D', `Could not roll initiative for ${who}: ${reasonOf(error)}`, error))
   }
 
   const entryByPath = useMemo(() => new Map(entries.map(e => [e.path, e])), [entries])
@@ -149,24 +147,28 @@ export default function GmEncounterPage() {
     for (const c of combatants) {
       const entry = c.characterId ? entryByPath.get(c.characterId) : null
       const v = entry ? pcVitals[entry.path] : null
-      map.set(c.id, resolveCombatantStatus(c, entry, v))
+      const unread = c.characterId ? (entry ? pcErrors[entry.path] : rosterError) : null
+      map.set(c.id, resolveCombatantStatus(c, entry, v, unread ?? null))
     }
     return map
-  }, [combatants, entryByPath, pcVitals])
+  }, [combatants, entryByPath, pcVitals, pcErrors, rosterError])
 
   if (!activeCampaignId) return <NoCampaign what="an encounter" />
 
-  const matches =
-    monsterQuery.trim().length < 2
-      ? []
-      : monsters.filter(m => m.name.toLowerCase().includes(monsterQuery.trim().toLowerCase())).slice(0, 8)
-
-  const addParty = async (): Promise<void> => {
+  const addParty = async (surprised: boolean): Promise<void> => {
     const party = entries.filter(e => e.sheet)
     // Sequential, not `Promise.all`: each roll is one `rollDice` into the scene.
     const rolled: (number | null)[] = []
     for (const e of party) {
-      rolled.push(await rollInit(e.name, e.sheet?.initiative ?? 0, e.path))
+      rolled.push(
+        await rollInit({
+          name: e.name,
+          modifier: e.sheet?.initiative ?? 0,
+          notePath: e.path,
+          character: e,
+          surprised,
+        }),
+      )
     }
 
     void update(s =>
@@ -182,9 +184,25 @@ export default function GmEncounterPage() {
           tempHp: e.sheet?.hp?.temp ?? 0,
           ac: e.sheet?.ac ?? null,
           initiative: rolled[i],
+          surprised,
         })),
       ),
     )
+  }
+
+  /** One row rolled again, with what is on it now: its conditions, its surprise, its sheet. */
+  const rollAgain = async (c: Combatant): Promise<void> => {
+    const entry = c.characterId ? entryByPath.get(c.characterId) : null
+    const total = await rollInit({
+      name: c.name,
+      modifier: c.dexMod,
+      notePath: c.characterId ?? undefined,
+      character: entry ?? null,
+      conditions: c.conditions,
+      monsterId: c.monsterId,
+      surprised: c.surprised,
+    })
+    if (total !== null) await update(s => setInitiative(s, c.id, total))
   }
 
   /** Prompt a concentration save when a concentrating combatant takes damage and stays standing. */
@@ -242,14 +260,16 @@ export default function GmEncounterPage() {
     }
   }
 
-  const handleDamage = async (c: Combatant, amount: number): Promise<boolean> => {
+  const handleDamage = async (c: Combatant, amount: number, critical = false): Promise<boolean> => {
     const status = statusById.get(c.id)
     const spell = status?.concentration ?? c.concentration
 
     if (c.kind === 'pc' && c.characterId) {
       const entry = entryByPath.get(c.characterId)
       if (entry?.sheet) {
-        const next = await mutatePcVitals(entry, (v, s) => takeDamage(v, s?.hp?.max ?? status?.maxHp ?? null, amount))
+        const next = await mutatePcVitals(entry, (v, s) =>
+          takeDamage(v, s?.hp?.max ?? status?.maxHp ?? null, amount, { critical }),
+        )
         if (!next) return false
         if (spell && next.concentration === spell) {
           await promptConcentrationSave(c, spell, amount)
@@ -272,7 +292,7 @@ export default function GmEncounterPage() {
     if (c.kind === 'pc' && c.characterId) {
       const entry = entryByPath.get(c.characterId)
       if (entry?.sheet) {
-        const next = await mutatePcVitals(entry, v => heal(v, amount))
+        const next = await mutatePcVitals(entry, (v, s) => heal(v, s?.hp?.max ?? null, amount))
         return next !== null
       }
     }
@@ -310,7 +330,12 @@ export default function GmEncounterPage() {
       const incoming: Combatant[] = []
       for (const foe of preset.combatants) {
         const notePath = foe.monsterId ? monsterById.get(foe.monsterId)?.path : undefined
-        const initiative = await rollInit(foe.name, foe.dexMod, notePath)
+        const initiative = await rollInit({
+          name: foe.name,
+          modifier: foe.dexMod,
+          notePath,
+          monsterId: foe.monsterId,
+        })
         incoming.push(
           makeCombatant({
             name: foe.name,
@@ -412,55 +437,21 @@ export default function GmEncounterPage() {
   )
 
   const adders = (
-    <div className={narrow ? 'bst-enc-add bst-enc-add--narrow' : 'bst-enc-add'}>
-      <button
-        type="button"
-        className="bst-plain bst-btn-secondary"
-        disabled={busy || entries.length === 0}
-        onClick={() => void addParty()}
-      >
-        + Party
-      </button>
-      <input
-        type="text"
-        value={name}
-        placeholder="Add by name…"
-        aria-label="Combatant name"
-        className="bst-input"
-        onChange={e => setName(e.target.value)}
-        onKeyDown={e => {
-          if (e.key !== 'Enter' || name.trim() === '') return
-          void update(s => addToEncounter(s, [{ name: name.trim(), kind: 'other' }]))
-          setName('')
-        }}
-      />
-      <input
-        type="search"
-        value={monsterQuery}
-        placeholder="Add from the bestiary… (rolls in Atlas)"
-        aria-label="Bestiary search"
-        className="bst-input"
-        onChange={e => setMonsterQuery(e.target.value)}
-      />
-      {matches.length > 0 && (
-        <div className="bst-enc-matches">
-          {matches.map(m => (
-            <button
-              key={m.id}
-              type="button"
-              className="bst-plain bst-pill"
-              disabled={busy}
-              onClick={() => {
-                void addMonster(m)
-                setMonsterQuery('')
-              }}
-            >
-              + {m.name}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
+    <EncounterAdders
+      narrow={narrow}
+      busy={busy}
+      canAddParty={entries.length > 0}
+      monsters={monsters}
+      onParty={surprised => {
+        addParty(surprised).catch(couldNotRoll('the party'))
+      }}
+      onName={(name, surprised) => {
+        void update(s => addToEncounter(s, [{ name, kind: 'other', surprised }]))
+      }}
+      onMonster={(m, surprised) => {
+        addMonster(m, null, surprised).catch(couldNotRoll(m.name))
+      }}
+    />
   )
 
   return (
@@ -482,9 +473,11 @@ export default function GmEncounterPage() {
           <EncounterPresets
             presets={presets}
             loading={presetsLoading}
+            error={presetsError}
             busy={busy}
             canSave={savableFoes.length > 0}
             encounterStarted={encounter.started}
+            asked={askedPreset ? { id: askedPreset, visit: location.key } : null}
             onSave={presetName => savePreset(presetName, savableFoes)}
             onLoad={handleLoadPreset}
             onDelete={removePreset}
@@ -530,7 +523,9 @@ export default function GmEncounterPage() {
             </div>
           )}
 
-          {loading ? (
+          {error ? <ReadFailed error={error} canvas /> : null}
+          {rosterError ? <ReadFailed error={rosterError} canvas /> : null}
+          {loading && error ? null : loading ? (
             <p className="bst-empty">Reading the encounter…</p>
           ) : combatants.length === 0 ? (
             <p className="bst-empty">
@@ -553,6 +548,8 @@ export default function GmEncounterPage() {
                   <EncounterRow
                     key={c.id}
                     c={c}
+                    combatants={combatants}
+                    started={encounter.started}
                     status={statusById.get(c.id) ?? resolveCombatantStatus(c, null, null)}
                     acting={encounter.started && i === encounter.turnIndex}
                     looking={shown?.id === c.id}
@@ -565,13 +562,17 @@ export default function GmEncounterPage() {
                     onInit={value => {
                       void update(s => setInitiative(s, c.id, value))
                     }}
-                    onRoll={() =>
-                      void rollInit(c.name, c.dexMod, c.characterId ?? undefined).then(total => {
-                        if (total !== null) void update(s => setInitiative(s, c.id, total))
-                      })
-                    }
+                    onRoll={() => {
+                      rollAgain(c).catch(couldNotRoll(c.name))
+                    }}
+                    onSwap={otherId => {
+                      void update(s => swapInitiative(s, c.id, otherId))
+                    }}
+                    onSurprised={surprised => {
+                      void update(s => setSurprised(s, c.id, surprised))
+                    }}
                     onHpSet={hp => handleHpSet(c, hp)}
-                    onDamage={amount => handleDamage(c, amount)}
+                    onDamage={(amount, critical) => handleDamage(c, amount, critical)}
                     onHeal={amount => handleHeal(c, amount)}
                     onToggleCondition={cond => handleToggleCondition(c, cond)}
                     onSetConcentration={spell => handleSetConcentration(c, spell)}
@@ -602,14 +603,13 @@ export default function GmEncounterPage() {
               onAddAnother={(monster, scaledCr) => addMonster(monster, scaledCr)}
               onRescale={(id, monster, scaledCr, scaledFence) => {
                 const hp = Number(scaledFence?.hp)
-                const ac = Number(scaledFence?.ac)
-                const dexMod = initiativeMod(scaledFence?.initiative)
+                const dexMod = monsterInitiative(scaledFence).mod
                 void update(s =>
                   rescaleCombatant(s, id, {
                     scaledCr,
                     name: scaledCr !== null ? scaledMonsterName(monster.name, scaledCr) : monster.name,
                     maxHp: Number.isFinite(hp) && hp > 0 ? hp : null,
-                    ac: Number.isFinite(ac) ? ac : null,
+                    ac: statblockAc(scaledFence?.ac),
                     dexMod,
                   }),
                 )

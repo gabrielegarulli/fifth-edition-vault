@@ -24,8 +24,8 @@ import {
   useElementWidth,
   useCatalogRows,
   useRouteLink,
-  useSourcesOff,
   Markdown,
+  ReadFailed,
 } from '../../platform/host'
 import { useRoster } from '../../characters/host'
 import { ClassProgression } from './ClassProgression'
@@ -43,6 +43,7 @@ import {
   withoutFirstTable,
   type NarrowTab,
 } from './ClassesParts'
+import { useSourcesOff } from '../../campaign/host'
 
 export { withoutFirstTable } from './ClassesParts'
 
@@ -132,11 +133,10 @@ export default function ClassesPage() {
   const subGroups = cls ? groupSubclasses(cls, subs).map(g => ({ ...g, rows: pageView.sort(g.rows) })) : []
   const openSub = subId ? (subs.find(s => s.id === subId) ?? null) : null
 
-  const { detail, loading } = useDetail(compendium.classes, cls?.id ?? null)
+  const { detail, loading, error } = useDetail(compendium.classes, cls?.id ?? null)
   const prose = detail ? stripPreamble(detail.prose) : ''
   const progression = prose ? readProgression(prose) : null
   const mistakes = <NoteProblems kind="class" fence={detail?.fence ?? null} />
-  const hiddenNotes = <HiddenNotes hidden={[...hiddenClasses, ...hiddenSubclasses]} noun="class or subclass" />
 
   // Whose level to mark: anyone in the roster with a level in this class.
   const players = cls
@@ -150,6 +150,12 @@ export default function ClassesPage() {
   const bookRows = subGroups.find(g => g.id === 'book')?.rows ?? []
   const cardIds = bookRows.slice(0, 6).map(s => s.id)
   const cardDetails = useDetails(compendium.subclasses, cardIds)
+  const hiddenNotes = (
+    <>
+      <HiddenNotes hidden={[...hiddenClasses, ...hiddenSubclasses]} noun="class or subclass" />
+      {cardDetails.error ? <ReadFailed error={cardDetails.error} canvas /> : null}
+    </>
+  )
   const cardLine = (s: SubclassRow): string | null => {
     const fence = cardDetails.details.get(s.id)?.fence
     if (!fence) return null
@@ -231,6 +237,8 @@ export default function ClassesPage() {
 
   const table = progression ? (
     <ClassProgression progression={progression} hereLevel={who?.level ?? null} limit={allLevels ? null : LEVEL_PREVIEW} />
+  ) : error ? (
+    <ReadFailed error={error} canvas />
   ) : loading ? (
     <p className="bst-note">Reading the note…</p>
   ) : (

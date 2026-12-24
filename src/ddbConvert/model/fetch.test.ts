@@ -38,6 +38,14 @@ function recorder(
 
 const character = { name: 'Gibbs', id: 147438576 }
 
+/** A reply that is not JSON: Obsidian's `json` is a getter, and it throws. */
+const webPage = (status: number) => ({
+  status,
+  get json(): unknown {
+    return JSON.parse('<!DOCTYPE html>')
+  },
+})
+
 describe('extractDdbId', () => {
   // The link a player pastes, on the site's own host. Not a request: the plugin
   // takes the number out of it and asks the character service.
@@ -149,6 +157,14 @@ describe('fetchDdbDirect', () => {
   it('describes a non-200 rather than passing the number through raw', async () => {
     const { fn } = recorder(() => ({ status: 403 }))
     await expect(fetchDdbDirect(fn, '1')).rejects.toThrow(/Anyone with the link/)
+  })
+
+  // MYDND-459: a page for a maintenance window read "Unexpected token '<'".
+  it('says in words that a reply is not a character', async () => {
+    const { fn } = recorder(() => webPage(200))
+    const err = await fetchDdbDirect(fn, '1').catch((e: unknown) => e)
+    expect((err as Error).message).toMatch(/^D&D Beyond sent something that is not a character, .* try again in a few minutes\.$/)
+    expect(err).not.toBeInstanceOf(DdbBlockedError)
   })
 
   it('raises a DdbBlockedError when the request never got out', async () => {

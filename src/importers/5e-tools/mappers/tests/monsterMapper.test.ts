@@ -1,6 +1,6 @@
 import { parse } from 'yaml'
 import { describe, expect, it } from 'vitest'
-import { bodyHash } from '../../../../compendium'
+import { bodyHash, monsterInitiative } from '../../../../compendium'
 import { DEFAULT_NOTE_FOLDERS, parseNote } from '../../../../platform'
 import {
   importMonsters,
@@ -72,6 +72,28 @@ function statblockOf(markdown: string): Record<string, unknown> {
   if (!match) throw new Error('no statblock fence')
   return parse(match[1]) as Record<string, unknown>
 }
+
+describe('initiative (MYDND-404)', () => {
+  // `initiative: undefined` is a record with no such field.
+  const initiativeOf = async (over: Record<string, unknown>) =>
+    statblockOf((await mapMonster({ ...lich, initiative: undefined, dex: 15, cr: '3', ...over })).markdown).initiative
+
+  it.each([
+    ['Dexterity alone, with no field', {}, '+2 (12)'],
+    ['the Proficiency Bonus, by its multiplier', { initiative: { proficiency: 2 } }, '+6 (16)'],
+    ['a bare number, zero included (Homunculus Servant)', { initiative: 0 }, '+0 (10)'],
+    ['a fixed modifier over the proficiency', { initiative: { initiative: -1, proficiency: 2 } }, '-1 (9)'],
+    ['Advantage, on the passive score only', { initiative: { advantageMode: 'adv' } }, '+2 (17)'],
+    ['Disadvantage, with proficiency', { initiative: { proficiency: 1, advantageMode: 'dis' } }, '+4 (9)'],
+  ])('writes %s', async (_what, over, expected) => {
+    expect(await initiativeOf(over)).toBe(expected)
+  })
+
+  it('writes Advantage in the form the encounter reads back', async () => {
+    const fence = { initiative: String(await initiativeOf({ initiative: { advantageMode: 'adv' } })) }
+    expect(monsterInitiative(fence)).toEqual({ mod: 2, mode: 'advantage' })
+  })
+})
 
 describe('monster mapper', () => {
   it('renders Lich frontmatter and core statblock fields', async () => {

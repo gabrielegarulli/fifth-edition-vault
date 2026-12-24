@@ -68,7 +68,7 @@ export {
   type BuilderProblem,
   type StepContext,
 } from './draft/gating'
-export { draftFromJson, toVaultJson } from './draft/persist'
+export { draftFromJson, invocationFeats, languagePicksToJson, toVaultJson } from './draft/persist'
 
 // --- Draft operations ---------------------------------------------------------
 
@@ -185,6 +185,25 @@ function withoutChoicesOf(choices: Record<string, unknown>, ownerId: string | nu
 }
 
 /**
+ * The spells picked for a class, dropped with it (MYDND-401): left behind, they
+ * would count as the remaining caster's. A pick naming no class stays.
+ */
+function withoutSpellsOf(spells: BuilderDraft['spells'], classId: string | null | undefined): BuilderDraft['spells'] {
+  const gone = (s: { class?: string }): boolean => !!classId && s.class === classId
+  if (![...spells.cantrips, ...spells.known].some(gone)) return spells
+  const known = spells.known.filter(s => !gone(s))
+  const dropped = new Set(spells.known.filter(gone).map(s => s.id))
+  return {
+    ...spells,
+    cantrips: spells.cantrips.filter(s => !gone(s)),
+    known,
+    ...(spells.prepared
+      ? { prepared: spells.prepared.filter(id => !dropped.has(id) || known.some(s => s.id === id)) }
+      : {}),
+  }
+}
+
+/**
  * Picking a class at `index`. Resets what the class decides — see
  * `withClassSelected`: at index 0 that is every class-decided answer (the first
  * class sets saves, skills and the kit); beyond it, only that class's own.
@@ -193,7 +212,8 @@ export function withClass(draft: BuilderDraft, source: ClassSource | null, index
   const before = draft.classes[index]
   const level = before?.level ?? 1
   const featureChoices = withoutChoicesOf(withoutChoicesOf(draft.featureChoices, before?.id), before?.subclass?.id)
-  const cleared = { ...draft, featureChoices }
+  const spells = before?.id === source?.row.id ? draft.spells : withoutSpellsOf(draft.spells, before?.id)
+  const cleared = { ...draft, featureChoices, spells }
   if (!source) {
     const blank = blankDraft().classes[0]
     return { ...cleared, classes: draft.classes.map((c, i) => (i === index ? { ...blank, level } : c)) }
@@ -263,7 +283,7 @@ export function withoutClass(draft: BuilderDraft, index: number): BuilderDraft {
   const next = withClassRemoved(draft, index)
   if (next === draft || !gone) return next
   const featureChoices = withoutChoicesOf(withoutChoicesOf(next.featureChoices, gone.id), gone.subclass?.id)
-  return { ...next, featureChoices }
+  return { ...next, featureChoices, spells: withoutSpellsOf(next.spells, gone.id) }
 }
 
 /**

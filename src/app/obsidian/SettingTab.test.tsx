@@ -17,6 +17,26 @@ function control(): unknown {
   return self
 }
 
+/** A text box as Obsidian's `TextComponent` is: `onChange` hears the user's typing, never `setValue`. */
+class Text {
+  readonly inputEl = document.createElement('input')
+  setValue(value: string) {
+    this.inputEl.value = value
+    return this
+  }
+  setPlaceholder(value: string) {
+    this.inputEl.placeholder = value
+    return this
+  }
+  onChange(heard: (value: string) => unknown) {
+    this.inputEl.addEventListener('input', () => heard(this.inputEl.value))
+    return this
+  }
+}
+
+/** Every text box drawn, by its row's name. */
+let boxes = new Map<string, HTMLInputElement>()
+
 /** What the fallback drew: a heading per group, a name per row. */
 let drawn: string[] = []
 
@@ -30,7 +50,9 @@ const atLeast = (version: string): boolean => {
 
 vi.mock('obsidian', async importOriginal => {
   class Setting {
+    private name = ''
     setName(name: string) {
+      this.name = name
       drawn.push(`row: ${name}`)
       return this
     }
@@ -38,7 +60,9 @@ vi.mock('obsidian', async importOriginal => {
       return this
     }
     addText(cb: (c: unknown) => unknown) {
-      cb(control())
+      const text = new Text()
+      boxes.set(this.name, text.inputEl)
+      cb(text)
       return this
     }
     addToggle(cb: (c: unknown) => unknown) {
@@ -130,6 +154,7 @@ const CLIPS_ROW: string[] = []
 
 beforeEach(() => {
   drawn = []
+  boxes = new Map()
   obsidianVersion = '1.13.1'
 })
 
@@ -238,6 +263,35 @@ describe('display(), before Obsidian 1.13', () => {
       },
     ])
     expect(drawn).toEqual(['group: Shown', 'row: C'])
+  })
+})
+
+// MYDND-460: each box saved, and most re-read every open pane, on every key.
+describe('a text box in the tab', () => {
+  it('saves when its typing is finished, not on each key, in every row that has one', () => {
+    const { tab } = pluginWith({})
+    const saved: unknown[] = []
+    const record = (...args: unknown[]) => {
+      saved.push(args)
+      return Promise.resolve()
+    }
+    const plugin = (tab as unknown as { plugin: object }).plugin
+    Object.assign(plugin, { setDdbSettings: record, setNoteFolders: record, setTypeToken: record, setClipsFolder: record })
+    tab.display()
+    // Character folder, the Atlas template, 4 note folders, 14 rules folders, 15 tokens and the clips folder.
+    expect(boxes.size).toBe(1 + 1 + 4 + 14 + 15 + CLIPS_ROW.length)
+
+    for (const [name, input] of boxes) {
+      for (const value of ['n', 'ne', 'new']) {
+        input.value = value
+        input.dispatchEvent(new Event('input'))
+      }
+      expect(saved, `${name} saved while it was typed in`).toEqual([])
+      input.dispatchEvent(new Event('blur'))
+      expect(saved, `${name} on leaving it`).toHaveLength(1)
+      expect(JSON.stringify(saved[0]), name).toContain('"new"')
+      saved.length = 0
+    }
   })
 })
 

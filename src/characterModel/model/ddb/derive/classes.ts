@@ -39,8 +39,27 @@ export function subclassCasts(cls: DdbClass | null | undefined): boolean {
   return cls?.definition?.canCastSpells !== true && cls?.subclassDefinition?.canCastSpells === true
 }
 
-/** The classes as the slot rules want them, a third caster flagged. */
-export function slotClasses(payload: DdbPayload): { name: string; level: number; subclassCasts: boolean }[] {
+/**
+ * Whether the class's own spell rules are the 2024 half caster's (MYDND-394):
+ * it rounds its half up when multiclassing (`multiClassSpellSlotRounding: 2`)
+ * or has a slot at class level 1. A 2014 Paladin or Ranger does neither, and
+ * its name says nothing about which book it came from.
+ *
+ * Asked only of a class the name map calls `'1/2'`, so an Artificer, which
+ * does both in either edition, never reaches it.
+ */
+export function halfCaster2024(cls: DdbClass | null | undefined): boolean {
+  const rules = cls?.definition?.spellRules
+  if (!rules) return false
+  if (rules.multiClassSpellSlotRounding === 2) return true
+  const first = Array.isArray(rules.levelSpellSlots) ? rules.levelSpellSlots[1] : null
+  return Array.isArray(first) && first.some(n => typeof n === 'number' && n > 0)
+}
+
+/** The classes as the slot rules want them, a third caster and a 2024 half caster flagged. */
+export function slotClasses(
+  payload: DdbPayload,
+): { name: string; level: number; subclassCasts: boolean; halfCaster2024: boolean }[] {
   return (Array.isArray(payload?.classes) ? payload.classes : [])
     .filter(present)
     .filter((c: DdbClass) => (c.level ?? 0) > 0)
@@ -48,6 +67,7 @@ export function slotClasses(payload: DdbPayload): { name: string; level: number;
       name: c.definition?.name || c.name || 'Class',
       level: c.level as number,
       subclassCasts: subclassCasts(c),
+      halfCaster2024: halfCaster2024(c),
     }))
 }
 

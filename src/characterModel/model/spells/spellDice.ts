@@ -20,7 +20,27 @@ export interface SpellRoll {
   kind: 'damage' | 'heal'
   /** The first damage type, for the dice engine's `damageType` predicate. */
   damageType: string | null
+  /** A second kind of damage landing with it (MYDND-441), a roll of its own. */
+  extra?: ExtraDamage
 }
+
+/** Flame Strike's 5d6 Radiant, beside its 5d6 Fire. */
+export interface ExtraDamage {
+  formula: string
+  /** The type it deals: the first of `types` until the caster picks another. */
+  type: string | null
+  /** What it can be, more than one where the caster chooses: `radiant`, `necrotic`. */
+  types: readonly string[]
+}
+
+/** Every roll a cast makes, each with its own type: one, or two for two kinds of damage. */
+export const rollParts = (roll: SpellRoll): { formula: string; type: string | null }[] => [
+  { formula: roll.formula, type: roll.damageType },
+  ...(roll.extra ? [{ formula: roll.extra.formula, type: roll.extra.type }] : []),
+]
+
+/** What a cast rolls, as its menu and its summary write it: `9d6`, `5d6 + 5d6`. */
+export const rollText = (roll: SpellRoll): string => rollParts(roll).map(part => part.formula).join(' + ')
 
 /**
  * The roll a cast makes, or null for a spell that rolls nothing (Haste) or a
@@ -33,18 +53,21 @@ export interface SpellRoll {
  * @param damageBonus a flat amount on each damage roll, Agonizing Blast's
  *   (MYDND-178). Added to the formula, so `criticalFormula` leaves it undoubled
  *   and each of Eldritch Blast's beams adds it.
+ * @param extraBonus the same on the second kind of damage, where the feature
+ *   names its type (MYDND-441)
  * @param healBonus a flat amount on a heal, Disciple of Life's (MYDND-285)
  */
 export function spellRoll(
   row: Pick<SpellRow, 'level' | 'damageDice' | 'healDice' | 'healMod' | 'upcastDice' | 'cantripDice' | 'damageTypes'> &
-    Partial<Pick<SpellRow, 'upcastEvery'>>,
+    Partial<Pick<SpellRow, 'upcastEvery' | 'extraDamageDice' | 'extraDamageTypes' | 'extraUpcastDice'>>,
   {
     rank,
     characterLevel,
     spellMod,
     damageBonus = 0,
+    extraBonus = 0,
     healBonus = 0,
-  }: { rank: number; characterLevel: number; spellMod: number; damageBonus?: number; healBonus?: number },
+  }: { rank: number; characterLevel: number; spellMod: number; damageBonus?: number; extraBonus?: number; healBonus?: number },
 ): SpellRoll | null {
   const damageType = row.damageTypes[0] ?? null
   if (row.level <= 0) {
@@ -54,7 +77,11 @@ export function spellRoll(
   }
   if (row.damageDice) {
     const dice = diceAtRank(row.damageDice, row.upcastDice, row.level, rank, row.upcastEvery)
-    return { formula: `${dice}${signed(damageBonus)}`, kind: 'damage', damageType }
+    const roll: SpellRoll = { formula: `${dice}${signed(damageBonus)}`, kind: 'damage', damageType }
+    if (!row.extraDamageDice) return roll
+    const extra = diceAtRank(row.extraDamageDice, row.extraUpcastDice ?? null, row.level, rank, row.upcastEvery)
+    const types = row.extraDamageTypes ?? []
+    return { ...roll, extra: { formula: `${extra}${signed(extraBonus)}`, type: types[0] ?? null, types } }
   }
   if (row.healDice) {
     const dice = diceAtRank(row.healDice, row.upcastDice, row.level, rank, row.upcastEvery)
@@ -76,11 +103,13 @@ export function spellDamageBonus(
 export interface SpellRiderAmounts {
   /** On each damage roll, as `spellDamageBonus`'s amount is. */
   damage: number
+  /** On the second kind of damage instead, where only that is of the rider's type (MYDND-441). */
+  extra: number
   /** On a heal cast at `rank`; `slot` false for a cantrip or a ritual. */
   heal: (rank: number, slot: boolean) => number
 }
 
-const NO_RIDERS: SpellRiderAmounts = { damage: 0, heal: () => 0 }
+const NO_RIDERS: SpellRiderAmounts = { damage: 0, extra: 0, heal: () => 0 }
 
 /**
  * Which of `sheet.spell_riders` this spell meets, and what they add. Read off
@@ -89,7 +118,7 @@ const NO_RIDERS: SpellRiderAmounts = { damage: 0, heal: () => 0 }
  */
 export function spellRiderBonus(
   riders: readonly SheetSpellRider[] | undefined,
-  row: Pick<SpellRow, 'school' | 'damageTypes' | 'classes'> | null | undefined,
+  row: (Pick<SpellRow, 'school' | 'damageTypes' | 'classes'> & Partial<Pick<SpellRow, 'extraDamageDice' | 'extraDamageTypes'>>) | null | undefined,
 ): SpellRiderAmounts {
   if (!row || !riders?.length) return NO_RIDERS
   const lower = (xs: readonly string[] | null | undefined) => (xs ?? []).map(x => String(x).toLowerCase())
@@ -102,10 +131,16 @@ export function spellRiderBonus(
       (!r.damage_types?.length || r.damage_types.some(t => types.includes(t))) &&
       (!r.list || lists.includes(r.list.toLowerCase())),
   )
-  const damage = met.filter(r => r.kind === 'damage').reduce((n, r) => n + r.bonus, 0)
+  // Once, on the roll of its type: a bonus to Radiant goes on Flame Strike's Radiant, not its Fire.
+  const second = row.extraDamageDice ? lower(row.extraDamageTypes) : []
+  const onSecond = (r: SheetSpellRider): boolean =>
+    Boolean(r.damage_types?.length) && !r.damage_types?.includes(types[0]) && Boolean(r.damage_types?.some(t => second.includes(t)))
+  const damages = met.filter(r => r.kind === 'damage')
+  const sum = (rs: readonly SheetSpellRider[]): number => rs.reduce((n, r) => n + r.bonus, 0)
   const heals = met.filter(r => r.kind === 'heal')
   return {
-    damage,
+    damage: sum(damages.filter(r => !onSecond(r))),
+    extra: sum(damages.filter(onSecond)),
     heal: (rank, slot) =>
       heals.filter(r => slot || !r.slot_only).reduce((n, r) => n + r.bonus + (r.plus_rank ? rank : 0), 0),
   }

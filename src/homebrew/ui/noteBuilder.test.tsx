@@ -1,5 +1,5 @@
 import { MemoryRouter } from 'react-router-dom'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { parse } from 'yaml'
 import { describe, expect, it } from 'vitest'
 import type { App as ObsidianApp } from 'obsidian'
@@ -9,6 +9,7 @@ import { createContent } from '../../app/model/content'
 import { RollProvider } from '../../dice/ui/RollContext'
 import { ObsidianProvider } from '../../platform/obsidian/ObsidianContext'
 import type { VaultSource } from '../../platform/model/source'
+import { bumpVaultGeneration } from '../../platform/ui/hooks/generationBus'
 import { MemoryVault } from '../../platform/store/__fixtures__/memoryVault'
 import { TestProviders } from '../../test-support/providers.stub.test'
 import { buildNote } from '../model/emit'
@@ -324,11 +325,34 @@ describe('Edit: a saved homebrew note in its builder (MYDND-272)', () => {
     expect([...vault.files.keys()]).toEqual([HEARTH_PATH])
   })
 
+  it('says a note cannot be read instead of reading for ever, and opens it once it can be (MYDND-459)', async () => {
+    const vault = new MemoryVault({ [HEARTH_PATH]: HEARTH })
+    vault.unreadable.add(HEARTH_PATH)
+    mount(editPath(HEARTH_PATH), { vault })
+    expect((await screen.findByRole('alert')).textContent).toBe(`Could not read ${HEARTH_PATH}: EBUSY. Report code G6GB3K.`)
+    vault.unreadable.clear()
+    act(() => bumpVaultGeneration())
+    await waitFor(() => expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Hearthbound Resolve'))
+
+    // Open now, a refresh neither reads it over what is being typed nor takes
+    // the note's new text as the one the form was opened on.
+    vault.files.set(HEARTH_PATH, HEARTH + '\nAdded in Obsidian.\n')
+    act(() => bumpVaultGeneration())
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 50))
+    })
+    fireEvent.change(screen.getByLabelText('Introduction'), { target: { value: 'Typed here.' } })
+    await screen.findByText(/Reads back every field as written/)
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect((await screen.findByRole('alert')).textContent).toMatch(/changed after it was opened here/)
+    expect(vault.files.get(HEARTH_PATH)).toContain('Added in Obsidian.')
+  })
+
   it('opens a note Obsidian re-quoted as unchanged: nothing to save', async () => {
     const vault = new MemoryVault({ [HEARTH_PATH]: HEARTH.replace('title: "Hearthbound Resolve"', "title: 'Hearthbound Resolve'") })
     mount(editPath(HEARTH_PATH), { vault })
-    await screen.findByRole('heading', { name: 'Edit homebrew feat' })
-    expect(screen.getByText('No changes')).toBeTruthy()
+    // Not the heading, which is up while the note is still being read.
+    expect(await screen.findByText('No changes')).toBeTruthy()
     expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
   })
 

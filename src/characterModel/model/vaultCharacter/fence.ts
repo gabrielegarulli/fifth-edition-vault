@@ -58,6 +58,8 @@ export interface VaultCharacterJson extends Record<string, unknown> {
   name: string
   race?: { id: string; name: string; [k: string]: unknown } | null
   classes?: VaultClassEntry[]
+  /** Read through `characterSpells`, never as is: the fence is hand-editable. */
+  spells?: unknown
   background?: { id: string; name: string; [k: string]: unknown } | null
   originFeat?: { id: string; name: string; [k: string]: unknown } | null
   abilityScores?: Partial<Record<'str' | 'dex' | 'con' | 'int' | 'wis' | 'cha', number>>
@@ -68,6 +70,8 @@ export interface VaultCharacterJson extends Record<string, unknown> {
   skillExpertise?: string[]
   /** The Weapon Mastery picks, by the base weapon's note. */
   masteredWeapons?: Array<{ id: string; name: string }>
+  /** A Druid's known forms (MYDND-408). Read through `knownFormsOf`: the fence is hand-editable. */
+  known_forms?: unknown
   /** The languages picked beside Common. Common itself is the projection's. */
   languages?: string[]
   /**

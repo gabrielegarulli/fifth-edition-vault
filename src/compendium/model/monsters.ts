@@ -81,6 +81,20 @@ export interface StatblockFence {
   [k: string]: unknown
 }
 
+/**
+ * A fence's `ac` as a number to play with, or null when it states none
+ * (MYDND-453): a number, alone or with a note in brackets after it, which is how
+ * the monster builder writes `18 (natural armor)`.
+ *
+ * **A formula is no AC.** `10 + Dex` and `13 + the spell's level` need something
+ * the block does not say, and their first number is a wrong AC that looks right.
+ */
+export function statblockAc(value: unknown): number | null {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null
+  const m = typeof value === 'string' ? /^\s*(\d+)(?:\s*\(.*\))?\s*$/.exec(value) : null
+  return m ? Number(m[1]) : null
+}
+
 export type MonsterCatalog = Catalog<MonsterRow, StatblockFence> & {
   /** Substring match on name, as `monsters.searchByName`. */
   searchByName(term: string, limit?: number): MonsterRow[]

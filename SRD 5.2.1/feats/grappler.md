@@ -3,7 +3,7 @@ title: Grappler
 source: SRD 5.2.1
 edition: SRD 5.2.1
 kind: general
-prerequisite: Level 4+, Strength 13+, Dexterity 13+
+prerequisite: Level 4+, Strength or Dexterity 13+
 abilities:
   - dex
   - str
@@ -15,12 +15,12 @@ tags:
   - srd-5-2-1
 aliases:
   - Grappler
-export_hash: sha256-02df3dc72bef
+export_hash: sha256-c98c023d058f
 ---
 
 # Grappler
 
-*general · Level 4+, Strength 13+, Dexterity 13+ | Source: SRD 5.2.1*
+*general · Level 4+, Strength or Dexterity 13+ | Source: SRD 5.2.1*
 
 You gain the following benefits.
 

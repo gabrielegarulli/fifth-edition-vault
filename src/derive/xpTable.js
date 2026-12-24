@@ -12,13 +12,18 @@ export function xpForLevel(level) {
   return XP_THRESHOLDS[Math.min(Math.max(level, 1), 20) - 1]
 }
 
+// How far through this level, from its own threshold to the next one's: 0 for a
+// character who has just reached it (MYDND-408). It was `xp / next`, so a fresh
+// level 5 (6,500 of 14,000) read as 46%. A character levelled by milestone can
+// hold less than their level's threshold, and reads as 0.
 /**
  * @param {number} xp
  * @param {number} currentLevel
  */
 export function xpProgressForLevel(xp, currentLevel) {
   if (currentLevel >= 20) return 1
-  return Math.min(1, Math.max(0, xp / XP_THRESHOLDS[currentLevel]))
+  const from = xpForLevel(currentLevel)
+  return Math.min(1, Math.max(0, (xp - from) / (xpForLevel(currentLevel + 1) - from)))
 }
 
 /**

@@ -173,6 +173,20 @@ function currencyOf(sheet: Sheet): InventoryCurrency {
   return { pp: n(c?.pp), gp: n(c?.gp), sp: n(c?.sp) + 5 * n(c?.ep), cp: n(c?.cp) }
 }
 
+/** The payload's classes the character has levels in, in the order `ConversionPlan.classes` keeps. */
+const classRowsOf = (payload: DdbPayload) =>
+  (payload?.classes ?? []).filter((c): c is NonNullable<typeof c> => !!c && (c.level ?? 0) > 0)
+
+/** The class rows whose `classSpells` bucket holds a spell, by `characterClassId` (MYDND-401). */
+function spellClassRows(payload: DdbPayload, name: string): number[] {
+  const wanted = name.toLowerCase()
+  const ids = (payload?.classSpells ?? [])
+    .filter(b => (b?.spells ?? []).some(s => s?.definition?.name?.toLowerCase() === wanted))
+    .map(b => b?.characterClassId)
+    .filter(id => id !== null && id !== undefined)
+  return classRowsOf(payload).flatMap((c, i) => (typeof c.id === 'number' && ids.includes(c.id) ? [i] : []))
+}
+
 /**
  * Proposes a conversion. Nothing is written: the review page shows this, lets
  * the GM correct any pick, and then calls `planToVaultJson`.
@@ -190,9 +204,7 @@ export function buildConversionPlan(payload: DdbPayload, ddbId: string, catalog:
   // Passage Human"); the catalog holds the species.
   const race = matchByName(payload?.race?.baseName || payload?.race?.fullName || null, catalog.species)
 
-  const classes: ClassPlan[] = (payload?.classes ?? [])
-    .filter((c): c is NonNullable<typeof c> => !!c && (c.level ?? 0) > 0)
-    .map(c => {
+  const classes: ClassPlan[] = classRowsOf(payload).map(c => {
       const matched = matchByName(c.definition?.name ?? null, catalog.classes)
       const subclassName = c.subclassDefinition?.name ?? null
       // Only the matched class's subclasses, so one Cleric domain is never
@@ -211,7 +223,10 @@ export function buildConversionPlan(payload: DdbPayload, ddbId: string, catalog:
 
   const featNames = (sheet.feats ?? []).filter(Boolean)
   const spellMatches = (sheet.spells ?? []).flatMap(group =>
-    group.spells.map(name => ({ ...matchByName(name, catalog.spells), ddbLevel: group.level })),
+    group.spells.map(name => {
+      const classRows = spellClassRows(payload, name)
+      return { ...matchByName(name, catalog.spells), ddbLevel: group.level, ...(classRows.length > 0 ? { classRows } : {}) }
+    }),
   )
 
   const items: ItemPlan[] = (sheet.ddb_items ?? []).map(i => {

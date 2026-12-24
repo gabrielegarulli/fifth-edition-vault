@@ -1,11 +1,13 @@
 // The HP panel: damage, healing, temporary HP, death saves and hit dice, over
 // the vitals store.
 
+import { healthState } from '@vault/derive/combatant.js'
 import { useState, type ReactNode } from 'react'
 
-import type { ProjectedVitals } from '../../characterModel'
+import { deathCauseLabel, type ProjectedVitals } from '../../characterModel'
+import { describeRollMode, type RollTarget } from '../../dice'
 import type { RollContext } from '../../dice/host'
-import { useRoll, Rollable } from '../../dice/host'
+import { useRoll, useRollMode } from '../../dice/host'
 import { Icon } from '../../platform/host'
 
 /**
@@ -32,16 +34,32 @@ import { Icon } from '../../platform/host'
  *
  * ## The rests are not symmetrical, and the buttons say so
  *
- * **A short rest heals nothing.** It clears temporary hit points and
- * activations, and it is an *opportunity* to spend hit dice — one click per die,
+ * **A short rest heals nothing.** It clears activations and keeps temporary hit
+ * points, which last until spent or a long rest (MYDND-392), and it is an
+ * *opportunity* to spend hit dice — one click per die,
  * because each one is a roll the player wants to see before the next.
  * A long rest is the one that fills everything in, so it confirms first: it
  * throws away the state of a whole fight and there is no undo in a vault
  * nothing backs up.
+ *
+ * ## Dying resolves itself (MYDND-396)
+ *
+ * At 0 hit points a **Critical hit** box sits beside Damage — a critical is two
+ * death-save failures, not one, and above 0 it changes nothing, so it is not
+ * drawn there. The death save is rolled as a save (`DeathSaveButton`) and its
+ * result written from the d20, so 10, 20 and 1 are the app's to remember, not
+ * the table's. The +Success and +Failure buttons stay, for the table's rulings.
+ * Dead says why: three failures, massive damage or Exhaustion 6.
+ *
+ * ## Bloodied is said, not only coloured (MYDND-408)
+ *
+ * 2024 rules name it: half the maximum or less, and not 0. The bar already
+ * turned orange there, which is a colour and not a word.
  */
 
 export interface HpPanelActions {
-  damage: (amount: number) => void
+  /** `critical` only matters at 0 hit points: two death-save failures, not one. */
+  damage: (amount: number, critical?: boolean) => void
   heal: (amount: number) => void
   setTemp: (amount: number) => void
   shortRest: () => void
@@ -49,6 +67,8 @@ export interface HpPanelActions {
   /** `rolled` is what the die came to, Constitution included. */
   spendHitDie(label: string, rolled: number): void
   deathSave(kind: 'success' | 'failure'): void
+  /** A rolled death save: the kept d20 `face` and the `total` with every bonus. */
+  deathSaveRolled: (face: number, total: number) => void
   clearDeathSaves: () => void
 }
 
@@ -60,6 +80,7 @@ export function HpPanel({
   character,
   busy,
   aside,
+  deathSaveBonus = 0,
 }: {
   vitals: ProjectedVitals
   actions: HpPanelActions
@@ -67,15 +88,26 @@ export function HpPanel({
   busy?: boolean
   /** Drawn at the right of the hit-point line: the ⋮ menu on an Atlas card (MYDND-191). */
   aside?: ReactNode
+  /** What every save adds, so the death save's too — `deathSaveBonus` (MYDND-396). */
+  deathSaveBonus?: number
 }) {
   const [amount, setAmount] = useState('')
+  const [critical, setCritical] = useState(false)
   const [confirmLong, setConfirmLong] = useState(false)
   const n = Math.max(0, Math.floor(Number(amount) || 0))
+  const dying = vitals.down && !vitals.dead
 
   const apply = (fn: (value: number) => void): void => {
     if (n <= 0) return
     fn(n)
     setAmount('')
+  }
+  // The box answers the hit being typed, so it clears with the amount.
+  const applyDamage = (): void => {
+    if (n <= 0) return
+    actions.damage(n, dying && critical)
+    setAmount('')
+    setCritical(false)
   }
 
   const { current, max, temp } = vitals.hp
@@ -100,12 +132,17 @@ export function HpPanel({
           </span>
         ) : null}
         {vitals.dead ? (
-          // Exhaustion 6 is death too (MYDND-310), and the badge says which.
-          <span className="badge text-obs-red">{vitals.exhaustion >= 6 ? 'Dead · Exhaustion 6' : 'Dead'}</span>
+          // Three failures, massive damage or Exhaustion 6 (MYDND-396), and
+          // the badge says which.
+          <span className="badge text-obs-red">
+            {vitals.deathCause ? `Dead · ${deathCauseLabel(vitals.deathCause)}` : 'Dead'}
+          </span>
         ) : vitals.stable ? (
           <span className="badge text-obs-green">Stable</span>
         ) : vitals.down ? (
           <span className="badge text-obs-red">Down</span>
+        ) : healthState({ hp: current, maxHp: max }) === 'bloodied' ? (
+          <span className="badge text-obs-orange">Bloodied</span>
         ) : null}
         {aside ? <span className="ml-auto self-center">{aside}</span> : null}
       </div>
@@ -135,12 +172,23 @@ export function HpPanel({
           className="w-16"
           onChange={e => setAmount(e.target.value)}
           onKeyDown={e => {
-            if (e.key === 'Enter') apply(actions.damage)
+            if (e.key === 'Enter') applyDamage()
           }}
         />
-        <button type="button" disabled={busy || n <= 0} onClick={() => apply(actions.damage)}>
+        <button type="button" disabled={busy || n <= 0} onClick={applyDamage}>
           Damage
         </button>
+        {dying ? (
+          <label className="flex min-h-6 items-center gap-1 text-smaller text-muted">
+            <input
+              type="checkbox"
+              checked={critical}
+              disabled={busy}
+              onChange={e => setCritical(e.target.checked)}
+            />
+            Critical hit
+          </label>
+        ) : null}
         <button type="button" disabled={busy || n <= 0} onClick={() => apply(actions.heal)}>
           Heal
         </button>
@@ -152,7 +200,7 @@ export function HpPanel({
           type="button"
           disabled={busy}
           onClick={actions.shortRest}
-          title="Clears temp HP and activations, and refills a pact caster's slots — it does not heal"
+          title="Clears activations and refills a pact caster's slots — it does not heal, and temp HP stays"
         >
           <Icon name="moon" /> Short rest
         </button>
@@ -182,10 +230,17 @@ export function HpPanel({
         </div>
       ) : null}
 
-      {vitals.down && !vitals.dead ? (
+      {dying ? (
         <div className="flex flex-wrap items-center gap-1.5">
           <span className={LABEL}>Death Saves</span>
-          <Rollable value="1d20" label="Death saving throw" character={character} />
+          {vitals.stable ? null : (
+            <DeathSaveButton
+              bonus={deathSaveBonus}
+              character={character}
+              busy={busy}
+              onRolled={actions.deathSaveRolled}
+            />
+          )}
           <span className="flex items-center gap-1">
             <span className="text-smallest text-muted">Successes</span>
             <span className="look-ink-healing tabular-nums">
@@ -214,6 +269,66 @@ export function HpPanel({
         </div>
       ) : null}
     </div>
+  )
+}
+
+/** The death save's roll target: a save, tied to no ability (MYDND-396). */
+const DEATH_SAVE: RollTarget = { kind: 'save', ability: null }
+
+/**
+ * Roll a death saving throw and hand its d20 and total to the write that
+ * resolves it (MYDND-396).
+ *
+ * **Rolled as a save**, so what reaches every save reaches it: the sheet's
+ * shared save bonus (`deathSaveBonus`), Exhaustion's −2 per level, and an
+ * advantage or disadvantage on all saves — the target names no ability, so one
+ * that names an ability passes it by. The kept face decides a 20 or a 1, which
+ * is why the outcome, not the chip, is read: `faces[0]` is the die advantage
+ * kept. A refused roll (`null`) writes nothing, as `HitDieButton`'s.
+ */
+function DeathSaveButton({
+  bonus,
+  character,
+  busy,
+  onRolled,
+}: {
+  bonus: number
+  character?: RollContext | null
+  busy?: boolean
+  onRolled: (face: number, total: number) => void
+}) {
+  const roll = useRoll()
+  const info = useRollMode(DEATH_SAVE)
+  const [rolling, setRolling] = useState(false)
+  const modifier = bonus + (info?.penalty ?? 0)
+  const formula = modifier === 0 ? '1d20' : modifier > 0 ? `1d20+${modifier}` : `1d20${modifier}`
+  const marker = info ? describeRollMode(info, 'death saves') : null
+
+  const save = async (explicit: { shiftKey: boolean; altKey: boolean } | null): Promise<void> => {
+    setRolling(true)
+    try {
+      const modifiers = explicit ?? { shiftKey: info?.mode === 'advantage', altKey: info?.mode === 'disadvantage' }
+      const outcome = await roll(formula, 'Death saving throw', character, modifiers, 'save')
+      const face = outcome?.faces[0]
+      if (outcome && typeof face === 'number') onRolled(face, outcome.total)
+    } finally {
+      setRolling(false)
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      className="roll-chip"
+      aria-label={`Roll a death saving throw, ${formula}`}
+      title={[marker, '10 or more succeeds; a 20 regains 1 hit point; a 1 is two failures'].filter(Boolean).join('. ')}
+      disabled={busy || rolling}
+      onClick={event =>
+        void save(event.shiftKey || event.altKey ? { shiftKey: event.shiftKey, altKey: event.altKey } : null)
+      }
+    >
+      {formula}
+    </button>
   )
 }
 

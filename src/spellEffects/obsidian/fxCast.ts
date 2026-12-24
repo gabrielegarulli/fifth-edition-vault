@@ -156,9 +156,9 @@ export function castSpell(engine: FxEngine, cast: FxCast): void {
     }
 
     case 'chain': {
-      const nodes = [caster, ...cast.hits]
-      const hops = nodes.slice(1).map((to, i) => ({
-        from: nodes[i],
+      // The first bolt is the caster's; the rest all leap from where it struck.
+      const hops = cast.hits.map((to, i) => ({
+        from: i === 0 ? caster : cast.hits[0],
         to,
         start: 0.12 + i * 0.11,
         end: 0.12 + i * 0.11 + 0.52,

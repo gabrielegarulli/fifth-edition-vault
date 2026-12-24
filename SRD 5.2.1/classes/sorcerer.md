@@ -15,7 +15,7 @@ tags:
   - hit-die/d6
 aliases:
   - Sorcerer
-export_hash: sha256-bd509f8ad620
+export_hash: sha256-d0068f811453
 ---
 
 # Sorcerer
@@ -630,6 +630,19 @@ features:
       - You have Advantage on the attack rolls of Sorcerer spells you cast.
 
       You can use this feature twice, and you regain all expended uses of it when you finish a Long Rest.
+    data:
+      effects:
+        - type: spell_save_dc_bonus
+          amount: 1
+          classes:
+            - Sorcerer
+          activation: activated
+          duration: 1 minute
+        - type: spell_attack_advantage
+          classes:
+            - Sorcerer
+          activation: activated
+          duration: 1 minute
   - name: Spellcasting
     level: 1
     description: |-

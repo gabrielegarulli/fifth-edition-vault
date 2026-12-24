@@ -1,7 +1,7 @@
 import { splitBenefits, type FeatBenefit, type FeatFence, type FeatRow } from '../model/feats'
 import type { Detail } from '../../platform'
 import { stripPreamble } from '../../platform'
-import { Markdown } from '../../platform/host'
+import { Markdown, ReadFailed } from '../../platform/host'
 
 /**
  * What a feat does: its benefits, numbered and marked, or the note's prose when
@@ -14,12 +14,15 @@ export function FeatBenefits({
   feat,
   detail,
   loading,
+  error,
 }: {
   feat: FeatRow
   detail: Detail<FeatFence> | null
   loading: boolean
+  error: string | null
 }) {
   const { intro, listed } = splitBenefits(detail?.fence?.benefits)
+  if (error) return <ReadFailed error={error} canvas />
   if (loading) return <p className="bst-prose">Reading the note…</p>
   if (listed.length > 0) {
     return (

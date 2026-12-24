@@ -73,6 +73,37 @@ describe('showMovementRange (runtime Atlas bridge)', () => {
     expect(out.result.cells.find(c => c.col === -1 && c.row === 0)).toMatchObject({ cost: 10, difficult: true })
   })
 
+  // MYDND-409. A corridor one square wide, so past the other token is only through it.
+  it('goes through an ally or a downed enemy, by the token\'s side, size and conditions', () => {
+    const past = (other: Record<string, unknown>, frontmatter?: Record<string, unknown>, lyra: Record<string, unknown> = {}) => {
+      const tokens = {
+        l: { name: 'Lyra', notePath: NOTE, x: 70, y: 70, ...lyra },
+        other: { name: 'Other', statblockPath: 'other.md', x: 210, y: 70, ...other },
+      }
+      const wall = (y: number) => ({ type: 'solid', p1: { x: -1000, y }, p2: { x: 1000, y } })
+      const fake = fakeAtlas(tokens, { cell: 140, state: { objects: { tokens, walls: { a: wall(0), b: wall(140) } } } })
+      const app = fake.app({
+        vault: { getFileByPath: (path: string) => ({ path }) },
+        metadataCache: { getFileCache: (file: { path: string }) => (file.path === 'other.md' ? { frontmatter } : null) },
+      })
+      const out = showMovementRange(asApp(app), CHARACTER, { mode: 'walk', speed: 30, includeDash: false })
+      if (out.kind !== 'shown') throw new Error(out.kind)
+      const cost = (col: number) => out.result.cells.find(c => c.col === col && c.row === 0)?.cost ?? null
+      expect(cost(1)).toBeNull()
+      return cost(2)
+    }
+    expect(past({})).toBeNull()
+    expect(past({ side: 'players' })).toBe(10)
+    expect(past({ vision: { enabled: true } })).toBe(10)
+    expect(past({}, { vc_ddb_id: 'local:1' })).toBe(10)
+    expect(past({ conditions: ['dnd5e-unconscious'] })).toBe(15)
+    expect(past({ conditions: ['dnd5e-prone'] })).toBeNull()
+    expect(past({}, { size: 'Tiny' })).toBe(10)
+    expect(past({}, { size: 'Huge' })).toBe(15)
+    // A character the GM has put on the other side is no ally of those players.
+    expect(past({ vision: { enabled: true } }, undefined, { side: 'opponents' })).toBeNull()
+  })
+
   it('clears on Escape, on token movement, or when replaced by another highlight', () => {
     const fake = fakeAtlas({ l: { name: 'Lyra', notePath: NOTE, x: 70, y: 70 } })
     const onClear1 = vi.fn()

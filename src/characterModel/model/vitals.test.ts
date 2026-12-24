@@ -227,6 +227,11 @@ describe('takeDamage', () => {
     expect(projectVitals(sheet(), v).hp.current).toBe(0)
   })
 
+  // MYDND-449: or the hit would heal, once the gear that raised the maximum is back on.
+  it('never lowers damage already stored above the maximum', () => {
+    expect(takeDamage(fresh({ damage: 60 }), 40, 3)).toMatchObject({ damage: 60, deathSaves: { failures: 1 } })
+  })
+
   it('ignores a zero or negative amount', () => {
     const before = fresh({ damage: 4 })
     expect(takeDamage(before, 40, 0)).toBe(before)
@@ -236,13 +241,44 @@ describe('takeDamage', () => {
 
 describe('heal', () => {
   it('caps at the maximum, which is damage reaching zero', () => {
-    expect(heal(fresh({ damage: 4 }), 10).damage).toBe(0)
+    expect(heal(fresh({ damage: 4 }), 40, 10).damage).toBe(0)
+  })
+
+  // MYDND-449: gear that raised the maximum has come off since.
+  it('starts from the 0 shown where the stored damage is above the maximum', () => {
+    expect(heal(fresh({ damage: 60 }), 40, 10).damage).toBe(30)
+    expect(heal(fresh({ damage: 60 }), null, 10).damage).toBe(50)
+    expect(spendHitDie(fresh({ damage: 60 }), sheet(), 'Rogue', 4).damage).toBe(36)
   })
 
   it('does not top up temporary hit points', () => {
     // A separate pool with its own duration. A cure that raised it would be
     // inventing a rule.
-    expect(heal(fresh({ damage: 10, temp: 2 }), 5).temp).toBe(2)
+    expect(heal(fresh({ damage: 10, temp: 2 }), 40, 5).temp).toBe(2)
+  })
+
+  it('resets both death-save counts, in the same transform (MYDND-392)', () => {
+    // "If you regain any Hit Points, you ... reset your death saves." Before,
+    // two failures stayed hidden while the character was up and came back at
+    // the next drop, a single failure from death.
+    const dying = fresh({ damage: 40, deathSaves: { successes: 1, failures: 2 } })
+    const healed = heal(dying, 40, 1)
+    expect(healed.damage).toBe(39)
+    expect(healed.deathSaves).toEqual({ successes: 0, failures: 0 })
+  })
+
+  it('clears stale marks even at full hit points, and is a no-op otherwise', () => {
+    const stale = fresh({ deathSaves: { successes: 0, failures: 2 } })
+    expect(heal(stale, 40, 3).deathSaves).toEqual({ successes: 0, failures: 0 })
+    const clean = fresh({ damage: 0 })
+    expect(heal(clean, 40, 3)).toBe(clean)
+    const hurt = fresh({ damage: 5, deathSaves: { successes: 0, failures: 2 } })
+    expect(heal(hurt, 40, 0)).toBe(hurt)
+  })
+
+  it('reaches a hit die too, which heals through it', () => {
+    const after = spendHitDie(fresh({ damage: 10, deathSaves: { successes: 2, failures: 1 } }), sheet(), 'Rogue', 4)
+    expect(after.deathSaves).toEqual({ successes: 0, failures: 0 })
   })
 })
 
@@ -259,10 +295,24 @@ describe('setTemp', () => {
 
 describe('death saves', () => {
   it('stops counting at three of either', () => {
-    let v = fresh()
+    let v = takeDamage(fresh(), 40, 40)
     for (let i = 0; i < 5; i += 1) v = recordDeathSave(v, 'failure')
     expect(v.deathSaves.failures).toBe(3)
     expect(projectVitals(sheet(), v).dead).toBe(true)
+  })
+
+  it('is neither dead nor stable above 0 hit points, whatever the counts say (MYDND-392)', () => {
+    // A character brought back by Revivify read Dead until a long rest.
+    const revived = fresh({ damage: 39, deathSaves: { successes: 0, failures: 3 } })
+    expect(projectVitals(sheet(), revived)).toMatchObject({ dead: false, down: false })
+    const steadied = fresh({ damage: 30, deathSaves: { successes: 3, failures: 0 } })
+    expect(projectVitals(sheet(), steadied).stable).toBe(false)
+  })
+
+  it('still counts the saves with no known maximum', () => {
+    // `down` is false when max is unknown, so it cannot be the gate.
+    const v = fresh({ deathSaves: { successes: 0, failures: 3 } })
+    expect(projectVitals(sheet({ hp: undefined }), v).dead).toBe(true)
   })
 
   it('reports stable at three successes, still at zero hit points', () => {
@@ -312,12 +362,13 @@ describe('hit dice', () => {
 })
 
 describe('rests', () => {
-  it('a short rest heals nothing, and clears temp and activations', () => {
+  it('a short rest heals nothing, keeps temp, and clears activations', () => {
     // A short rest is an *opportunity* to spend hit dice, not a heal. This is
-    // the first thing that looks like a bug and is not one.
+    // the first thing that looks like a bug and is not one. Temporary hit
+    // points last until spent or a *long* rest (MYDND-392).
     const v = shortRest(fresh({ damage: 12, temp: 5, activeEffects: ['k'], hitDiceSpent: { Rogue: 2 } }))
     expect(v.damage).toBe(12)
-    expect(v.temp).toBe(0)
+    expect(v.temp).toBe(5)
     expect(v.activeEffects).toEqual([])
     expect(v.hitDiceSpent).toEqual({ Rogue: 2 })
   })
@@ -366,6 +417,33 @@ describe('toggles', () => {
 
   it('ignores a blank condition', () => {
     expect(toggleCondition(fresh(), '   ').conditions).toEqual([])
+  })
+
+  // MYDND-393: Incapacitated ends Concentration, and so does each condition that includes it.
+  it.each(['Incapacitated', 'paralyzed', 'Petrified', 'STUNNED', 'unconscious'])(
+    'ends Concentration when %s is turned on, and turning it off does not bring it back',
+    condition => {
+      const on = toggleCondition(fresh({ concentration: 'Bless' }), condition)
+      expect(on.conditions).toEqual([condition])
+      expect(on.concentration).toBeNull()
+      const off = toggleCondition(on, condition)
+      expect(off.conditions).toEqual([])
+      expect(off.concentration).toBeNull()
+    },
+  )
+
+  it('keeps Concentration under a condition that does not incapacitate, and when one is turned off', () => {
+    expect(toggleCondition(fresh({ concentration: 'Bless' }), 'Poisoned').concentration).toBe('Bless')
+    // Already Stunned and concentrating again (the table's call): clearing Stunned leaves it.
+    const stunned = fresh({ conditions: ['Stunned'], concentration: 'Bless' })
+    expect(toggleCondition(stunned, 'Stunned', false).concentration).toBe('Bless')
+  })
+
+  it('ends Concentration when a spell lands Stunned among others, in the one reduction applyVitalsCondition runs', () => {
+    // CharacterSheetPage's applyVitalsCondition folds every condition of one cast through toggleCondition.
+    const after = ['Prone', 'Stunned'].reduce((acc, c) => toggleCondition(acc, c, true), fresh({ concentration: 'Haste' }))
+    expect(after.conditions).toEqual(['Prone', 'Stunned'])
+    expect(after.concentration).toBeNull()
   })
 
   // MYDND-45.
@@ -606,6 +684,8 @@ describe('Exhaustion as a level (MYDND-310)', () => {
 
   it('projects the level, and level 6 is dead', () => {
     expect(projectVitals(sheet(), fresh({ exhaustion: 5 }))).toMatchObject({ exhaustion: 5, dead: false })
+    // At full hit points (`fresh` has no damage): the 0-HP gate on death saves
+    // does not reach Exhaustion 6 (MYDND-392).
     expect(projectVitals(sheet(), fresh({ exhaustion: 6 }))).toMatchObject({ exhaustion: 6, dead: true, down: false })
   })
 })

@@ -126,3 +126,62 @@ describe('ObsidianStateVault.write, two writes to one path (MYDND-376)', () => {
     expect(written).toEqual({ 'harvests/Owlbear.md': 'kept\n' })
   })
 })
+
+/**
+ * `move` over a disk that ignores capitals and an index that does not
+ * (MYDND-384): the destination is refused when either has it, except when only
+ * the capitals change, and the move itself is `FileManager.renameFile`'s.
+ */
+function movingVault(disk: string[], indexed: string[] = disk) {
+  const onDisk = new Set(disk)
+  const index = new Set(indexed)
+  const renamed: string[] = []
+  const exists = async (path: string): Promise<boolean> => [...onDisk].some(p => p.toLowerCase() === path.toLowerCase())
+  const vault = {
+    adapter: { exists },
+    getAbstractFileByPath: (path: string) => (index.has(path) ? { path } : null),
+    getFolderByPath: (path: string) => (index.has(path) ? { path } : null),
+    createFolder: async (path: string) => {
+      onDisk.add(path)
+      index.add(path)
+    },
+  }
+  const fileManager = {
+    renameFile: async (item: { path: string }, to: string) => {
+      renamed.push(`${item.path} → ${to}`)
+    },
+  }
+  return { state: new ObsidianStateVault({ vault, fileManager } as never), renamed, index }
+}
+
+describe('ObsidianStateVault.move (MYDND-384)', () => {
+  it('renames through the file manager, after making the new parent folder', async () => {
+    const { state, renamed, index } = movingVault(['log', 'log/Rimeholt'])
+    await state.move('log/Rimeholt', 'archive/log/Reaches')
+    expect(renamed).toEqual(['log/Rimeholt → archive/log/Reaches'])
+    expect(index.has('archive/log')).toBe(true)
+  })
+
+  it('refuses a source that is not there, moving nothing', async () => {
+    const { state, renamed } = movingVault([])
+    await expect(state.move('log/Rimeholt', 'log/Reaches')).rejects.toThrow('log/Rimeholt does not exist')
+    expect(renamed).toEqual([])
+  })
+
+  it('refuses a destination the index has, or the disk has under other capitals', async () => {
+    for (const [disk, indexed] of [
+      [['log/A', 'log/B'], ['log/A', 'log/B']],
+      [['log/A', 'log/b'], ['log/A']],
+    ]) {
+      const { state, renamed } = movingVault(disk, indexed)
+      await expect(state.move('log/A', 'log/B')).rejects.toThrow('log/B already exists, so log/A was left where it is.')
+      expect(renamed).toEqual([])
+    }
+  })
+
+  it('moves a folder whose name changes only in capitals', async () => {
+    const { state, renamed } = movingVault(['log/rimeholt'])
+    await state.move('log/rimeholt', 'log/Rimeholt')
+    expect(renamed).toEqual(['log/rimeholt → log/Rimeholt'])
+  })
+})

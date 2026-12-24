@@ -20,6 +20,7 @@ import {
   SKILL_TO_ABILITY,
   type MoveMode,
 } from '../../compendium'
+import { statblockImage } from '../../compendium'
 import { exporterSlug, serialiseNote, setFence } from '../../platform'
 import type { BuiltNote } from './emit'
 
@@ -71,7 +72,7 @@ export interface MonsterForm {
   passive: string
   languages: string
   spellcasting: boolean
-  /** Vault-relative path to token art (`image:` in frontmatter), preserved across Edit. */
+  /** Vault-relative path to token art, preserved across Edit: `image:` in the frontmatter, and in the fence for Atlas (MYDND-442). */
   image: string
   traits: MonsterEntryForm[]
   actions: MonsterEntryForm[]
@@ -411,6 +412,7 @@ export function monsterNote(f: MonsterForm): BuiltNote {
     passive: passiveNum !== null && passiveNum >= 0 ? passiveNum : undefined,
     languages: has(f.languages) ? trim(f.languages) : undefined,
     cr: crStr || undefined,
+    image: has(f.image) ? statblockImage(f.image) : undefined,
     traits: emitEntries(f.traits),
     actions: emitEntries(f.actions),
     bonus_actions: emitEntries(f.bonusActions),

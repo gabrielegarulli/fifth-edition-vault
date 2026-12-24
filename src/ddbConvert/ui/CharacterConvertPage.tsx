@@ -15,7 +15,7 @@ import {
 } from '../../choices'
 import type { DdbPayload } from '../../characterModel'
 import { useElementWidth, useCatalogRows, useVaultGeneration, useGo } from '../../platform/host'
-import { parseConvertPath, sheetPath } from '../../platform'
+import { parseConvertPath, reasonOf, reported, sheetPath } from '../../platform'
 import { useCharacters } from '../../characters/host'
 import { Section } from '../../choices/host'
 import {
@@ -125,7 +125,7 @@ function Convert({ ddbId, notePath }: { ddbId: string; notePath: string | null }
     let live = true
     fetchDdbPayload(ddbId).then(
       payload => live && setLoaded({ payload, error: null }),
-      (err: unknown) => live && setLoaded({ payload: null, error: err instanceof Error ? err.message : String(err) }),
+      (err: unknown) => live && setLoaded({ payload: null, error: reported('F7TQ6P', reasonOf(err), err) }),
     )
     return () => {
       live = false
@@ -189,27 +189,32 @@ function Convert({ ddbId, notePath }: { ddbId: string; notePath: string | null }
   const convert = async (): Promise<void> => {
     if (!plan) return
     setBusy(true)
-    let final = plan
-    const ticked = tickedNotes
-    if (createNotes && ticked.length > 0) {
-      let outcomes: NoteOutcome[] = []
-      try {
-        outcomes = await createNotes(ticked, catalog)
-      } catch (err) {
-        new Notice(`Could not create the notes: ${err instanceof Error ? err.message : String(err)}`)
+    let path: string | null = null
+    try {
+      let final = plan
+      const ticked = tickedNotes
+      if (createNotes && ticked.length > 0) {
+        let outcomes: NoteOutcome[] = []
+        try {
+          outcomes = await createNotes(ticked, catalog)
+        } catch (err) {
+          new Notice(reported('E9VSVA', `Could not create the notes: ${reasonOf(err)}`, err))
+        }
+        final = withCreatedNotes(plan, outcomes, catalog)
+        for (const message of outcomeNotices(outcomes)) new Notice(message)
       }
-      final = withCreatedNotes(plan, outcomes, catalog)
-      for (const message of outcomeNotices(outcomes)) new Notice(message)
-    }
-    // A species stub that was refused leaves the character without one: never converted so.
-    if (!planIsConvertible(final)) {
-      new Notice('Not converted: the species note could not be created. Pick a species, or fix what the notice above says.')
+      // A species stub that was refused leaves the character without one: never converted so.
+      if (!planIsConvertible(final)) {
+        new Notice('Not converted: the species note could not be created. Pick a species, or fix what the notice above says.')
+        return
+      }
+      const sources = await loadSources(compendium, final)
+      path = await convertDdbCharacter({ plan: final, sources, targetPath: target })
+    } catch (err) {
+      new Notice(reported('T9SW66', `Could not convert ${plan.name}: ${reasonOf(err)}`, err))
+    } finally {
       setBusy(false)
-      return
     }
-    const sources = await loadSources(compendium, final)
-    const path = await convertDdbCharacter({ plan: final, sources, targetPath: target })
-    setBusy(false)
     if (path) go(sheetPath(path))
   }
 
@@ -342,7 +347,7 @@ function Convert({ ddbId, notePath }: { ddbId: string; notePath: string | null }
               </Section>
             ) : null}
 
-            <Numbers plan={plan} preview={preview} />
+            <Numbers plan={plan} preview={preview.sheet} error={preview.error} />
             <CarriedAcross plan={plan} reconvert={reconvert} />
           </>
         ) : null}

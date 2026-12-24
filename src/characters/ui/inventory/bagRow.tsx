@@ -7,6 +7,7 @@ import { chargeCount, rechargeLine, rarityColorVar, type MagicItemRow } from '..
 import { isRollable } from '../../../dice'
 import { useRoll } from '../../../dice/host'
 import {
+  attunementLimitOf,
   consumableUse,
   heal,
   type RosterEntry,
@@ -23,6 +24,7 @@ import { useCharacters } from '../context'
 
 import { ROW, NAME_CELL, PLAIN, LINK } from './shared'
 import { ChargeControl, EquipControl } from './controls'
+import { reasonOf, reported } from '../../../platform'
 
 // One item in the bag, with its controls.
 // One file of the sheet's inventory (MYDND-197); CharacterInventory.tsx says what it is.
@@ -61,7 +63,7 @@ export function BagRow({
   const cursed = isCursed(row)
   const cost = bearingCost(row)
   const needsAttunement = requiresAttunement(row)
-  const attuneBlocked = needsAttunement ? attunementBlockedReason(row, allRows) : null
+  const attuneBlocked = needsAttunement ? attunementBlockedReason(row, allRows, attunementLimitOf(entry.sheet)) : null
   const rarity = row.magic_item?.rarity_id ?? null
   const magicItem = magicItemOf(item, catalogs.magicItems)
   const maxCharges = magicItem ? chargeCount(magicItem) : null
@@ -73,7 +75,7 @@ export function BagRow({
       const res = await op()
       if (res && res.error) new Notice(`${what}: ${res.error}`)
     } catch (err) {
-      new Notice(`${what}: ${err instanceof Error ? err.message : String(err)}`)
+      new Notice(reported('6HAP4A', `${what}: ${reasonOf(err)}`, err))
     } finally {
       setBusy(false)
     }
@@ -87,7 +89,7 @@ export function BagRow({
     setPendingUsed({ of: item, used: clamped })
     void inventoryStore.updateItem(entry.path, item.id, { charges_used: clamped }).catch(err => {
       setPendingUsed(null)
-      new Notice(`Could not update charges: ${err instanceof Error ? err.message : String(err)}`)
+      new Notice(reported('63YZPP', `Could not update charges: ${reasonOf(err)}`, err))
     })
   }
 
@@ -122,7 +124,7 @@ export function BagRow({
               : await roll(use.formula, `${label} damage`, character, {}, 'damage', use.damageType)
           if (!out) return
           const healed = use.kind === 'heal' ? out.total : 0
-          await vitalsStore.spendItem(entry.path, item.id, { quantity: 1 }, healed > 0 ? v => heal(v, healed) : undefined)
+          await vitalsStore.spendItem(entry.path, item.id, { quantity: 1 }, healed > 0 ? (v, s) => heal(v, s?.hp?.max ?? null, healed) : undefined)
         })
     : null
 

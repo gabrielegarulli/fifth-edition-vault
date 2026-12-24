@@ -109,6 +109,16 @@ export {
 } from './vaultDerive/classFeatures.js'
 
 export {
+  CLASS_ACTION_NAMES,
+  relentlessRage,
+  vaultClassActions,
+  vaultFlashOfGenius,
+  vaultNatureMagician,
+  vaultSpellStoringItem,
+  vaultWildResurgence,
+} from './vaultDerive/classActions.js'
+
+export {
   classArmorProfs,
   classWeaponProfs,
   classToolProfs,

@@ -3,11 +3,13 @@ import { resolveDefenseGrants } from '@vault/derive/defenseGrants.js'
 import { deriveCharacterSheet } from '@vault/derive/deriveCharacterSheet.js'
 import { applicableEffects, type Effect } from '@vault/derive/effects.js'
 import { itemBenefitsApply } from '@vault/derive/itemBenefits.js'
-import { acBonusApplies, vaultArmorPenaltyEffects } from '@vault/derive/vaultDerive.js'
+import { featMasteries } from '@vault/derive/originFeatChoices.js'
+import { acBonusApplies, CLASS_ACTION_NAMES, vaultArmorPenaltyEffects } from '@vault/derive/vaultDerive.js'
 import { deriveWeaponActions } from '@vault/derive/weaponActions.js'
 
 import { parseCast } from '../../compendium'
-import type { AttackSwing, Sheet, SheetAttack, SheetDefense, SheetItemCast } from './sheet/sheet'
+import type { AttackSwing, Sheet, SheetAttack, SheetDefense, SheetFeatureDie, SheetItemCast } from './sheet/sheet'
+import { withDisadvantage } from './sheet/disadvantage'
 import { equippedRows, preloadCatalogs, type EquippedRow, type ItemDataSource } from './sheet/equipment'
 import type { WornFeatureResolver, WornFeatures, WornFeatureSource } from './sheet/wornFeatures'
 import { INVENTORY_FENCE, parseInventory, type CharacterInventory, type InventoryCatalogs } from './inventory'
@@ -80,9 +82,12 @@ interface DerivedEquipment {
   speeds?: Record<string, number>
   weaponActions: WeaponAction[]
   unarmedStrike: UnarmedStrike | null
+  deflectAttacks: Derived['deflectAttacks']
+  sneakAttack: Derived['sneakAttack']
+  classActions: Derived['classActions']
   scores: ScoreLines
   senses: Array<{ sense: string; range: number; source?: string | null }>
-  armorPenalty: { items?: Array<{ name?: string | null }> } | null
+  armorPenalty: { source?: string; items?: Array<{ name?: string | null }> } | null
 }
 
 interface WeaponAction {
@@ -142,6 +147,13 @@ function swingOf(ctx: WeaponCtx | null | undefined): AttackSwing | undefined {
 
 type MasteredWeapon = NonNullable<VaultCharacterJson['masteredWeapons']>[number]
 
+/** Every weapon the character masters: its classes' picks, and a Weapon Master feat's (MYDND-408). */
+function masteredWeaponsOf(json: VaultCharacterJson | null | undefined): MasteredWeapon[] {
+  // A hand-edited fence can say anything here, and this runs in a render.
+  const own = Array.isArray(json?.masteredWeapons) ? json.masteredWeapons : []
+  return [...own, ...featMasteries(json?.featureChoices)]
+}
+
 interface UnarmedStrike {
   name: string
   attackBonus: number
@@ -149,6 +161,9 @@ interface UnarmedStrike {
   dmgToken: string | null
   dmgFlat: number | null
   damageType: string | null
+  saveDc: number
+  disadvantage: boolean
+  disadvantageSources: string[]
 }
 
 /**
@@ -163,19 +178,47 @@ export async function overlayNote(
   noteText: string,
   source: ItemDataSource | null | undefined,
   fallback?: InventoryCatalogs,
-  opts: { loadoutSystem?: boolean; wornFeatures?: WornFeatureSource | null } = {},
+  opts: OverlayRules = {},
 ): Promise<Sheet> {
-  const invText = extractFence(noteText, INVENTORY_FENCE)
-  const vaultJson = sheet.vault_bake ? readVaultCharacterFromNote(noteText) : null
-  if (!invText && !vaultJson) return sheet
-  const inventory = parseInventory(invText)
-  const catalogs = await preloadCatalogs(inventory.items, source, fallback)
-  return projectSheetWithInventory(sheet, inventory, catalogs, {
-    vaultJson,
-    activeEffects: extractVitalsFromNote(noteText).activeEffects,
-    loadoutSystem: opts.loadoutSystem,
-    features: vaultJson ? await opts.wornFeatures?.load(vaultJson) : null,
-  })
+  return (await prepareOverlay(noteText, source, fallback, opts))(sheet, noteText)
+}
+
+/** The campaign's half of an overlay: its loadout rule, and what wearing something does. */
+export interface OverlayRules {
+  loadoutSystem?: boolean
+  wornFeatures?: WornFeatureSource | null
+}
+
+/** Lays what a note says is worn over that note's sheet, in place. */
+export type SheetOverlay = (sheet: Sheet, noteText: string) => Sheet
+
+/**
+ * `overlayNote` in two halves (MYDND-449): everything that has to be awaited is
+ * read here, and the overlay it answers is synchronous, so a store can apply it
+ * inside `vault.write` to the note as it is then. An item taken off in between
+ * is off. Every row of the bag is read, not only the worn ones, so one put on
+ * in between is known too.
+ */
+export async function prepareOverlay(
+  noteText: string,
+  source: ItemDataSource | null | undefined,
+  fallback?: InventoryCatalogs,
+  opts: OverlayRules = {},
+): Promise<SheetOverlay> {
+  const catalogs = await preloadCatalogs(parseInventory(extractFence(noteText, INVENTORY_FENCE)).items, source, fallback)
+  const json = opts.wornFeatures ? readVaultCharacterFromNote(noteText) : null
+  const features = json ? await opts.wornFeatures?.load(json) : null
+  return (sheet, text) => {
+    const invText = extractFence(text, INVENTORY_FENCE)
+    const vaultJson = sheet.vault_bake ? readVaultCharacterFromNote(text) : null
+    if (!invText && !vaultJson) return sheet
+    return projectSheetWithInventory(sheet, parseInventory(invText), catalogs, {
+      vaultJson,
+      activeEffects: extractVitalsFromNote(text).activeEffects,
+      loadoutSystem: opts.loadoutSystem,
+      features: vaultJson ? features : null,
+    })
+  }
 }
 
 export function projectSheetWithInventory(
@@ -189,6 +232,7 @@ export function projectSheetWithInventory(
   sheet.item_casts = itemCasts(worn, opts)
   const others = (Array.isArray(sheet.attacks) ? sheet.attacks : []).filter(a => a.source !== 'item')
   sheet.worn_defenses = wornDefenses(worn, opts)
+  sheet.worn_armor = wornArmor(worn)
 
   if (ctx.vaultJson && sheet.vault_bake) {
     const active = ctx.activeEffects ?? []
@@ -211,11 +255,17 @@ export function projectSheetWithInventory(
     Object.assign(sheet, scores)
     sheet.spell_damage_bonuses = spellDamageBonuses(ctx.vaultJson, scores.abilities)
     sheet.spell_pushes = spellPushes(ctx.vaultJson)
-    // A subclass's riders and dice follow the scores too (MYDND-285). The
-    // projection's own feature dice (Sneak Attack) stay; ours are replaced.
+    // A subclass's riders and dice follow the scores too (MYDND-285), and so
+    // do Deflect Attacks (MYDND-399) and the class's own actions (MYDND-406).
+    // The projection's own feature dice (Sneak Attack) stay, and Sneak Attack
+    // says Cunning Strike's DC; ours are replaced.
     sheet.spell_riders = subclassSpellRiders(ctx.vaultJson, scores.abilities)
     sheet.feature_dice = [
-      ...(Array.isArray(sheet.feature_dice) ? sheet.feature_dice : []).filter(f => !SUBCLASS_ROW_NAMES.has(f.name)),
+      ...(Array.isArray(sheet.feature_dice) ? sheet.feature_dice : [])
+        .filter(f => !SUBCLASS_ROW_NAMES.has(f.name) && !LAID_OVER.has(f.name))
+        .map(f => withCunningStrike(f, derived.sneakAttack)),
+      ...deflectAttacksDie(derived.deflectAttacks),
+      ...classActionRows(derived.classActions),
       ...subclassFeatureDice(ctx.vaultJson, scores.abilities),
     ]
     // The projection writes `current` equal to the maximum, and the vitals
@@ -226,16 +276,26 @@ export function projectSheetWithInventory(
     if (sheet.hp && typeof was === 'number' && hpMax !== was) {
       sheet.hp = { ...sheet.hp, max: hpMax, current: Math.max(0, (sheet.hp.current ?? was) + hpMax - was) }
     }
+    const mastered = masteredWeaponsOf(ctx.vaultJson)
     sheet.attacks = [
       ...others.filter(a => a.name !== 'Unarmed Strike' && !SUBCLASS_ROW_NAMES.has(a.name)),
-      ...derived.weaponActions.flatMap(a => toAttacks(a, worn, ctx.vaultJson?.masteredWeapons, inventory.items)),
-      ...subclassAttacks(ctx.vaultJson, scores.abilities, sheet.proficiency_bonus ?? 2),
+      ...derived.weaponActions.flatMap(a => toAttacks(a, worn, mastered, inventory.items)),
+      ...subclassAttacks(
+        ctx.vaultJson,
+        scores.abilities,
+        sheet.proficiency_bonus ?? 2,
+        derived.armorPenalty?.source ? [derived.armorPenalty.source] : [],
+      ),
       ...(derived.unarmedStrike ? [unarmedAttack(derived.unarmedStrike)] : []),
       ...(features.rows?.({
         abilities: scores.abilities,
         proficiencyBonus: sheet.proficiency_bonus ?? 2,
         unarmed: derived.unarmedStrike
-          ? { attack: derived.unarmedStrike.attackBonus, damageBonus: derived.unarmedStrike.damageBonus }
+          ? {
+              attack: derived.unarmedStrike.attackBonus,
+              damageBonus: derived.unarmedStrike.damageBonus,
+              disadvantage: derived.unarmedStrike.disadvantageSources,
+            }
           : null,
       }) ?? []),
     ]
@@ -292,6 +352,9 @@ function deriveVault(
     speeds: derived.speeds,
     weaponActions: derived.weaponActions ?? [],
     unarmedStrike: derived.unarmedStrike ?? null,
+    deflectAttacks: derived.deflectAttacks,
+    sneakAttack: derived.sneakAttack,
+    classActions: derived.classActions,
     scores: scoreLines(json, derived),
     senses: derived.senses ?? [],
     armorPenalty: derived.armorPenalty ?? null,
@@ -324,6 +387,12 @@ function wornDefenses(
 }
 
 const ARMOR_TYPES = new Set(['Light Armor', 'Medium Armor', 'Heavy Armor'])
+
+/** The worn armour's category, or null with none on (MYDND-438). A Shield is not armour here. */
+function wornArmor(worn: EquippedRow[]): 'light' | 'medium' | 'heavy' | null {
+  const type = worn.find(r => ARMOR_TYPES.has(r.content_item?.item_type ?? ''))?.content_item?.item_type
+  return type === 'Heavy Armor' ? 'heavy' : type === 'Medium Armor' ? 'medium' : type === 'Light Armor' ? 'light' : null
+}
 
 /**
  * A D&D Beyond character's AC under its local loadout, or null to keep D&D
@@ -448,8 +517,9 @@ function withWornSenses(senses: Sheet['senses'], effects: readonly Record<string
   return out.size === 0 ? senses : [...out.values()]
 }
 
-function abilityMods(sheet: Sheet): Array<{ key: string; mod: number }> {
-  return sheet.abilities.map(a => ({ key: a.label.toLowerCase(), mod: a.mod }))
+/** With the score, which the Heavy property reads (MYDND-399). */
+function abilityMods(sheet: Sheet): Array<{ key: string; mod: number; score: number }> {
+  return sheet.abilities.map(a => ({ key: a.label.toLowerCase(), mod: a.mod, score: a.score }))
 }
 
 /** `[1d8+3, damage, slashing]` — `damageToken`'s shape — as formula and type. */
@@ -481,8 +551,7 @@ function masteryOf(a: WeaponAction, row: EquippedRow | undefined, mastered: Mast
   const mastery = a.weaponCtx?.weapon?.data?.mastery
   if (typeof mastery !== 'string' || !mastery) return null
   const ids = [row?.content_item?.id, row?.base_content_item?.id, row?.magic_item?.base_item?.id]
-  // A hand-edited fence can say anything here, and this runs in a render.
-  return Array.isArray(mastered) && mastered.some(m => ids.includes(m?.id)) ? mastery.toLowerCase() : null
+  return mastered.some(m => ids.includes(m?.id)) ? mastery.toLowerCase() : null
 }
 
 /**
@@ -544,14 +613,13 @@ function toAttacks(
     ...(a.props ?? []),
     ...extras.map(x => `+${x.formula}${x.type ? ` ${x.type}` : ''}`),
     ...(a.proficient === 'no' ? ['Not proficient'] : []),
-    ...(a.disadvantage ? a.disadvantageSources.map(s => `Disadvantage: ${s}`) : []),
   ]
   const mastery = masteryOf(a, row, mastered)
   // Nick (MYDND-278): the Light property's extra attack is part of the Attack
   // action rather than a Bonus Action, with the weapon that has it.
   const nick = a.offHand && mastery === 'nick'
   const ammo = ammunitionFor(a.weaponCtx?.weapon?.name ?? a.name, a.props ?? [], inventory)
-  const line: SheetAttack = {
+  const bare: SheetAttack = {
     name: a.offHand ? `${name} (off-hand)` : name,
     source: 'item',
     equipped: !row?.loadout_slot || HANDS.has(String(row.loadout_slot)),
@@ -564,9 +632,9 @@ function toAttacks(
     ...(pushesWith(a, row, mastered) ? { push: PUSH_MASTERY_FEET } : {}),
     ...(mastery ? { mastery } : {}),
     ...(extras.length > 0 ? { extraDamage: extras } : {}),
-    ...(a.disadvantage && a.disadvantageSources.length > 0 ? { disadvantage: [...a.disadvantageSources] } : {}),
     ...(ammo ? { ammo } : {}),
   }
+  const line = withDisadvantage(bare, a.disadvantage ? a.disadvantageSources : [])
   const swing = swingOf(a.weaponCtx)
   if (swing) line.swing = swing
   const twoHanded = parseDamageToken(a.dmgToken2)
@@ -578,9 +646,36 @@ function toAttacks(
   return [line, held]
 }
 
+const DEFLECT_ATTACKS = 'Deflect Attacks'
+
+/** The class rows this overlay writes, so a second read replaces them. */
+const LAID_OVER: ReadonlySet<string> = new Set([DEFLECT_ATTACKS, ...CLASS_ACTION_NAMES])
+
+/** Sneak Attack's row with Cunning Strike's DC, which follows Dexterity. */
+function withCunningStrike(die: SheetFeatureDie, sneak: Derived['sneakAttack']): SheetFeatureDie {
+  return sneak?.detail && die.name === sneak.name ? { ...die, detail: sneak.detail } : die
+}
+
+/** Divine Spark, Patient Defense and Step of the Wind; the last two have nothing to roll. */
+function classActionRows(actions: Derived['classActions']): SheetFeatureDie[] {
+  return (actions ?? []).map(a => ({
+    name: a.name,
+    formula: a.notation?.replace(/\s+/g, '') ?? null,
+    activation: a.activation,
+    detail: a.detail,
+  }))
+}
+
+/** The Monk's Reaction as a chip, its formula spelled as the other dice are. */
+function deflectAttacksDie(d: Derived['deflectAttacks']): SheetFeatureDie[] {
+  return d
+    ? [{ name: DEFLECT_ATTACKS, formula: d.notation.replace(/\s+/g, ''), activation: 'reaction', detail: d.detail }]
+    : []
+}
+
 function unarmedAttack(u: UnarmedStrike): SheetAttack {
   const damage = parseDamageToken(u.dmgToken)
-  return {
+  const line: SheetAttack = {
     name: u.name,
     source: 'feature',
     equipped: true,
@@ -590,6 +685,8 @@ function unarmedAttack(u: UnarmedStrike): SheetAttack {
     // A bare Unarmed Strike is a flat 1 + Strength, not a roll.
     damage: damage?.formula ?? (u.dmgFlat != null ? String(u.dmgFlat) : null),
     damageType: (damage?.type ?? u.damageType ?? null)?.toLowerCase() ?? null,
-    properties: [],
+    // The save its other two options call for (MYDND-399).
+    properties: [`Grapple/Shove DC ${u.saveDc}`],
   }
+  return withDisadvantage(line, u.disadvantageSources)
 }

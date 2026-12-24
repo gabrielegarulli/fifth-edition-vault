@@ -143,7 +143,7 @@ export function planPush({
   snap: (point: Point, size: number) => Point
   /**
    * Straight toward `from` instead of away (MYDND-319): Thorn Whip, Lightning
-   * Lure, Grasp of Hadar. It stops beside the caster, never on it.
+   * Lure. It stops beside the caster, never on it.
    */
   pull?: boolean
   /** The caster's token, whose footprint a pull stops beside. */
@@ -192,6 +192,20 @@ export function planPush({
   return { at, feet: went * scale.feetPerCell, stop: null }
 }
 
+/**
+ * Whether two tokens stand within `feet` of each other, footprint to footprint.
+ *
+ * Side by side is 5 feet with no gap at all, so a gap of one whole square is
+ * already 10: the gap has to be *less* than the distance. Hexes sit closer than
+ * their width, so the second ring's gap is under one, hence the wider margin.
+ */
+export function withinFeet(a: RawToken, b: RawToken, feet: number, scale: SceneScale, hex = false): boolean {
+  if (!isPoint(a as Point) || !isPoint(b as Point)) return false
+  const apart = Math.max(Math.abs((a.x as number) - (b.x as number)), Math.abs((a.y as number) - (b.y as number)))
+  const gap = apart / scale.cell - (widthOf(a) + widthOf(b)) / 2
+  return (gap + (hex ? 0.3 : 0.01)) * scale.feetPerCell < feet
+}
+
 /** What a push (or a pull) did, in the words a Notice or a volley's summary ends on. */
 export function pushLine(label: string, { feet, stop }: Pushed, pull = false): string {
   const verb = pull ? 'pull' : 'push'
@@ -201,18 +215,27 @@ export function pushLine(label: string, { feet, stop }: Pushed, pull = false): s
   return reason ? `${label} cannot be ${verb}ed: ${reason} is in the way` : `${label} did not move`
 }
 
-/** By compacted name: how far a spell pulls, and whether it is on a hit or a failed save. */
-const PULLS: Record<string, { feet: number; on: 'hit' | 'save' }> = {
-  thornwhip: { feet: 10, on: 'hit' },
-  lightninglure: { feet: 10, on: 'save' },
-  graspofhadar: { feet: 10, on: 'save' },
+/** How far a spell pulls, on a hit or a failed save, and whether it moves a creature of any size. */
+export interface SpellPull {
+  feet: number
+  on: 'hit' | 'save'
+  /** False where the spell says "Large or smaller". */
+  ignoresSize: boolean
+  /** The spell's damage lands only on a target this close once pulled (Lightning Lure). */
+  hurtsWithin?: number
+}
+
+/** By compacted name. Grasp of Hadar is an invocation, so no spell's name finds it here. */
+const PULLS: Record<string, SpellPull> = {
+  thornwhip: { feet: 10, on: 'hit', ignoresSize: false },
+  lightninglure: { feet: 10, on: 'save', ignoresSize: true, hurtsWithin: 5 },
 }
 
 /**
  * A spell's pull (MYDND-319), or null. A table, as `attackCount`'s is: no note
  * has a key for it, and the prose differs per spell. A pull on a failed save
- * is the GM's switch on the cast, since saves are not rolled here yet.
+ * follows the save the cast rolls (`parseSpellSave`).
  */
-export function spellPull(spell: string): { feet: number; on: 'hit' | 'save' } | null {
+export function spellPull(spell: string): SpellPull | null {
   return PULLS[spell.toLowerCase().replace(/[^a-z0-9]/g, '')] ?? null
 }

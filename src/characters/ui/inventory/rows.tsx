@@ -1,12 +1,13 @@
-import { ATTUNEMENT_LIMIT, attunedCount, requiresAttunement } from '@vault/derive/attunement.js'
+import { attunedCount, requiresAttunement } from '@vault/derive/attunement.js'
 
-import type {
-  RosterEntry,
-  SheetItem,
-  BagTab,
-  HydratedRow,
-  InventoryCatalogs,
-  InventoryItem,
+import {
+  attunementLimitOf,
+  type RosterEntry,
+  type SheetItem,
+  type BagTab,
+  type HydratedRow,
+  type InventoryCatalogs,
+  type InventoryItem,
 } from '../../../characterModel'
 import type { MagicItemRow } from '../../../compendium'
 
@@ -47,7 +48,7 @@ export function Rows({
     <div className="flex flex-col gap-3">
       {tab === 'items' && allRows.some(r => requiresAttunement(r)) ? (
         <span className="text-smallest text-muted">
-          Attuned {attuned} / {ATTUNEMENT_LIMIT}
+          Attuned {attuned} / {attunementLimitOf(entry.sheet)}
         </span>
       ) : null}
 

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { featAbilityChoice } from '@vault/derive/featAbilities.js'
+import { featAbilityChoice, isRepeatableFeat } from '@vault/derive/featAbilities.js'
 import {
   blankChoices,
   choicesComplete,
@@ -7,7 +7,7 @@ import {
   type OriginFeatSpec,
 } from '@vault/derive/originFeatChoices.js'
 
-import { draftFromJson, spellListsTaken } from '../../choices'
+import { draftFromJson, spellListsTaken, type FeatOffer } from '../../choices'
 import { OriginFeatChoices } from '../../choices/host'
 import type { FeatRow } from '../../compendium'
 import { useCompendium } from '../../compendium/host'
@@ -31,12 +31,6 @@ import {
  * `FeatAddition` for `withFeatAdded`.
  */
 
-/** Whether a feat's note says it may be taken more than once: a `repeatable` benefit. */
-export function isRepeatableFeat(fence: unknown): boolean {
-  const benefits = (fence as { benefits?: Array<{ key?: unknown } | null> } | null | undefined)?.benefits
-  return Array.isArray(benefits) && benefits.some(b => b?.key === 'repeatable')
-}
-
 export interface FeatQuestionsState {
   feat: FeatRow | null
   choice: AbilityChoice | null
@@ -46,10 +40,14 @@ export interface FeatQuestionsState {
   choices: unknown
   setChoices: (choices: unknown) => void
   loading: boolean
+  /** Why the feat's note could not be read; `complete` stays false with it. */
+  error: string | null
   repeatable: boolean
   complete: boolean
   context: { proficiencyBonus: number }
   takenLists: string[]
+  /** The weapons the classes already master, which Weapon Master refuses. */
+  mastered: ReadonlyArray<{ id: string }>
   addition: (repeat?: boolean) => FeatAddition
   reset: () => void
 }
@@ -60,7 +58,7 @@ export function useFeatQuestions(
   sheet: Pick<Sheet, 'proficiency_bonus'> | null,
 ): FeatQuestionsState {
   const compendium = useCompendium()
-  const { details, loading } = useDetails(compendium.feats, feat ? [feat.id] : [])
+  const { details, loading, error } = useDetails(compendium.feats, feat ? [feat.id] : [])
   // The answers belong to the feat they were given for. The catalog keeps one
   // "Add to a character…" form open while another feat is picked in the list,
   // so answers held by id start blank for the next feat instead of saving
@@ -87,7 +85,9 @@ export function useFeatQuestions(
   const effectiveChoices = choices ?? blankChoices(spec, context)
   const complete =
     !!feat && !loading && abilityAnswered(choice, ability) && choicesComplete(spec, effectiveChoices, context)
-  const takenLists = json ? spellListsTaken(draftFromJson(json), '') : []
+  const draft = json ? draftFromJson(json) : null
+  const takenLists = draft ? spellListsTaken(draft, '') : []
+  const mastered = draft?.masteredWeapons ?? []
 
   function reset(): void {
     setAnswers({ featId, ability: null, choices: null })
@@ -110,10 +110,12 @@ export function useFeatQuestions(
     choices: effectiveChoices,
     setChoices,
     loading,
+    error,
     repeatable,
     complete,
     context,
     takenLists,
+    mastered,
     addition,
     reset,
   }
@@ -122,9 +124,12 @@ export function useFeatQuestions(
 export function FeatQuestions({
   questions,
   sheet,
+  training,
   canvas = false,
 }: {
   questions: FeatQuestionsState
+  /** The feat offer's: Weapon Master offers only weapons the character is trained in. */
+  training: FeatOffer['training']
   /** For the ability cap: an option already at `max` cannot be picked. */
   sheet: Pick<Sheet, 'abilities'> | null
   /** Drawn inside the feats catalog's `.bst` root, in its classes (MYDND-65). */
@@ -159,6 +164,8 @@ export function FeatQuestions({
           context={questions.context}
           // A second Magic Initiate must choose a list the first did not.
           takenLists={questions.takenLists}
+          training={training}
+          mastered={questions.mastered}
           onChange={questions.setChoices}
         />
       ) : null}

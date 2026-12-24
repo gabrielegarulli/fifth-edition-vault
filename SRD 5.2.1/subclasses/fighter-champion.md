@@ -13,7 +13,7 @@ aliases:
   - Champion
   - "Fighter: Champion"
   - Champion (Fighter)
-export_hash: sha256-811745a1e23f
+export_hash: sha256-936542c0112f
 ---
 
 # Champion
@@ -111,6 +111,9 @@ features:
     data:
       effects:
         - type: initiative_advantage
+        - type: ability_check_advantage
+          ability: str
+          skill: athletics
   - name: Additional Fighting Style
     level: 7
     description: You gain another Fighting Style feat of your choice.

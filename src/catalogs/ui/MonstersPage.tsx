@@ -17,6 +17,7 @@ import { useSourceFacet } from './hooks/useSourceFacet'
 import { HiddenNotes } from './HiddenNotes'
 import { NewNoteButton } from './NewNoteButton'
 import { PageSheetButton, usePageView } from './PageSheet'
+import { HiddenFromAtlas } from './HiddenFromAtlas'
 import { ShelfTokenArt } from './TokenArt'
 
 /**
@@ -260,6 +261,7 @@ export default function MonstersPage() {
             <div ref={scrollerRef} className="my-dnd-vault__scroll bst-shelves">
               <HiddenNotes hidden={hidden} noun="monster" />
               <ShelfTokenArt shown={catalog.filtered} />
+              <HiddenFromAtlas shown={catalog.filtered} />
               {body ??
                 shelves.map(({ tier, rows: onShelf }) => {
                   const limit = previewCount(columns)
@@ -296,7 +298,7 @@ export default function MonstersPage() {
             </div>
 
             {detail && beside && (
-              <aside aria-label={selected?.name} className="bst-detail">
+              <aside aria-label={selected?.name} className="my-dnd-vault__scroll bst-detail bst-detail--monster">
                 {detail}
               </aside>
             )}
@@ -335,6 +337,7 @@ export default function MonstersPage() {
           <div ref={scrollerRef} className={view.layout === 'cards' ? 'my-dnd-vault__scroll bst-shelves bst-shelves--narrow' : 'my-dnd-vault__scroll'}>
             <HiddenNotes hidden={hidden} noun="monster" />
             <ShelfTokenArt shown={catalog.filtered} />
+            <HiddenFromAtlas shown={catalog.filtered} />
             {body ??
               (view.layout === 'cards'
                 ? shelves.map(({ tier, rows: onShelf }) => (
@@ -382,7 +385,7 @@ export default function MonstersPage() {
       {/* The open monster over the list when there is no room beside it. */}
       {detail && !(wide && beside) && (
         <div className="bst-overlay">
-          <div className="bst-detail">{detail}</div>
+          <div className="my-dnd-vault__scroll bst-detail bst-detail--monster">{detail}</div>
         </div>
       )}
     </div>

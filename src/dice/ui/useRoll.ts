@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 
 import { useObsidian } from '../../platform/host'
 import { atlasAvailable, type RollContext } from '../obsidian/atlas'
 import type { RollSwing } from '../model/interventions'
-import { useRollActions, type RollOutcome } from './RollContext'
+import { useRemoteTable, useRollActions, type RollOutcome, type RollTraits } from './RollContext'
 
 /**
  * Rolling, from a component's point of view.
@@ -41,14 +41,15 @@ export type RollFn = (
   damageType?: string | null,
   /** The weapon behind a weapon's roll (MYDND-274); absent on anything else. */
   swing?: RollSwing | null,
+  traits?: RollTraits,
 ) => Promise<RollOutcome | null>
 
 export function useRoll(): RollFn {
   const { roll } = useRollActions()
 
   return useCallback(
-    (expr, label, character, modifiers, rollType, damageType, swing) =>
-      roll({ expr, label, character, modifiers, rollType, damageType, swing }),
+    (expr, label, character, modifiers, rollType, damageType, swing, traits) =>
+      roll({ expr, label, character, modifiers, rollType, damageType, swing, traits }),
     [roll],
   )
 }
@@ -60,7 +61,7 @@ export function useRoll(): RollFn {
  * and the sheet's footer says which — so this re-checks on `layout-change`,
  * which is the event that fires for both.
  */
-export function useAtlasReady(): boolean {
+function useAtlasReady(): boolean {
   const app = useObsidian()
   const [ready, setReady] = useState(() => atlasAvailable(app))
 
@@ -73,4 +74,24 @@ export function useAtlasReady(): boolean {
   }, [app])
 
   return ready
+}
+
+/**
+ * Where a roll lands: the scene open here, the GM's live table, or nowhere but
+ * the log. `elsewhere` is the website with no table to throw at: it has no
+ * Atlas, so telling a player to open a map would be wrong (MYDND-433).
+ */
+export type RollPlace = 'scene' | 'table' | 'elsewhere' | 'none'
+
+export function useRollPlace(notePath?: string): RollPlace {
+  const remote = useRemoteTable()
+  const scene = useAtlasReady()
+  const subscribe = useCallback(
+    (listener: () => void) => remote?.subscribe(listener) ?? (() => undefined),
+    [remote],
+  )
+  const table = useSyncExternalStore(subscribe, () => remote?.open(notePath) ?? false)
+  if (table) return 'table'
+  if (scene) return 'scene'
+  return remote ? 'elsewhere' : 'none'
 }

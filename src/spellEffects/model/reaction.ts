@@ -2,7 +2,7 @@
 // Pure: reads statblock / charsheet / vault-vitals / vault-character text in Node
 // with no React or Obsidian imports.
 
-import { extractVitalsFromNote, slotTable, type Sheet } from '../../characterModel'
+import { extractVitalsFromNote, type SlotCount, slotCounts, slotTable, type Sheet } from '../../characterModel'
 import { extractFence, fromYaml } from '../../platform'
 import { compact, type Bolt, type BoltCircle, type Point, type SceneScale } from './beam'
 import { atlasLook, effectKey, sceneEffectsOf } from './sceneEffect'
@@ -78,7 +78,6 @@ export function reactionArea({
 
 /** Spells in `ATTACK_SPELLS` whose attack is melee even when their range is a number (Thorn Whip, Spiritual Weapon). */
 const MELEE_ATTACK_SPELLS: ReadonlySet<string> = new Set([
-  'inflictwounds',
   'primalsavagery',
   'shockinggrasp',
   'spiritualweapon',
@@ -86,9 +85,13 @@ const MELEE_ATTACK_SPELLS: ReadonlySet<string> = new Set([
   'vampirictouch',
 ])
 
+/** Ranged spell attacks whose range is `self`: Produce Flame lights a hand, then hurls the fire 60 feet. */
+const RANGED_ATTACK_SPELLS: ReadonlySet<string> = new Set(['produceflame'])
+
 /** Classifies a spell attack as melee or ranged for melee-only reactions like Parry and Defensive Duelist. */
 export function spellAttackKind(spell: string, range?: string | null): AttackKind {
   if (MELEE_ATTACK_SPELLS.has(compact(spell))) return 'melee'
+  if (RANGED_ATTACK_SPELLS.has(compact(spell))) return 'ranged'
   if (typeof range === 'string' && /^(?:touch|self)\b/i.test(range.trim())) return 'melee'
   return 'ranged'
 }
@@ -308,16 +311,15 @@ function pcReactions(note: string): AcReaction[] {
     // no `spell_slots` and has them worked out from its classes.
     let hasSlotTable = false
     let slotsLeft = 0
-    let max: readonly number[]
+    let counts: SlotCount[]
     try {
-      max = slotTable(sheet as unknown as Sheet)?.max ?? []
+      counts = slotCounts(slotTable(sheet as unknown as Sheet), vitals)
     } catch {
-      max = []
+      counts = []
     }
-    for (const [index, ofRank] of max.entries()) {
-      if (!(ofRank > 0)) continue
+    for (const { left } of counts) {
       hasSlotTable = true
-      slotsLeft += Math.max(0, ofRank - (vitals.spellSlotsUsed[String(index + 1)] ?? 0))
+      slotsLeft += left
     }
 
     const canCast = !hasSlotTable || slotsLeft > 0 || freeShield > 0

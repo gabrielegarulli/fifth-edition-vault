@@ -28,11 +28,11 @@ import { DEFAULT_RULES_ROOT } from './edition'
 export const SRD_RULES_FOLDER = 'SRD 5.2.1'
 
 /**
- * Every rules folder, by the name the exporters give it. All but
- * `variant-rules` are a catalog's `spec.folder`; it has no reader yet but is in
- * the SRD notes, so the seeder (MYDND-185) places it through the same setting.
- * `diseases` gained its reader with MYDND-330, and `optional-features` is the
- * 5etools importer's (MYDND-330): no exporter writes it yet.
+ * Every rules folder, by the name the exporters give it. Each is a catalog's
+ * `spec.folder`, and where the SRD seeder (MYDND-185) places its notes.
+ * `diseases` gained its reader with MYDND-330, `variant-rules` with MYDND-421,
+ * and `optional-features` is the 5etools importer's (MYDND-330): no exporter
+ * writes it yet.
  */
 export const RULE_FOLDER_KEYS = [
   'spells',
@@ -71,6 +71,12 @@ export interface NoteFoldersSettings {
 
 export const DEFAULT_CAMPAIGNS_FOLDER = 'campaigns'
 export const DEFAULT_SESSIONS_FOLDER = 'sessions'
+/**
+ * Where the activity log goes: `log/<campaign>/<date>.md`. Not a setting. Here
+ * rather than in the `campaign` domain (MYDND-384) because `useVaultGeneration`
+ * tells a log append from every other change by it.
+ */
+export const LOG_FOLDER = 'log'
 export const DEFAULT_HOMEBREW_FOLDER = 'Homebrew'
 
 export const DEFAULT_NOTE_FOLDERS: NoteFoldersSettings = {

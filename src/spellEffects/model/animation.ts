@@ -3,6 +3,7 @@
 import { parseSpellArea, type SpellArea } from './area'
 import { attackCount } from './attack'
 import { compact } from './beam'
+import { countOf, parseSpellTargets, targetsAt } from './targets'
 
 /**
  * What a cast looks like on the map, as data: which shape the spell takes,
@@ -20,8 +21,8 @@ import { compact } from './beam'
  * - **A wall** is prose too, `wall up to 60 feet long`. `parseSpellArea` has no
  *   walls: Atlas has no wall template.
  * - **Beams** are `attackCount`'s table, plus Magic Missile, which never rolls.
- * - **A chain** is a table of one: Chain Lightning's leaps are prose no other
- *   spell shares.
+ * - **A chain** is a bolt whose note says it leaps from the first target to
+ *   others (`parseSpellTargets`): Chain Lightning.
  * - **The type** is a damage type from the frontmatter, the first one the prose
  *   names, since the frontmatter lists them alphabetically: Spirit Guardians is
  *   radiant before necrotic, as the spell reads. With no damage type, a spell
@@ -92,20 +93,11 @@ export interface SpellAnimationInput {
 
 const isDamageType = (value: string): value is DamageType => DAMAGE_TYPES.some(type => type === value)
 
-/** Chain spells: how many targets the chain hits in all, the first included. */
-const CHAINS: Record<string, (rank: number) => number> = {
-  // A bolt at one target, three leaps, and one more leap per slot above 6th.
-  chainlightning: rank => 4 + Math.max(0, rank - 6),
-}
-
 /** Several-target spells `attackCount` leaves out because they never roll. */
 const MISSILES: Record<string, (rank: number) => number> = {
   // Three darts, and one more for each slot level above 1st.
   magicmissile: rank => 3 + Math.max(0, rank - 1),
 }
-
-const NUMBERS: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12 }
-const countOf = (word: string): number | null => NUMBERS[word.toLowerCase()] ?? (/^\d+$/.test(word) ? Number(word) : null)
 
 const bodyOf = (note: string): string => note.replace(/^---[\s\S]*?---\r?\n?/, '')
 
@@ -178,8 +170,8 @@ export function spellAnimation({ name, note, range, damageTypes, healDice, rank,
   const key = compact(name)
   const level = rank ?? 1
 
-  const chain = CHAINS[key]
-  if (chain) return { shape: 'chain', ...typed, targets: chain(level) }
+  const leaping = parseSpellTargets(note)
+  if (leaping?.near?.of === 'first') return { shape: 'chain', ...typed, targets: targetsAt(leaping, level) }
 
   const beams = MISSILES[key]?.(level) ?? attackCount(name, level, characterLevel)
   if (beams !== null && beams > 1) return { shape: 'several', ...typed, targets: beams }
@@ -187,7 +179,7 @@ export function spellAnimation({ name, note, range, damageTypes, healDice, rank,
   const wall = wallLength(body)
   if (wall !== null) return { shape: 'wall', ...typed, sizeFeet: wall, origin: 'point' }
 
-  const area = parseSpellArea(note, name, range)
+  const area = parseSpellArea(note, range)
   if (area) return { ...fromArea(area), ...typed }
 
   // Older and third-party notes draw a circle on the ground: `a 100-foot-radius

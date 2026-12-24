@@ -11,8 +11,8 @@ duration: Concentration, up to 1 minute
 concentration: true
 ritual: false
 damage_types:
-  - bludgeoning
   - force
+  - bludgeoning
 damage_dice: 5d8
 upcast_dice: 2d8
 classes:

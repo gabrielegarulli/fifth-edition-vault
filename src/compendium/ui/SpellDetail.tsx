@@ -9,6 +9,7 @@ import {
   DetailPane,
   Prose,
   PropRow,
+  ReadFailed,
   Section,
 } from '../../platform/host'
 
@@ -23,7 +24,7 @@ import {
  */
 export function SpellDetail({ row, onClose }: { row: SpellRow; onClose?: () => void }) {
   const compendium = useCompendium()
-  const { detail, loading } = useDetail(compendium.spells, row.id)
+  const { detail, loading, error } = useDetail(compendium.spells, row.id)
 
   return (
     <DetailPane
@@ -43,7 +44,11 @@ export function SpellDetail({ row, onClose }: { row: SpellRow; onClose?: () => v
         <PropRow label="Source" value={row.source} />
       </Section>
 
-      {loading ? (
+      {error ? (
+        <Section>
+          <ReadFailed error={error} />
+        </Section>
+      ) : loading ? (
         <DetailLoading />
       ) : detail ? (
         <Section>

@@ -4,7 +4,7 @@ import { useCompendium } from '../../compendium/host'
 import { fmtMod, subclassCompanionView, summonerOf } from '../../characterModel'
 import type { Sheet, SubclassCompanion, Vitals } from '../../characterModel'
 import { DamageValue, Rollable, type RollContext } from '../../dice/host'
-import { Markdown, openNote, useCatalogRows, useDetail, useObsidian } from '../../platform/host'
+import { Markdown, openNote, ReadFailed, useCatalogRows, useDetail, useObsidian } from '../../platform/host'
 import { Block, LABEL } from './CharacterSheet'
 import { HurtControls } from './FamiliarsTab'
 
@@ -48,7 +48,7 @@ export function SubclassCompanionCard({
   const [chosen, setChosen] = useState<string | null>(null)
   const id = chosen ?? companion.picked ?? companion.monsters[0] ?? null
   const row = rows.find(r => r.id === id) ?? null
-  const { detail, loading } = useDetail(compendium.monsters, row ? row.id : null)
+  const { detail, loading, error } = useDetail(compendium.monsters, row ? row.id : null)
 
   const name = row?.name ?? 'Companion'
   const choices = companion.monsters.filter(m => rows.some(r => r.id === m))
@@ -85,10 +85,11 @@ export function SubclassCompanionCard({
   return (
     <Block title={name} hint={`${companion.subclass} · ${titleCase(companion.className)} ${companion.level}`}>
       <div className="flex flex-col gap-2 rounded-obs-m border border-background-modifier-border bg-background-secondary p-2.5">
+        {error ? <ReadFailed error={error} /> : null}
         <div className="flex flex-wrap items-baseline gap-3">
           <span className={LABEL}>HP</span>
           <span className="font-mono text-ui-medium font-bold tabular-nums text-normal">
-            {current === null || max === null ? (loading ? '…' : '—') : `${current} / ${max}`}
+            {current === null || max === null ? (loading && !error ? '…' : '—') : `${current} / ${max}`}
           </span>
           {view.hitDice ? (
             <span className="text-smaller text-muted">
@@ -120,6 +121,7 @@ export function SubclassCompanionCard({
                   value={fmtMod(Math.floor((score - 10) / 2) + view.checkBonus)}
                   label={`${name} ${ABILITIES[i]} check`}
                   character={character}
+                  companion
                   rollType="check"
                 />
               </div>
@@ -133,13 +135,13 @@ export function SubclassCompanionCard({
             {a.toHit !== null ? (
               <span className="flex items-center gap-1">
                 <span className={LABEL}>hit</span>
-                <Rollable value={fmtMod(a.toHit)} label={`${name} ${a.name} attack`} character={character} rollType="attack" />
+                <Rollable value={fmtMod(a.toHit)} label={`${name} ${a.name} attack`} character={character} companion rollType="attack" />
               </span>
             ) : null}
             {a.damage ? (
               <span className="flex items-center gap-1">
                 <span className={LABEL}>dmg</span>
-                <DamageValue damage={a.damage} label={`${name} ${a.name}`} character={character} />
+                <DamageValue damage={a.damage} label={`${name} ${a.name}`} character={character} companion />
               </span>
             ) : null}
           </div>

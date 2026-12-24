@@ -78,7 +78,7 @@ export interface FittedModification {
   choice?: string
 }
 
-/** One crafting quirk, as `@vault/derive/craftingQuirks.js` draws it. */
+/** One crafting quirk, as the crafting domain's quirk rules draw it. */
 export interface Quirk {
   slug: string
   name: string
@@ -105,7 +105,8 @@ export interface AddItemInput {
   /**
    * Quirks to craft this row with.
    *
-   * **Their presence skips the stacking merge**, which is `craft_item`'s
+   * **Their presence skips the stacking merge**, on the row added or the row it
+   * would join (`stackFor`, `characters/store/inventory.ts`), which is `craft_item`'s
    * `p_has_quirks` parameter reproduced: two daggers that came out of the forge
    * with different flaws are two rows, and merging them would average away the
    * thing that distinguishes them — and `quirkedSellCp` would then price a stack

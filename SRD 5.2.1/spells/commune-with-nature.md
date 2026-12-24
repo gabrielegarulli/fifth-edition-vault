@@ -7,7 +7,7 @@ school: Divination
 casting_time: 1 minute
 range: self
 components: V, S
-duration: 1 minute
+duration: Instantaneous
 concentration: false
 ritual: true
 classes:
@@ -21,7 +21,7 @@ tags:
   - ritual
 aliases:
   - Commune with Nature
-export_hash: sha256-5af057396536
+export_hash: sha256-633f9d87b70e
 ---
 
 # Commune with Nature
@@ -30,7 +30,7 @@ export_hash: sha256-5af057396536
 - **Casting Time:** 1 minute
 - **Range:** self
 - **Components:** V, S
-- **Duration:** 1 minute
+- **Duration:** Instantaneous
 - **Classes:** [[classes/druid|Druid]], [[classes/ranger|Ranger]]
 
 You commune with nature spirits and gain knowledge of the surrounding area. In the outdoors, the spell gives you knowledge of the area within 3 miles of you. In caves and other natural underground settings, the radius is limited to 300 feet. The spell doesn't function where nature has been replaced by construction, such as in castles and settlements.

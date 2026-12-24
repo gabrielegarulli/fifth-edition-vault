@@ -5,11 +5,12 @@ import { isLevelUpReady } from '@vault/derive/xpTable.js'
 import { Notice } from 'obsidian'
 import { useEffect, useState, type ReactNode } from 'react'
 
-import { itemComplete, draftFromJson, type BuilderDraft } from '../../choices'
+import { itemComplete, draftFromJson, languageGrantComplete, type BuilderDraft } from '../../choices'
 import { subclassesOf, type ClassFence, type SubclassFence } from '../../compendium'
-import { useCompendium } from '../../compendium/host'
+import { useCompendium, useSpellIndex } from '../../compendium/host'
 import {
   dueAnswers,
+  featLanguageGrantsDue,
   featuresGained,
   levelItemsDue,
   levelUpProblems,
@@ -25,9 +26,9 @@ import {
   subclassDue,
   withSpeciesAnswers,
 } from '../model/levelUp'
-import { FeaturesStep, useBuilderSources } from '../../choices/host'
-import { useGo } from '../../platform/host'
-import { builderSpellsPath } from '../../platform'
+import { FeaturesStep, LanguageGrantPicks, useBuilderSources } from '../../choices/host'
+import { ReadFailed, useGo } from '../../platform/host'
+import { builderSpellsPath, reasonOf, reported } from '../../platform'
 import { isLocalId, buildVaultSheet, type VaultCharacterJson } from '../../characterModel'
 import { useCharacters } from './context'
 
@@ -103,7 +104,7 @@ function LevelUpLoader({ notePath, onClose }: { notePath: string; onClose: () =>
         const json = await characters.readVaultCharacter(notePath)
         if (!cancelled) setLoaded({ json, error: null })
       } catch (err) {
-        if (!cancelled) setLoaded({ json: null, error: err instanceof Error ? err.message : String(err) })
+        if (!cancelled) setLoaded({ json: null, error: reported('GD8GUW', reasonOf(err), err) })
       }
     }
     void run()
@@ -183,13 +184,16 @@ function LevelUpForm({ notePath, json, onClose }: { notePath: string; json: Vaul
     ? featuresGained(json, index, { classId: cls.id, classFence, subclassId, subclassFence })
     : []
   const items = levelItemsDue(before, levelled, sources.contexts, index, sources.featData)
+  // A feat taken at this level's ASI that asks a language (MYDND-411): the
+  // builder asks it on the Background step, which this panel does not render.
+  const featGrants = featLanguageGrantsDue(before, answers, items, sources.featData, sources.languageNotes.map(n => n.name))
   const speciesDue = speciesChoicesDue(json, sources.race)
   const speciesGained = speciesTraitsGained(json, sources.race)
   const answered = withSpeciesAnswers(
     levelUpVaultJson(json, index, {
       subclass: pick ? { id: pick.id, name: pick.name } : null,
       subclassFence: pick ? subclassFence : null,
-      answers: dueAnswers(before, answers, items),
+      answers: dueAnswers(before, answers, items, featGrants),
     }),
     sources.race,
     speciesDue,
@@ -217,13 +221,22 @@ function LevelUpForm({ notePath, json, onClose }: { notePath: string; json: Vaul
           }),
       )
       .map(i => i.feature.name),
+    ...featGrants.filter(g => !languageGrantComplete(levelled, g)).map(g => `${g.source} languages`),
     ...pendingChoices(json, gained)
       .filter(f => !items.some(i => i.feature.id === f.id))
       .map(f => f.name),
     ...speciesDue.filter(c => !speciesPicks[c.key]).map(c => c.question),
     ...(cantripAsk && !cantrip ? [`${cantripAsk.spellList} cantrip`] : []),
   ]
-  const newSpells = spellsShort(before, levelled, sources.classSources, index, sources.contexts.map(c => c.subclassFence))
+  const spellIndex = useSpellIndex()
+  const newSpells = spellsShort(
+    before,
+    levelled,
+    sources.classSources,
+    index,
+    sources.contexts.map(c => c.subclassFence),
+    s => spellIndex?.find('', s.id)?.classes,
+  )
 
   // The preview bakes both the character as it is and as it would be, through
   // the same call the save makes, so the gain shown is the gain written. Keyed
@@ -240,7 +253,7 @@ function LevelUpForm({ notePath, json, onClose }: { notePath: string; json: Vaul
         ])
         if (!cancelled) setBuilt({ key, before: before.sheet.hp.max, after: after.sheet.hp.max, error: null })
       } catch (err) {
-        if (!cancelled) setBuilt({ key, error: err instanceof Error ? err.message : String(err) })
+        if (!cancelled) setBuilt({ key, error: reported('DA6PHT', reasonOf(err), err) })
       }
     }
     void run()
@@ -382,9 +395,11 @@ function LevelUpForm({ notePath, json, onClose }: { notePath: string; json: Vaul
             feats={sources.feats}
             featData={sources.featData}
             scores={sources.scores}
+            featOffers={sources.featOffers}
             skillSources={sources.skillSources}
             masteryCount={sources.masteryCount}
             masteryWeapons={sources.masteryWeapons}
+            unread={sources.error !== null}
             invocationCount={sources.invocationCount}
             spellsFor={sources.spellsFor}
             spells={sources.spells}
@@ -396,6 +411,20 @@ function LevelUpForm({ notePath, json, onClose }: { notePath: string; json: Vaul
             languagesHeld={sources.languagesHeld}
             optionalFeatures={sources.optionalFeatures}
           />
+          {/* A feat picked above that asks a language, offered as the
+              Background step offers it (MYDND-411). */}
+          {featGrants.map(g => (
+            <fieldset key={g.key} className="bst-cb-kv bst-cb-picks">
+              <legend className="bst-cb-kv-k">Languages · {g.source}</legend>
+              <LanguageGrantPicks
+                grant={g}
+                draft={levelled}
+                setDraft={setAnswers}
+                notes={sources.languageNotes}
+                held={sources.languagesHeld(g.key)}
+              />
+            </fieldset>
+          ))}
         </div>
       ) : null}
 
@@ -422,6 +451,8 @@ function LevelUpForm({ notePath, json, onClose }: { notePath: string; json: Vaul
           subclassFences={sources.contexts.map(c => c.subclassFence)}
         />
       ) : null}
+
+      {sources.error ? <ReadFailed error={sources.error} /> : null}
 
       <div className="text-smaller text-muted">
         {preview === null ? (

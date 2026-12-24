@@ -1,13 +1,30 @@
+// The campaign store: a table's rules (prices, loadout, books in play), read
+// from and written to one note per campaign.
+
 import {
   CAMPAIGN_VALUE_PERCENT_DEFAULT,
   campaignValuePercent,
 } from '@vault/derive/campaignPricing.js'
+import {
+  MAGIC_ITEM_LADDER_DEFAULT,
+  magicItemLadder,
+  type MagicItemLadder,
+} from '@vault/derive/magicItemLadders.js'
 
-import { bool, str, strList } from '../model/catalog'
-import { ARMOUR_MASTERIES_NOTE_LINE, PLUGIN_TITLE, QUIRK_COSTS_NOTE_LINE } from '../model/edition'
-import { DEFAULT_CAMPAIGNS_FOLDER } from '../model/folders'
-import { noteName, parseNote, serialiseNote, uniqueName } from './note'
-import type { StateVault } from './vault'
+import {
+  ARMOUR_MASTERIES_NOTE_LINE,
+  bool,
+  DEFAULT_CAMPAIGNS_FOLDER,
+  noteName,
+  parseNote,
+  PLUGIN_TITLE,
+  QUIRK_COSTS_NOTE_LINE,
+  serialiseNote,
+  type StateVault,
+  str,
+  strList,
+  uniqueName,
+} from '../../platform'
 
 
 /** The default campaigns folder. The one in use is `Campaigns.folder()` (MYDND-184). */
@@ -23,8 +40,12 @@ export interface Campaign {
   quirkCosts: boolean
   /** Optional Advanced Armour Masteries rule (MYDND-344). Off by default. */
   armourMasteries: boolean
+  /** The book's Carrying Capacity rule (MYDND-408): a character's Inventory weighs its bag. Off by default. */
+  carryingCapacity: boolean
   /** What this campaign's magic economy runs at, as a whole percent of book. */
   magicItemValuePercent: number
+  /** Which price ladder that percentage scales: the Vault's, or the 2024 DMG's (MYDND-407). */
+  magicItemPrices: MagicItemLadder
   /**
    * The books turned off for this table (MYDND-219): `source` keys, sorted and
    * unique. Empty means every book is in play, which is also what a note
@@ -43,7 +64,9 @@ export interface Campaigns {
   setLoadoutSystem(campaign: Campaign, enabled: boolean): Promise<void>
   setQuirkCosts(campaign: Campaign, enabled: boolean): Promise<void>
   setArmourMasteries(campaign: Campaign, enabled: boolean): Promise<void>
+  setCarryingCapacity(campaign: Campaign, enabled: boolean): Promise<void>
   setMagicItemValuePercent(campaign: Campaign, percent: number): Promise<void>
+  setMagicItemPrices(campaign: Campaign, ladder: MagicItemLadder): Promise<void>
   setSourcesOff(campaign: Campaign, sources: readonly string[]): Promise<void>
 }
 
@@ -59,7 +82,9 @@ const KEY = {
   loadoutSystem: 'loadout_system',
   quirkCosts: 'quirk_costs',
   armourMasteries: 'armour_masteries',
+  carryingCapacity: 'carrying_capacity',
   valuePercent: 'magic_item_value_percent',
+  prices: 'magic_item_prices',
   sourcesOff: 'sources_off',
 } as const
 
@@ -128,6 +153,7 @@ export function createCampaigns(vault: StateVault, folder: () => string = () => 
       loadoutSystem: bool(note.frontmatter[KEY.loadoutSystem]),
       quirkCosts: bool(note.frontmatter[KEY.quirkCosts]),
       armourMasteries: bool(note.frontmatter[KEY.armourMasteries]),
+      carryingCapacity: bool(note.frontmatter[KEY.carryingCapacity]),
       // Through derive rather than `num()`: `campaignPricing.js` is canonical
       // for this one number and already handles every shape that reaches it,
       // including the `Number(null) === 0` trap that would price a whole
@@ -135,6 +161,7 @@ export function createCampaigns(vault: StateVault, folder: () => string = () => 
       magicItemValuePercent: campaignValuePercent({
         magic_item_value_percent: note.frontmatter[KEY.valuePercent],
       }),
+      magicItemPrices: magicItemLadder(note.frontmatter[KEY.prices]),
       // `strList`, so a hand-typed `sources_off: GHPG` is one book, not nothing.
       sourcesOff: sourceSet(strList(note.frontmatter[KEY.sourcesOff])),
     }))
@@ -167,7 +194,9 @@ export function createCampaigns(vault: StateVault, folder: () => string = () => 
             [KEY.loadoutSystem]: false,
             [KEY.quirkCosts]: false,
             [KEY.armourMasteries]: false,
+            [KEY.carryingCapacity]: false,
             [KEY.valuePercent]: CAMPAIGN_VALUE_PERCENT_DEFAULT,
+            [KEY.prices]: MAGIC_ITEM_LADDER_DEFAULT,
             [KEY.sourcesOff]: [],
           },
           body: BODY(title),
@@ -181,7 +210,9 @@ export function createCampaigns(vault: StateVault, folder: () => string = () => 
         loadoutSystem: false,
         quirkCosts: false,
         armourMasteries: false,
+        carryingCapacity: false,
         magicItemValuePercent: CAMPAIGN_VALUE_PERCENT_DEFAULT,
+        magicItemPrices: MAGIC_ITEM_LADDER_DEFAULT,
         sourcesOff: [],
       }
     },
@@ -189,6 +220,7 @@ export function createCampaigns(vault: StateVault, folder: () => string = () => 
     setLoadoutSystem: (campaign, enabled) => setKey(campaign, KEY.loadoutSystem, enabled),
     setQuirkCosts: (campaign, enabled) => setKey(campaign, KEY.quirkCosts, enabled),
     setArmourMasteries: (campaign, enabled) => setKey(campaign, KEY.armourMasteries, enabled),
+    setCarryingCapacity: (campaign, enabled) => setKey(campaign, KEY.carryingCapacity, enabled),
 
     setMagicItemValuePercent: (campaign, percent) =>
       // Clamped here, where the web app clamps it in a CHECK constraint and in
@@ -197,6 +229,8 @@ export function createCampaigns(vault: StateVault, folder: () => string = () => 
       setKey(campaign, KEY.valuePercent, campaignValuePercent({
         magic_item_value_percent: percent,
       })),
+
+    setMagicItemPrices: (campaign, ladder) => setKey(campaign, KEY.prices, ladder),
 
     setSourcesOff: (campaign, sources) => setKey(campaign, KEY.sourcesOff, sourceSet(sources)),
   }
@@ -221,9 +255,14 @@ plugin's Settings page — they are the same values.
 - **Loadout system** — thirteen equipment slots and a Bearing budget, in place
   of attunement to three items. Both systems' data is kept either way, so
   switching back is free.
-${QUIRK_COSTS_NOTE_LINE}${ARMOUR_MASTERIES_NOTE_LINE}- **Magic item value percent** — what this campaign's magic economy runs at, as
-  a whole percentage of the book's prices. It scales the rarity bands and never
-  a price written on an item by hand. 100 is the book.
+${QUIRK_COSTS_NOTE_LINE}${ARMOUR_MASTERIES_NOTE_LINE}- **Carrying capacity** — a character's Inventory adds up what it carries and says
+  when it is over what its Strength and size allow. It changes no number.
+- **Magic item value percent** — what this campaign's magic economy runs at, as
+  a whole percentage of the prices chosen below. It scales the rarity bands and
+  never a price written on an item by hand. 100 leaves them as they are.
+- **Magic item prices** — the price list that percentage scales: \`vault\`, this
+  plugin's own, or \`dmg-2024\`, the 2024 rules' values. On both, a consumable is
+  worth half its rarity's price.
 - **Sources off** — the books this table does not play with, by source key
   (\`GHPG\`, \`TDCSR\`). Their classes, subclasses, species, backgrounds,
   feats and spells leave the Character Builder and the Classes page, and start

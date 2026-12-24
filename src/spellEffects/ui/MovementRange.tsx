@@ -146,7 +146,7 @@ export function MovementSpeed({
   const pressed = ctx.activeMode === key
   const name = modeTitle(key, label)
   const notes = [
-    ctx.movement.prone ? 'Prone (2× cost)' : null,
+    ctx.movement.prone ? 'Prone (crawling, or half your Speed to stand)' : null,
     ...ctx.movement.limitedBy.filter(c => c.trim().toLowerCase() !== 'prone'),
   ].filter(Boolean)
   const rangeText = shown > 0 ? `${shown} ft, Dash ${shown * 2} ft` : '0 ft'

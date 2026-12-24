@@ -267,7 +267,7 @@ export function fakeAtlas(tokens: Record<string, Record<string, unknown>>, optio
   /** Whether each bolt write went through the history's `untracked`, in order. */
   const tracking: ('untracked' | 'tracked')[] = []
   const listeners = new Set<(state: Record<string, unknown>) => void>()
-  const keyListeners = new Set<(event: { key: string }) => void>()
+  const keyListeners = new Set<(event: { key: string; target: unknown; preventDefault(): void; stopPropagation(): void }) => void>()
   const pointerMoveListeners = new Set<(event: PointerEvent) => void>()
   const pointerDownListeners = new Set<(event: PointerEvent) => void>()
   /** Clicks that reached the canvas, where Pixi hears them: Atlas acted on each. */
@@ -471,8 +471,8 @@ export function fakeAtlas(tokens: Record<string, Record<string, unknown>>, optio
     /** How many keydown listeners are on the canvas's document. */
     listeningForKeys: () => keyListeners.size,
     /** A key pressed in the map's window. */
-    press(key: string) {
-      for (const listener of [...keyListeners]) listener({ key })
+    press(key: string, target: unknown = null) {
+      for (const listener of [...keyListeners]) listener({ key, target, preventDefault: () => {}, stopPropagation: () => {} })
     },
     /** Pointer moved on the Atlas canvas, in world pixels (1:1 with screen in the fake viewport). */
     move(x: number, y: number) {

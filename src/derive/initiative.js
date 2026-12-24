@@ -18,9 +18,12 @@ export function rollInitiative(dexMod = 0, roll = D20) {
   return roll() + dexMod
 }
 
-// PHB 2024 breaks an initiative tie in favour of the higher Dexterity, and
-// leaves a tie beyond that to the table. Sorting by name last is not a rule,
-// but it makes the order stable — without it React reshuffles equal rows on
+// The tiebreak is a house choice, not a rule. In 2024 a tie is the table's to
+// settle: the GM decides between monsters, the players among themselves, and the
+// GM between the two. This gives them a sensible order to start from, the higher
+// Initiative modifier first (`dexMod` holds the whole modifier, Alert's bonus
+// included, whatever its name says), and `swapCombatants` changes it. Sorting by
+// name last makes the order stable: without it React reshuffles equal rows on
 // every re-render and the GM loses their place.
 /**
  * @template {{ initiative?: number | null, dexMod?: number | null, name?: unknown }} T
@@ -91,6 +94,34 @@ export function repositionCombatant(combatants, id, turnIndex) {
   return at === turnIndex
     ? { combatants: placed.combatants, turnIndex: placed.index }
     : { combatants: placed.combatants, turnIndex: placed.turnIndex }
+}
+
+// Two combatants trade places in the order (MYDND-404). Each takes the other's
+// slot and the number that goes with it, which is two rules in one:
+//
+//   * a tie the table settles the other way: the numbers are equal, so only the
+//     places change;
+//   * Alert's Initiative Swap: "you can swap your Initiative with the Initiative
+//     of one willing ally".
+//
+// The turn stays on the slot, so there is no pointer to correct. Swapped at the
+// top of round 1, when Alert is used, whoever moved into the first slot acts;
+// following the old actor down the list would skip everybody in between.
+/**
+ * @template {{ id?: unknown, initiative?: number | null }} T
+ * @param {readonly T[]} combatants
+ * @param {unknown} id
+ * @param {unknown} otherId
+ * @returns {T[]}
+ */
+export function swapCombatants(combatants, id, otherId) {
+  const at = combatants.findIndex(c => c.id === id)
+  const to = combatants.findIndex(c => c.id === otherId)
+  const next = [...combatants]
+  if (at === -1 || to === -1) return next
+  next[at] = { ...combatants[to], initiative: combatants[at].initiative }
+  next[to] = { ...combatants[at], initiative: combatants[to].initiative }
+  return next
 }
 
 // Advancing the turn. Wrapping past the last combatant starts a new round,

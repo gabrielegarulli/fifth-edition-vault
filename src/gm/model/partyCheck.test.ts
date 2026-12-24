@@ -324,6 +324,16 @@ describe('monsterFromFence', () => {
     })
     expect(m.resistances).toEqual(['cold'])
   })
+
+  it('reads an AC with a note after it, and takes 10 for a formula or none (MYDND-453)', () => {
+    expect(monsterFromFence({ ...OGRE, ac: '18 (natural armor)' }).ac).toBe(18)
+    expect(monsterFromFence({ ...OGRE, ac: "13 + the spell's level" }).ac).toBe(10)
+    expect(monsterFromFence({ ...OGRE, ac: undefined }).ac).toBe(10)
+  })
+
+  it("uses the encounter's AC over the block's", () => {
+    expect(monsterFromFence({ ...OGRE, ac: '18 (natural armor)' }, null, 15).ac).toBe(15)
+  })
 })
 
 describe('estimateCr', () => {

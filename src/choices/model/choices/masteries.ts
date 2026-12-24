@@ -1,6 +1,9 @@
 import { cleanColLabel, tableVal } from '@vault/derive/classTable.js'
+import type { ResolvedProficiencies } from '@vault/derive/proficiency.js'
+import { resolveWeaponData, weaponProficiency, type Weapon } from '@vault/derive/weaponActions.js'
 
-import type { ClassFence, SubclassFence } from '../../../compendium'
+import { itemDataFromFence } from '../../../characterModel'
+import type { ClassFence, ItemFence, ItemRow, SubclassFence } from '../../../compendium'
 import type { BuilderDraft } from '../draft'
 
 import type { ClassContext } from './types'
@@ -35,13 +38,21 @@ export function masteryCountAt(
 }
 
 /**
- * How many weapons the whole draft masters: the most any one class row grants
- * at its level. One pool, since `masteredWeapons` is one list.
+ * How many weapons the whole draft masters: every class's own count at its
+ * level, added up. One pool, since `masteredWeapons` is one list.
+ *
+ * **Summed since MYDND-408; it was the highest of them.** The multiclassing
+ * rules give each class's features and name the ones that do not add (Extra
+ * Attack, Spellcasting, Armor Class), and Weapon Mastery is not among them. No
+ * line says it outright, so this is a reading, and it is Gabriele's.
+ *
+ * A Weapon Master feat's weapon is not in the count: it is the feat's own
+ * question (`originFeatSpec`), for a character whose classes ask none.
  */
 export function masteryCountFor(draft: BuilderDraft, contexts: readonly ClassContext[]): number {
-  return Math.max(
+  return contexts.reduce(
+    (sum, c) => sum + masteryCountAt(c.source?.fence ?? null, c.subclassFence, draft.classes[c.index]?.level ?? 1),
     0,
-    ...contexts.map(c => masteryCountAt(c.source?.fence ?? null, c.subclassFence, draft.classes[c.index]?.level ?? 1)),
   )
 }
 
@@ -71,3 +82,56 @@ export function masteryOf(fence: { mastery?: unknown } | null | undefined): stri
 }
 
 export const WEAPON_ITEM_TYPES = ['Melee Weapon', 'Ranged Weapon']
+
+/** A weapon a mastery picker may offer: its note, and the weapon its proficiency is judged on. */
+export interface MasteryWeapon {
+  id: string
+  name: string
+  mastery: string
+  weapon: Weapon | null
+}
+
+/** A weapon note as a mastery picker offers it, or null for one naming no mastery. */
+export function masteryWeaponOf(
+  row: Pick<ItemRow, 'id' | 'name' | 'itemType' | 'weaponCategory'>,
+  fence: ItemFence | null | undefined,
+): MasteryWeapon | null {
+  const mastery = masteryOf(fence)
+  if (!mastery) return null
+  const weapon = resolveWeaponData({
+    content_item: { name: row.name, item_type: row.itemType, weapon_category: row.weaponCategory, data: itemDataFromFence(fence) },
+  })
+  return { id: row.id, name: row.name, mastery, weapon }
+}
+
+const EITHER_PROPERTY = /^(simple|martial|advanced)(?: weapons?)? that (?:have|has) the ([a-z-]+) or ([a-z-]+) property$/i
+
+/**
+ * The Rogue's "Martial weapons that have the Finesse or Light property" as two
+ * grants. The sheet keeps that line whole and answers "unknown", because one
+ * predicate cannot say "or"; two grants can, as either one is enough.
+ */
+function withEitherProperty(training: ResolvedProficiencies): ResolvedProficiencies {
+  const left: string[] = []
+  const weapons = [...training.weapons]
+  for (const line of training.unresolvedWeapons) {
+    const said = EITHER_PROPERTY.exec(line.trim())
+    if (!said) {
+      left.push(line)
+      continue
+    }
+    for (const property of [said[2], said[3]]) {
+      weapons.push({ category: said[1].toLowerCase(), weapon: { property: property.toLowerCase() }, source: null })
+    }
+  }
+  return { ...training, weapons, unresolvedWeapons: left }
+}
+
+/**
+ * Whether a mastery picker offers this weapon (MYDND-408): every mastery is of
+ * a weapon "with which you have proficiency". Hidden only on a sure no. A class
+ * note that states no proficiencies, or one still being read, hides nothing.
+ */
+export function canMaster(training: ResolvedProficiencies | null | undefined, weapon: MasteryWeapon): boolean {
+  return weaponProficiency(training ? withEitherProperty(training) : null, weapon.weapon) !== 'no'
+}

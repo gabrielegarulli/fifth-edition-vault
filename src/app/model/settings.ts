@@ -5,9 +5,10 @@
  *
  * Here and not in `main.ts` so a `logic` test can run it: the store reaches
  * Obsidian only through `SettingsIo` (`loadData` and `saveData`), so the test
- * hands it an in-memory file. `main.ts` builds it, reads `settings` through it,
- * and turns `reload`'s answer into the notifications only Obsidian's side can
- * send (the look's listeners, the campaign's, the generation bump).
+ * hands it an in-memory file. `main.ts` builds it and reads `settings` through
+ * it; `../obsidian/settingsStore.ts` writes through it and turns `reload`'s
+ * answer into the notifications only Obsidian's side can send (the look's
+ * listeners, the campaign's, the generation bump).
  *
  * **Why `reload` exists.** With Obsidian Sync or git, `data.json` changes on
  * another device. Before MYDND-377 nothing re-read it, so the next save here
@@ -45,12 +46,14 @@ import { DEFAULT_CLIP_FOLDER } from '../../spellEffects'
  * which campaign this install is looking at, like which pane is open. Writing it
  * to a note would have two machines fighting over it. The campaign's own rules —
  * the loadout system, quirk costs, the magic economy — are in its note; see
- * `platform/store/campaigns.ts` for where that line is drawn.
+ * `campaign/store/campaigns.ts` for where that line is drawn.
  *
  * It holds a **slug**, because a note's name is its identity throughout this
- * plugin. A renamed or deleted campaign therefore stops resolving, and
- * `PlatformProvider` answers as if nothing were chosen: the only campaign, or
- * `null` among several, never the wrong one (`resolveCampaignId`, MYDND-204).
+ * plugin. A campaign renamed in Obsidian is followed here, while the plugin
+ * runs (`campaign/obsidian/renames.ts`, MYDND-384). One deleted, or renamed
+ * with the plugin off, stops resolving, and `CampaignProvider` answers as if
+ * nothing were chosen: the only campaign, or `null` among several, never the
+ * wrong one (`resolveCampaignId`, MYDND-204).
  */
 export interface MyDndVaultSettings {
   activeCampaignId: string | null

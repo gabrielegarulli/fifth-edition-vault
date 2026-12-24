@@ -26,7 +26,13 @@ import { weaponMatches } from './weaponActions.js'
  *
  * @typedef {(groups: RollGroup[]) => RolledGroup[] | null | Promise<RolledGroup[] | null>} Roller
  */
-/** @typedef {{ index: number, from: number, to: number }} Replacement */
+/**
+ * One face that changed. `dropped` marks a die of an advantage pair that was
+ * rerolled and lost the comparison: it is in the group's `dropped`, not its
+ * `results` (MYDND-405).
+ *
+ * @typedef {{ index: number, from: number, to: number, dropped?: true }} Replacement
+ */
 /**
  * One group of a resolved roll: what was asked for, the faces it shows, and
  * what advantage discarded or an intervention replaced.
@@ -34,11 +40,28 @@ import { weaponMatches } from './weaponActions.js'
  * @typedef {DiceSpec & { results: number[], dropped?: number[], replaced?: Replacement[] }} RolledDie
  */
 /** @typedef {{ dice: RolledDie[], total: number, modifier: number }} ResolvedRoll */
-/** @typedef {{ groupIndex: number, dieIndex: number, face: number, sides: number, damageType: string | null }} Face */
+/** @typedef {{ groupIndex: number, dieIndex: number, face: number, sides: number, damageType: string | null, dropped?: true }} Face */
 /**
  * A `dice_intervention` effect: the envelope and the payload Ruling 12 names.
  *
- * @typedef {Effect & { scope?: string | readonly string[] | null, dice?: string | null, frequency?: string | null, prompt?: string | null }} InterventionEffect
+ * The fields a d20 feature needs beside those (MYDND-405): `sides` narrows it to
+ * one size of die, `proficient` to a check that adds a proficiency, `automatic`
+ * takes no prompt, `choose` lets the player pick the die, `bonus` joins the
+ * modifier of a reroll, and `spends` is what accepting costs. `spends` is carried
+ * to the offer and never read here: the caller does the writing.
+ *
+ * @typedef {Effect & {
+ *   scope?: string | readonly string[] | null,
+ *   dice?: string | null,
+ *   frequency?: string | null,
+ *   prompt?: string | null,
+ *   sides?: number | null,
+ *   proficient?: boolean | null,
+ *   automatic?: boolean | null,
+ *   choose?: boolean | null,
+ *   bonus?: number | null,
+ *   spends?: unknown,
+ * }} InterventionEffect
  */
 /**
  * @typedef {{
@@ -51,11 +74,15 @@ import { weaponMatches } from './weaponActions.js'
  *   to: number | null,
  *   faces: Face[],
  *   targets: Face[],
+ *   choices: Face[],
+ *   automatic: boolean,
+ *   bonus: number,
+ *   spends: unknown,
  *   total: number,
  *   nextTotal: number | null,
  * }} InterventionOffer
  */
-/** @typedef {SwingContext & { rollType?: string | null, weapon?: Weapon | null, modifier?: number }} InterventionContext */
+/** @typedef {SwingContext & { rollType?: string | null, weapon?: Weapon | null, modifier?: number, proficient?: boolean }} InterventionContext */
 /** @typedef {'floor' | 'reroll' | 'twice'} InterventionMode */
 
 // Builds the physical groups to roll. For advantage/disadvantage, appends one
@@ -202,6 +229,10 @@ const DEFAULT_SCOPE_OF_DICE = Object.freeze({ floor: 'all', reroll: 'one', twice
 // what carries one — a flame tongue's damage is 1d8 piercing and 1d6 fire in two
 // groups, and Piercer may only touch the first. The offer already reported it
 // (`damageType: dice[t.groupIndex]?.damageType`); now the predicate can read it.
+//
+// The die advantage set aside is included, marked `dropped`, because a reroll
+// may take it: "you can reroll only one of the dice" names either of the pair
+// (MYDND-405). Only a reroll looks at those; a floor or a `twice` never does.
 /**
  * @param {readonly RolledDie[] | null | undefined} dice
  * @returns {Face[]}
@@ -219,6 +250,17 @@ function flatFaces(dice) {
         face: results[dieIndex],
         sides: groups[groupIndex].sides,
         damageType: groups[groupIndex].damageType ?? null,
+      })
+    }
+    const dropped = groups[groupIndex].dropped ?? []
+    for (let dieIndex = 0; dieIndex < dropped.length; dieIndex += 1) {
+      faces.push({
+        groupIndex,
+        dieIndex,
+        face: dropped[dieIndex],
+        sides: groups[groupIndex].sides,
+        damageType: groups[groupIndex].damageType ?? null,
+        dropped: true,
       })
     }
   }
@@ -279,20 +321,37 @@ function damageAdmits(effect, face) {
   return face.damageType === effect.damageType
 }
 
+// The dice an effect may touch at all, before its `on` and `to` are asked.
+//
+// `sides` keeps Halfling Luck on the d20 when a roll carries a Bless d4, and a
+// `choose` effect skips a die already at its highest face: nobody rerolls a
+// natural 20, and Heroic Inspiration would ask about every one (MYDND-405).
+/**
+ * @param {InterventionEffect} effect
+ * @param {Face} face
+ * @returns {boolean}
+ */
+function dieAdmits(effect, face) {
+  if (typeof effect.sides === 'number' && face.sides !== effect.sides) return false
+  return !(effect.choose && face.face >= face.sides)
+}
+
 // Which faces this effect would act on. Empty means there is nothing to offer,
 // which is the common case and is not a failure.
 /**
  * @param {InterventionEffect} effect
  * @param {Face[]} faces
- * @returns {Face[]}
+ * @returns {{ targets: Face[], choices: Face[] }} `choices` is empty unless the player picks the die
  */
 function targetsFor(effect, faces) {
   const scope = effect.dice ?? DEFAULT_SCOPE_OF_DICE[effect.mode ?? '']
+  /** @param {Face[]} targets */
+  const all = targets => ({ targets, choices: [] })
 
   // `twice` re-throws the whole bundle — `applyTwice` replaces every group — so
   // a damage type **gates** the offer rather than narrowing it. Filtering the
   // targets here would promise a partial re-throw the applier cannot perform.
-  if (effect.mode === 'twice') return faces.some(f => damageAdmits(effect, f)) ? faces : []
+  if (effect.mode === 'twice') return all(faces.some(f => damageAdmits(effect, f)) ? faces : [])
 
   // `on` names the faces that qualify. A `floor` with no `on` takes every face
   // below `to`, which is the same rule written the other way round; a `reroll`
@@ -308,13 +367,17 @@ function targetsFor(effect, faces) {
   // than explaining it on a character sheet.
   // `interventions` only lets a floor through with a numeric `to`.
   const to = /** @type {number} */ (effect.to)
-  const eligible = faces.filter(f => damageAdmits(effect, f) && qualifies(f.face) && (effect.mode !== 'floor' || f.face < to))
-  if (eligible.length === 0) return []
-  if (scope !== 'one') return eligible
+  const eligible = faces.filter(
+    f => dieAdmits(effect, f) && damageAdmits(effect, f) && qualifies(f.face) && (effect.mode !== 'floor' || f.face < to),
+  )
+  if (eligible.length === 0) return all([])
+  if (scope !== 'one') return all(eligible)
 
   // One die, and it is the worst one — the die a player would pick anyway, and
-  // the only choice that needs no second prompt.
-  return [eligible.reduce((worst, f) => (f.face < worst.face ? f : worst))]
+  // the only choice that needs no second prompt. Of an advantage pair it is the
+  // lower one either way: it is the die that can only gain by the reroll.
+  const worst = eligible.reduce((low, f) => (f.face < low.face ? f : low))
+  return { targets: [worst], choices: effect.choose ? eligible : [] }
 }
 
 /**
@@ -324,12 +387,11 @@ function targetsFor(effect, faces) {
  * *what may be offered* and never applies anything: every book case is "you
  * can", so declining has to remain possible right up to the component.
  *
- * **The head of the list is the one prompted.** The ticket's constraint is that
- * an intervention fires at most once per roll, and the order is the order the
- * effects arrived in — which is the bake order, so it is stable. Ranking them by
- * how much each would gain was the alternative and it is worse: it would be the
- * app choosing which of a player's feats they use. The rest are returned rather
- * than dropped so a caller can say how many it did not show.
+ * **All of them are shown (MYDND-405), in the order the effects arrived**, which
+ * is the bake order, so it is stable. Ranking them by how much each would gain
+ * was the alternative and it is worse: it would be the app choosing which of a
+ * player's features they use. Each one fires at most once per roll, which is the
+ * caller's to hold.
  *
  * @param {readonly RolledDie[] | null | undefined} dice   the resolved groups from `resolveRoll`
  * @param {readonly unknown[] | null | undefined} effects gated effects — `applicableEffects()` has already run
@@ -337,7 +399,8 @@ function targetsFor(effect, faces) {
  * @returns {InterventionOffer[]} offers, most-preferred first
  */
 export function interventions(dice, effects, ctx = {}) {
-  const faces = flatFaces(dice)
+  const thrown = flatFaces(dice)
+  const faces = thrown.filter(f => !f.dropped)
   if (faces.length === 0) return []
 
   const modifier = ctx.modifier ?? 0
@@ -355,8 +418,11 @@ export function interventions(dice, effects, ctx = {}) {
     if (mode === 'floor' && typeof effect.to !== 'number') continue
     if (!scopeAdmits(effect, ctx.rollType ?? null)) continue
     if (!weaponAdmits(effect, ctx)) continue
+    // Reliable Talent's "uses one of your skill or tool proficiencies": asked of
+    // a roll nobody said it about, it is refused, as an unknown scope is.
+    if (effect.proficient && ctx.proficient !== true) continue
 
-    const targets = targetsFor(effect, faces)
+    const { targets, choices } = targetsFor(effect, mode === 'reroll' ? thrown : faces)
     if (targets.length === 0) continue
 
     const envelope = readEnvelope(effect)
@@ -378,6 +444,12 @@ export function interventions(dice, effects, ctx = {}) {
       to: mode === 'floor' ? floorTo : null,
       faces,
       targets,
+      choices,
+      // Only a floor may skip the prompt: it cannot make a roll worse, so there
+      // is nothing for the player to decline.
+      automatic: mode === 'floor' && effect.automatic === true,
+      bonus: mode === 'reroll' && typeof effect.bonus === 'number' ? effect.bonus : 0,
+      spends: effect.spends ?? null,
       total,
       nextTotal: gain === null ? null : total + gain,
     })
@@ -434,6 +506,42 @@ export function applyFloor({ dice, modifier = 0 }, offer) {
   return { dice: next, total: totalOf(next, modifier), modifier }
 }
 
+// Rerolls one die of an advantage pair and keeps the better (worse) of the two
+// again. "If you have Advantage or Disadvantage and something lets you reroll or
+// replace the d20, you can reroll only one of the dice": the other still stands,
+// so writing the new face over the kept one would let a disadvantaged 1 become
+// an 18 beside a 5 (MYDND-405). Each die keeps its own history across the swap.
+/**
+ * @template {RolledDie} D
+ * @param {D} group
+ * @param {RollMode} mode
+ * @param {boolean} rerollDropped
+ * @param {number} to
+ * @returns {D}
+ */
+function rerollOfPair(group, mode, rerollDropped, to) {
+  const before = group.replaced ?? []
+  const other = /** @type {number[]} */ (group.dropped)
+  const kept = { face: group.results[0], log: before.filter(r => r.index === 0 && !r.dropped) }
+  const set = { face: other[0], log: before.filter(r => r.dropped) }
+  const die = rerollDropped ? set : kept
+  die.log = [...die.log, { index: 0, from: die.face, to }]
+  die.face = to
+
+  const swap = mode === 'advantage' ? set.face > kept.face : set.face < kept.face
+  const [stands, falls] = swap ? [set, kept] : [kept, set]
+  return {
+    ...group,
+    results: [stands.face, ...group.results.slice(1)],
+    dropped: [falls.face, ...other.slice(1)],
+    replaced: [
+      ...before.filter(r => r.index !== 0 && !r.dropped),
+      ...stands.log.map(({ index, from, to: face }) => ({ index, from, to: face })),
+      ...falls.log.map(({ index, from, to: face }) => ({ index, from, to: face, dropped: /** @type {true} */ (true) })),
+    ],
+  }
+}
+
 /**
  * Accept a `reroll` offer, given the faces a second visible throw produced.
  *
@@ -443,17 +551,29 @@ export function applyFloor({ dice, modifier = 0 }, offer) {
  * better than logging a NaN.
  *
  * @template {RolledDie} D
- * @param {{ dice: readonly D[], modifier?: number }} roll
- * @param {Pick<InterventionOffer, 'targets'>} offer
+ * `mode` is the roll's own, so a die of an advantage pair is compared with the
+ * other again; `offer.bonus` joins the modifier (Indomitable, MYDND-405).
+ *
+ * @param {{ dice: readonly D[], modifier?: number, mode?: RollMode }} roll
+ * @param {Pick<InterventionOffer, 'targets'> & { bonus?: number }} offer
  * @param {readonly number[] | null | undefined} newFaces
  * @returns {{ dice: D[], total: number, modifier: number }}
  */
-export function applyReroll({ dice, modifier = 0 }, offer, newFaces) {
+export function applyReroll({ dice, modifier = 0, mode = 'normal' }, offer, newFaces) {
   const changes = offer.targets
     .map((t, i) => ({ ...t, to: newFaces?.[i] }))
     .filter(/** @returns {c is Face & { to: number }} */ c => typeof c.to === 'number')
-  const next = rewrite(dice, changes)
-  return { dice: next, total: totalOf(next, modifier), modifier }
+  /** @param {Face} t */
+  const ofPair = t => {
+    const group = dice[t.groupIndex]
+    return mode !== 'normal' && group.sides === 20 && !!group.dropped?.length && t.dieIndex === 0
+  }
+  let next = rewrite(dice, changes.filter(c => !ofPair(c)))
+  for (const c of changes) {
+    if (ofPair(c)) next = next.map((g, i) => (i === c.groupIndex ? rerollOfPair(g, mode, c.dropped === true, c.to) : g))
+  }
+  const after = changes.length > 0 ? modifier + (offer.bonus ?? 0) : modifier
+  return { dice: next, total: totalOf(next, after), modifier: after }
 }
 
 /**

@@ -34,12 +34,14 @@ bundled into `main.js`, and a release commit adds its own.
 | a roll | `src/dice/ui/RollContext.tsx` and `useRoll.ts`; the Atlas VTT bridge is `src/dice/obsidian/` |
 | a fenced code block in a note (` ```charsheet `, ` ```vault-sheet `) | `src/characters/obsidian/charsheetFence.tsx`, `src/app/obsidian/sheetFence.tsx` |
 | a GM page (party, encounter, shop, log, notes) | `src/gm/ui/` |
-| the search on Home and in the bar, or what it finds | `src/search/`: what an entry says `model/entries.ts`, the ranking `model/search.ts`, the keys `ui/useVaultSearch.ts`, what applies a condition `model/appliedBy.ts`, the slot `model/extension.ts` |
+| a campaign, the log's or a session note's store, or what a campaign's rename moves | `src/campaign/`: `store/campaigns.ts`, `store/activity.ts`, `store/rename.ts`; the watcher `obsidian/renames.ts` |
+| the search on Home and in the bar, or what it finds | `src/search/`: what an entry says `model/entries.ts`, the ranking `model/search.ts`, the keys `ui/useVaultSearch.ts`, what applies a condition `model/appliedBy.ts`, what the rows link (masteries, properties, damage types) `model/ruleLinks.ts`, the features inside classes and species `model/features.ts`, the slot `model/extension.ts` |
 | a route, or what a page is called | `src/platform/model/routes.ts`; the dispatch is `src/app/ui/App.tsx` |
 | the nav: the rail, the phone's tabs and sheets, the menu | the menu `src/platform/model/menu.ts`; the rail `src/app/ui/NavRail.tsx` and `railState.tsx`; the phone's `src/app/ui/NarrowNav.tsx`; the builder `src/app/ui/settings/MenuSection.tsx`; `styles/nav.css` |
-| a setting | the settings modal, `src/app/ui/settings/SettingsModal.tsx`; `data.json` values in `src/app/model/settings.ts` (what it holds, the merge, the reload) and their setters in `src/main.ts`, a campaign's rules in the campaign's note, the look and a page's settings in `src/platform/model/look.ts` (the web build's in `web/look.ts`) |
+| a setting | the settings modal, `src/app/ui/settings/SettingsModal.tsx`; `data.json` values in `src/app/model/settings.ts` (what it holds, the merge, the reload) and their setters, the look's store and the device's in `src/app/obsidian/settingsStore.ts`, a campaign's rules in the campaign's note, the look and a page's settings in `src/platform/model/look.ts` (the web build's in `web/look.ts`) |
 | the look: theme, accent, colours, icons, a page's sheet | `src/platform/model/look.ts`, `src/platform/ui/look.tsx` (`LookScope`), `ArtMark.tsx`, `ColourField.tsx`; a page's sheet `src/catalogs/ui/PageSheet.tsx` over `catalogs/model/pageOptions.ts`; `styles/look.css`, `styles/parchment.css` |
 | the update notice, What's new, or a release's notes | `src/app/obsidian/updates.ts` and `whatsNewModal.ts`, over `src/app/model/updates.ts` and `changelog.ts`; the notes are `changelog/<version>.md` |
+| a failure somebody reported with a code (`Report code K7P2QX`) | search the source for the code: it is written at the one place that shows it. `src/platform/model/reported.ts` says how to add one |
 | styling | `styles/index.css`, the one entry point, importing a partial per area (`styles/builder.css`, `styles/gm.css`, …) |
 | the plugin's entry point | `src/main.ts` |
 
@@ -62,7 +64,9 @@ it reports:
 - **self**: a file importing its own domain's entry, which would be a cycle;
 - **split**: `index.ts` re-exporting `ui/` or `obsidian/`, or `host.ts` the
   rest;
-- **unknown**: a folder under `src/` that is not in the order.
+- **unknown**: a folder under `src/` that is not in the order;
+- **derive**: a `src/derive/` module importing anything outside `src/derive/`,
+  a package included.
 
 Tests, fixtures and `src/test-support/` are exempt. Lint also warns on a source
 file over 600 lines of code: split it before adding to it.
@@ -79,21 +83,26 @@ file over 600 lines of code: split it before adding to it.
 | `host.ts` | re-exports `ui/` and `obsidian/`, by name | the `ui` tests and the plugin |
 
 Not every domain has every folder. The entries re-export by name, never with
-`export *`: if lint says a name is missing from one, add it there.
+`export *`: if lint says a name is missing from one, add it there. An entry
+holds only the names another domain imports, so it is the domain's contract;
+`npm run graph:domains` prints each entry's size and warns on a name nothing
+outside uses.
 
 ### The domains, bottom to top
 
 **`derive`, the rules library.** All the 5e rules math: the derived sheet,
 effects, loadout, spell slots, the roll engine. JavaScript typed with JSDoc,
-pure, with its own `*.test.js` suites. It imports nothing from the rest of `src/` and is
-reached as `@vault/derive/<module>.js`.
+pure, with its own `*.test.js` suites. It imports nothing but itself (lint's
+*derive*, above) and is reached as `@vault/derive/<module>.js`, with no entry
+file: `npm run graph:domains` lists which modules other domains import.
 
 **`platform`, the ground floor.** The two seams every other domain is built on:
 `VaultSource`, which the readers take (`model/source.ts`), and `StateVault`,
-the one atomic read-modify-write the stores take (`store/vault.ts`). Also the
-frontmatter coercions (`model/catalog.ts`), fences (`model/fence.ts`), routes,
-campaigns and the activity log, `ObsidianContext` (the one carrier of
-Obsidian's `App`), and the shared UI kit: `DetailPane`, `Icon`, `Markdown`,
+the one atomic read-modify-write the stores take (`store/vault.ts`), and its
+one other method, `move`. Also the frontmatter coercions (`model/catalog.ts`),
+fences (`model/fence.ts`), routes, the note folders (`model/folders.ts`, the
+log's included), `ObsidianContext` (the one carrier of Obsidian's `App`), and
+the shared UI kit: `DetailPane`, `Icon`, `Markdown`,
 the controls. `model/edition.ts` holds the values that differ between the two
 editions. The look (MYDND-357) is here too, because every page draws it: the
 model (`model/look.ts`: themes, the contrast gate, the art), `LookScope` and
@@ -101,9 +110,22 @@ model (`model/look.ts`: themes, the contrast gate, the art), `LookScope` and
 context the settings modal opens through. A host gives it a `LookHost`: the
 plugin's over `data.json`, the web build's over `localStorage`.
 
-**`compendium`, the rules content.** The thirteen readers (spells, monsters,
+**`campaign`, the table being played (MYDND-384).** The campaigns
+(`store/campaigns.ts`: each a note, its rules in its frontmatter), the
+activity log and session notes (`store/activity.ts`), and which campaign is
+in play: `CampaignProvider`, `useCampaignHost()` and the `useCampaigns`
+hooks. Out of `platform`, where they sat only because many domains read them.
+It also **owns a campaign's rename**: a campaign is its note's name, and that
+name keys `log/<campaign>/` and the gm's `encounters/<campaign>.md` and
+presets. `obsidian/renames.ts` hears a rename in the campaigns folder, the
+plugin rebinds the chosen campaign, and `store/rename.ts` moves each
+`CampaignDependant` and rewrites `campaign:` in what it moved and in the
+session notes. `gm` sits above it, so it hands its two dependants in through
+the plugin (`gm/store/campaignDependants.ts`).
+
+**`compendium`, the rules content.** The fourteen readers (spells, monsters,
 classes, subclasses, conditions, feats, items, magic items, species,
-backgrounds, diseases, optional features, languages), assembled by `createCompendium`, plus the labels and shelves that
+backgrounds, diseases, optional features, languages, variant rules), assembled by `createCompendium`, plus the labels and shelves that
 group them. `ui/` has the display pieces any domain may draw (`FeatBenefits`,
 `ItemFacts`, `SpellFacts`, `SpellLink`), and `store/srd/` installs the SRD
 notes on first run. Hook: `useCompendium()`.
@@ -148,12 +170,18 @@ the previews.
 buttons, the effect picker, the pinned reaction prompt (`ReactionPrompt`, MYDND-324),
 and the bridge that aims them at a token or places
 an area template with saves, forced movement and conditions in Atlas VTT
-(`area.ts`, `save.ts`, `condition.ts`, `reaction.ts`, `areaBridge.ts`, MYDND-322, MYDND-323, MYDND-324);
-`obsidian/scene.ts` is the Atlas seam they share. What a row plays is the
+(`area.ts`, `areaTiming.ts`, `rays.ts`, `save.ts`, `condition.ts`, `smite.ts`, `targets.ts`, `reaction.ts`, `areaBridge.ts`, MYDND-322, MYDND-323, MYDND-324, MYDND-417, MYDND-418, MYDND-419, MYDND-440),
+and the cover, Counterspell and passing rules round them (`cover.ts`, `counterspell.ts`, `passing.ts`, MYDND-409);
+`obsidian/scene.ts` is the Atlas seam they share, and `obsidian/onTheMap.ts` holds
+how to take down whatever we put on a map, for when the plugin is turned off or
+the map closes; `MapPicksProvider` cancels what a closed sheet left waiting for a
+click (MYDND-463). What a row plays is the
 character's `scene_effects` (`model/sceneEffect.ts`, MYDND-319), given to the
-rows by `SceneEffectsProvider`, which also carries `applyVitalsCondition` so a
-PC token's conditions reach its `vault-vitals` and hosts the sheet's pending
-reaction prompt. A row's effect may name a JB2A clip, played as a
+rows by `SceneEffectsProvider`, which also carries `applyVitalsCondition` and
+`applyVitalsDamage` so a PC token's conditions and damage reach its
+`vault-vitals` (MYDND-323, MYDND-412) and hosts the sheet's pending
+reaction prompt. The other way, `obsidian/followSheet.ts` keeps a character's
+token on every open map at its sheet's hit points (MYDND-437). A row's effect may name a JB2A clip, played as a
 ringless token of ours on Atlas 0.22 and later (`model/clip.ts`,
 `obsidian/clips.ts`, MYDND-325). `model/animation.ts` (MYDND-338) reads a
 spell's animation spec from its note (shape, size, damage type or healing,
@@ -204,9 +232,11 @@ writes the campaign's saved encounters to `encounters/presets/<campaign>.md`.
 `model/shopShelf.ts` and `model/shopTill.ts` hold the shop's shelf search, custom price parsing, and partial-settle till reconciliation.
 
 **`search`, the vault search (MYDND-334).** One box over every rules note,
-character, session note, page and note builder: `model/entries.ts` turns what
-the readers already give into entries, `model/search.ts` matches and ranks
-them, and `ui/` draws Home (`SpotlightSearch`) and the bar's box
+character, saved encounter, session note, page and note builder: `model/entries.ts` turns what
+the readers already give into entries, `model/ruleLinks.ts` adds the weapon
+masteries, properties and damage types with the rows that have each,
+`model/features.ts` adds what the class, subclass and species fences hold,
+`model/search.ts` matches and ranks them, and `ui/` draws Home (`SpotlightSearch`) and the bar's box
 (`HeaderSearch`). It writes nothing, and only `app` draws it. It has one
 **slot**, `SearchExtensionProvider` (MYDND-353): a domain above it supplies
 entries of its own and what links each, `model/extension.ts` the contract, and
@@ -276,7 +306,8 @@ A wrong reader shows a wrong list. A wrong writer destroys a note nobody else
 has a copy of. So the writes follow four rules:
 
 1. **One mutation is one file write.** `StateVault` exposes a single atomic
-   read-modify-write (`Vault.process`) and nothing else.
+   read-modify-write (`Vault.process`), and one move, for a rename (MYDND-384),
+   which changes no contents.
 2. **A reader degrades; a writer refuses.** A malformed fence reads as absent.
    But a writer that cannot parse a note's frontmatter, or a fence it is about
    to rewrite, **throws**, because writing `{}` or an empty list back would
@@ -285,7 +316,8 @@ has a copy of. So the writes follow four rules:
 3. **The writers use the `yaml` package**, both ways, and quote every string
    they write.
 4. **A note's name is its identity; there are no uuids.** A campaign *is* its
-   note's name. A renamed note is rebound, and a lookup that finds nothing is
+   note's name. Renamed, it stays the chosen campaign and what its name keys
+   moves with it (`campaign/store/rename.ts`); a lookup that finds nothing is
    handled wherever it is called.
 
 **A higher domain describes a change to a character's bag; the inventory
