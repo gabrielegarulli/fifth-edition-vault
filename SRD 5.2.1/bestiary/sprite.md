@@ -20,7 +20,7 @@ tags:
   - srd-5-2-1
 aliases:
   - Sprite
-export_hash: sha256-39dbe00773af
+export_hash: sha256-ef0a30e0855d
 ---
 
 ```statblock
@@ -51,5 +51,5 @@ actions:
   - name: "Heart Sight"
     desc: "*Charisma Saving Throw:* DC 10, one creature within 5 feet the sprite can see (Celestials, Fiends, and Undead automatically fail the save). *Failure:* The sprite knows the target's emotions and alignment."
   - name: "Invisibility"
-    desc: "The sprite casts [[Invisibility]] on itself, requiring no spell components and using Charisma as the spellcasting ability.\n- **At Will:** [[Invisibility]]"
+    desc: "The sprite casts [[Invisibility]] on itself, requiring no spell components and using Charisma as the spellcasting ability."
 ```

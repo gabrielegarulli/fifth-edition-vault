@@ -20,7 +20,7 @@ tags:
   - srd-5-2-1
 aliases:
   - Couatl
-export_hash: sha256-5e45d8548b24
+export_hash: sha256-fad30aef6152
 ---
 
 ```statblock
@@ -58,5 +58,5 @@ actions:
     desc: "The couatl casts one of the following spells, requiring no spell components and using Wisdom as the spellcasting ability (spell save DC 15):\n- **At Will:** [[Detect Evil and Good]], [[Detect Magic]], [[Detect Thoughts]], [[Shapechange]] (Beast or Humanoid form only, no Temporary Hit Points gained from the spell, and no Concentration or Temporary Hit Points required to maintain the spell)\n- **1/Day Each:** [[Create Food and Water]], [[Dream]], [[Greater Restoration]], [[Scrying]], [[Sleep]]"
 bonus_actions:
   - name: "Divine Aid (2/Day)"
-    desc: "The couatl casts [[Bless]], [[Lesser Restoration]], or [[Sanctuary]], requiring no spell components and using the same spellcasting ability as Spellcasting.\n- **2/Day:** [[Bless]], [[Lesser Restoration]], [[Sanctuary]]"
+    desc: "The couatl casts [[Bless]], [[Lesser Restoration]], or [[Sanctuary]], requiring no spell components and using the same spellcasting ability as Spellcasting."
 ```

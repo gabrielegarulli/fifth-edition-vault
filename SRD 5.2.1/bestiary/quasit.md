@@ -20,7 +20,7 @@ tags:
   - srd-5-2-1
 aliases:
   - Quasit
-export_hash: sha256-0daf5aa78c12
+export_hash: sha256-ca441835b969
 ---
 
 ```statblock
@@ -58,5 +58,5 @@ actions:
   - name: "Shape-Shift"
     desc: "The quasit shape-shifts to resemble a bat (Speed 10 ft., Fly 40 ft.), a centipede (40 ft., Climb 40 ft.), or a toad (40 ft., Swim 40 ft.), or it returns to its true form. Its game statistics are the same in each form, except for its Speed. Any equipment it is wearing or carrying isn't transformed."
   - name: "Invisibility"
-    desc: "The quasit casts [[Invisibility]] on itself, requiring no spell components and using Charisma as the spellcasting ability.\n- **At Will:** [[Invisibility]]"
+    desc: "The quasit casts [[Invisibility]] on itself, requiring no spell components and using Charisma as the spellcasting ability."
 ```

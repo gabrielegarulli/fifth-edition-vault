@@ -18,7 +18,7 @@ tags:
   - srd-5-2-1
 aliases:
   - Night Hag
-export_hash: sha256-f87af5c7f895
+export_hash: sha256-8386f065e536
 ---
 
 ```statblock
@@ -61,7 +61,7 @@ actions:
   - name: "Spellcasting"
     desc: "The hag casts one of the following spells, requiring no Material components and using Intelligence as the spellcasting ability (spell save DC 14):\n- **At Will:** [[Detect Magic]], [[Etherealness]], [[Magic Missile]] (level 4 version)\n- **2/Day Each:** [[Phantasmal Killer]], [[Plane Shift]] (self only)"
   - name: "Nightmare Haunting (1/Day; Requires Soul Bag)"
-    desc: "While on the Ethereal Plane, the hag casts [[Dream]], using the same spellcasting ability as Spellcasting. Only the hag can serve as the spell's messenger, and the target must be a creature the hag can see on the Material Plane. The spell fails and is wasted if the target is under the effect of the [[Protection from Evil and Good]] spell or within a [[Magic Circle]] spell.\nIf the target takes damage from the [[Dream]] spell, the target's Hit Point maximum decreases by an amount equal to that damage. If the spell kills the target, its soul is trapped in the hag's soul bag, and the target can't be raised from the dead until its soul is released.\n- **1/Day:** [[Dream]], [[Protection from Evil and Good]], [[Magic Circle]]"
+    desc: "While on the Ethereal Plane, the hag casts [[Dream]], using the same spellcasting ability as Spellcasting. Only the hag can serve as the spell's messenger, and the target must be a creature the hag can see on the Material Plane. The spell fails and is wasted if the target is under the effect of the [[Protection from Evil and Good]] spell or within a [[Magic Circle]] spell.\nIf the target takes damage from the [[Dream]] spell, the target's Hit Point maximum decreases by an amount equal to that damage. If the spell kills the target, its soul is trapped in the hag's soul bag, and the target can't be raised from the dead until its soul is released."
 bonus_actions:
   - name: "Shape-Shift"
     desc: "The hag shape-shifts into a Small or Medium Humanoid, or it returns to its true form. Other than its size, its game statistics are the same in each form. Any equipment it is wearing or carrying isn't transformed."

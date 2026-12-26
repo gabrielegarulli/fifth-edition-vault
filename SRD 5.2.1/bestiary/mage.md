@@ -20,7 +20,7 @@ tags:
   - srd-5-2-1
 aliases:
   - Mage
-export_hash: sha256-b8c851903e57
+export_hash: sha256-c88e7118917c
 ---
 
 ```statblock
@@ -58,8 +58,8 @@ actions:
     desc: "The mage casts one of the following spells, using Intelligence as the spellcasting ability (spell save DC 14):\n- **At Will:** [[Detect Magic]], [[Light]], [[Mage Armor]] (included in AC), [[Mage Hand]], [[Prestidigitation]]\n- **2/Day Each:** [[Fireball]] (level 4 version), [[Invisibility]]\n- **1/Day Each:** [[Cone of Cold]], [[Fly]]"
 bonus_actions:
   - name: "Misty Step (3/Day)"
-    desc: "The mage casts [[Misty Step]], using the same spellcasting ability as Spellcasting.\n- **3/Day:** [[Misty Step]]"
+    desc: "The mage casts [[Misty Step]], using the same spellcasting ability as Spellcasting."
 reactions:
   - name: "Protective Magic (3/Day)"
-    desc: "The mage casts [[Counterspell]] or [[Shield]] in response to the spell's trigger, using the same spellcasting ability as Spellcasting.\n- **3/Day:** [[Counterspell]], [[Shield]]"
+    desc: "The mage casts [[Counterspell]] or [[Shield]] in response to the spell's trigger, using the same spellcasting ability as Spellcasting."
 ```

@@ -22,7 +22,7 @@ tags:
   - srd-5-2-1
 aliases:
   - Vampire
-export_hash: sha256-fe96623da0db
+export_hash: sha256-92bb84691dd4
 ---
 
 ```statblock
@@ -77,4 +77,6 @@ legendary_description: "<span class=\"legendary-uses\">Legendary Action Uses: 3 
 legendary_actions:
   - name: "Deathless Strike"
     desc: "The vampire moves up to half its Speed, and it makes one Grave Strike attack."
+  - name: "Beguile"
+    desc: "The vampire casts [[Command]], requiring no spell components and using Charisma as the spellcasting ability (spell save DC 17). The vampire can't take this action again until the start of its next turn."
 ```

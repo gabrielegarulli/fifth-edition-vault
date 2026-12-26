@@ -22,7 +22,7 @@ tags:
   - srd-5-2-1
 aliases:
   - Planetar
-export_hash: sha256-aa67db70212d
+export_hash: sha256-6ecfbd174df9
 ---
 
 ```statblock
@@ -71,5 +71,5 @@ actions:
     desc: "The planetar casts one of the following spells, requiring no Material components and using Charisma as spellcasting ability (spell save DC 20):\n- **At Will:** [[Detect Evil and Good]]\n- **1/Day Each:** [[Commune]], [[Control Weather]], [[Dispel Evil and Good]], [[Raise Dead]]"
 bonus_actions:
   - name: "Divine Aid (2/Day)"
-    desc: "The planetar casts [[Cure Wounds]], [[Invisibility]], [[Lesser Restoration]], or [[Remove Curse]], using the same spellcasting ability as Spellcasting.\n- **2/Day:** [[Cure Wounds]], [[Invisibility]], [[Lesser Restoration]], [[Remove Curse]]"
+    desc: "The planetar casts [[Cure Wounds]], [[Invisibility]], [[Lesser Restoration]], or [[Remove Curse]], using the same spellcasting ability as Spellcasting."
 ```

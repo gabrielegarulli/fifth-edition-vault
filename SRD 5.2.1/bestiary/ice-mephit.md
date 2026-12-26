@@ -20,7 +20,7 @@ tags:
   - srd-5-2-1
 aliases:
   - Ice Mephit
-export_hash: sha256-7d5a70366970
+export_hash: sha256-d249888ed442
 ---
 
 ```statblock
@@ -56,5 +56,5 @@ actions:
   - name: "Frost Breath (Recharge 6)"
     desc: "*Constitution Saving Throw:* DC 10, each creature in a 15-foot Cone. *Failure:* 7 (3d4) Cold damage. *Success:* Half damage."
   - name: "Fog Cloud (1/Day)"
-    desc: "The mephit casts [[Fog Cloud]], requiring no spell components and using Charisma as the spellcasting ability.\n- **1/Day:** [[Fog Cloud]]"
+    desc: "The mephit casts [[Fog Cloud]], requiring no spell components and using Charisma as the spellcasting ability."
 ```

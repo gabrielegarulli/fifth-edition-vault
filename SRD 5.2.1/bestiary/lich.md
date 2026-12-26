@@ -22,7 +22,7 @@ tags:
   - srd-5-2-1
 aliases:
   - Lich
-export_hash: sha256-a77db6209ba7
+export_hash: sha256-ea7ecbbdd734
 ---
 
 ```statblock
@@ -74,11 +74,13 @@ actions:
     desc: "The lich casts one of the following spells, using Intelligence as the spellcasting ability (spell save DC 20):\n- **At Will:** [[Detect Magic]], [[Detect Thoughts]], [[Dispel Magic]], [[Fireball]] (level 5 version), [[Invisibility]], [[Lightning Bolt]] (level 5 version), [[Mage Hand]], [[Prestidigitation]]\n- **2/Day Each:** [[Animate Dead]], [[Dimension Door]], [[Plane Shift]]\n- **1/Day Each:** [[Chain Lightning]], [[Finger of Death]], [[Power Word Kill]], [[Scrying]]"
 reactions:
   - name: "Protective Magic"
-    desc: "The lich casts [[Counterspell]] or [[Shield]] in response to the spell's trigger, using the same spellcasting ability as Spellcasting.\n- **At Will:** [[Counterspell]], [[Shield]]"
+    desc: "The lich casts [[Counterspell]] or [[Shield]] in response to the spell's trigger, using the same spellcasting ability as Spellcasting."
 legendary_description: "<span class=\"legendary-uses\">Legendary Action Uses: 3 (4 in Lair). Immediately after another creature's turn, the creature can expend a use to take one of the following actions. The creature regains all expended uses at the start of each of its turns.</span>"
 legendary_actions:
   - name: "Deathly Teleport"
     desc: "The lich teleports up to 60 feet to an unoccupied space it can see, and each creature within 10 feet of the space it left takes 11 (2d10) Necrotic damage."
   - name: "Disrupt Life"
     desc: "*Constitution Saving Throw:* DC 20, each creature that isn't an Undead in a 20-foot Emanation originating from the lich. *Failure:* 31 (9d6) Necrotic damage. *Success:* Half damage. The lich can't take this action again until the start of its next turn."
+  - name: "Frightening Gaze"
+    desc: "The lich casts [[Fear]], using the same spellcasting ability as Spellcasting. The lich can't take this action again until the start of its next turn."
 ```

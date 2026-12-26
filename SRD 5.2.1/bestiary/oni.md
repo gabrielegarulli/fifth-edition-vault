@@ -20,7 +20,7 @@ tags:
   - srd-5-2-1
 aliases:
   - Oni
-export_hash: sha256-6bd18dfe921a
+export_hash: sha256-5194f6b85f3a
 ---
 
 ```statblock
@@ -67,5 +67,5 @@ actions:
     desc: "The oni casts one of the following spells, requiring no Material components and using Charisma as the spellcasting ability (spell save DC 13):\n- **1/Day Each:** [[Charm Person]] (level 2 version), [[Darkness]], [[Gaseous Form]], [[Sleep]]"
 bonus_actions:
   - name: "Invisibility"
-    desc: "The oni casts [[Invisibility]] on itself, requiring no spell components and using the same spellcasting ability as Spellcasting.\n- **At Will:** [[Invisibility]]"
+    desc: "The oni casts [[Invisibility]] on itself, requiring no spell components and using the same spellcasting ability as Spellcasting."
 ```

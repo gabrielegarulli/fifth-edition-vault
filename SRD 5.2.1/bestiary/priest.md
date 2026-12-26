@@ -20,7 +20,7 @@ tags:
   - srd-5-2-1
 aliases:
   - Priest
-export_hash: sha256-75e6a947f56c
+export_hash: sha256-109a8c6af169
 ---
 
 ```statblock
@@ -57,5 +57,5 @@ actions:
     desc: "The priest casts one of the following spells, using Wisdom as the spellcasting ability:\n- **At Will:** [[Light]], [[Thaumaturgy]]\n- **1/Day:** [[Spirit Guardians]]"
 bonus_actions:
   - name: "Divine Aid (3/Day)"
-    desc: "The priest casts [[Bless]], [[Dispel Magic]], [[Healing Word]], or [[Lesser Restoration]], using the same spellcasting ability as Spellcasting.\n- **3/Day:** [[Bless]], [[Dispel Magic]], [[Healing Word]], [[Lesser Restoration]]"
+    desc: "The priest casts [[Bless]], [[Dispel Magic]], [[Healing Word]], or [[Lesser Restoration]], using the same spellcasting ability as Spellcasting."
 ```

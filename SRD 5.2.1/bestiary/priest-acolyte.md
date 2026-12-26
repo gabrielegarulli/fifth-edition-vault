@@ -20,7 +20,7 @@ tags:
   - srd-5-2-1
 aliases:
   - Priest Acolyte
-export_hash: sha256-e4d6ab2edc62
+export_hash: sha256-9c8708c4fb6b
 ---
 
 ```statblock
@@ -54,5 +54,5 @@ actions:
     desc: "The priest casts one of the following spells, using Wisdom as the spellcasting ability:\n- **At Will:** [[Light]], [[Thaumaturgy]]"
 bonus_actions:
   - name: "Divine Aid (1/Day)"
-    desc: "The priest casts [[Bless]], [[Healing Word]], or [[Sanctuary]], using the same spellcasting ability as Spellcasting.\n- **1/Day:** [[Bless]], [[Healing Word]], [[Sanctuary]]"
+    desc: "The priest casts [[Bless]], [[Healing Word]], or [[Sanctuary]], using the same spellcasting ability as Spellcasting."
 ```

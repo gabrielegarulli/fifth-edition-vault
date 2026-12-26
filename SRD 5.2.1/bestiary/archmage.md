@@ -20,7 +20,7 @@ tags:
   - srd-5-2-1
 aliases:
   - Archmage
-export_hash: sha256-9f0446e56651
+export_hash: sha256-ec698ce67836
 ---
 
 ```statblock
@@ -63,8 +63,8 @@ actions:
     desc: "The archmage casts one of the following spells, using Intelligence as the spellcasting ability (spell save DC 17):\n- **At Will:** [[Detect Magic]], [[Detect Thoughts]], [[Disguise Self]], [[Invisibility]], [[Light]], [[Mage Armor]] (included in AC), [[Mage Hand]], [[Prestidigitation]]\n- **2/Day Each:** [[Fly]], [[Lightning Bolt]] (level 7 version)\n- **1/Day Each:** [[Cone of Cold]] (level 9 version), [[Mind Blank]] (cast before combat), [[Scrying]], [[Teleport]]"
 bonus_actions:
   - name: "Misty Step (3/Day)"
-    desc: "The mage casts [[Misty Step]], using the same spellcasting ability as Spellcasting.\n- **3/Day:** [[Misty Step]]"
+    desc: "The mage casts [[Misty Step]], using the same spellcasting ability as Spellcasting."
 reactions:
   - name: "Protective Magic (3/Day)"
-    desc: "The archmage casts [[Counterspell]] or [[Shield]] in response to the spell's trigger, using the same spellcasting ability as Spellcasting.\n- **3/Day:** [[Counterspell]], [[Shield]]"
+    desc: "The archmage casts [[Counterspell]] or [[Shield]] in response to the spell's trigger, using the same spellcasting ability as Spellcasting."
 ```

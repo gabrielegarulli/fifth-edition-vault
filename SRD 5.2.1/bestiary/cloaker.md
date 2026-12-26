@@ -20,7 +20,7 @@ tags:
   - srd-5-2-1
 aliases:
   - Cloaker
-export_hash: sha256-d765c7cbfd92
+export_hash: sha256-eb4134663b81
 ---
 
 ```statblock
@@ -58,5 +58,5 @@ bonus_actions:
   - name: "Moan"
     desc: "*Wisdom Saving Throw:* DC 13, each creature in a 60-foot Emanation originating from the cloaker. *Failure:* The target has the [[Frightened]] condition until the end of the cloaker's next turn. *Success:* The target is immune to this cloaker's Moan for the next 24 hours."
   - name: "Phantasms (Recharge after a Short or Long Rest)"
-    desc: "The cloaker casts the [[Mirror Image]] spell, requiring no spell components and using Wisdom as the spellcasting ability. The spell ends early if the cloaker starts or ends its turn in Bright Light.\n- **At Will:** [[Mirror Image]]"
+    desc: "The cloaker casts the [[Mirror Image]] spell, requiring no spell components and using Wisdom as the spellcasting ability. The spell ends early if the cloaker starts or ends its turn in Bright Light."
 ```

@@ -22,7 +22,7 @@ tags:
   - srd-5-2-1
 aliases:
   - Deva
-export_hash: sha256-8ed01e79c82a
+export_hash: sha256-6cccea36f5cc
 ---
 
 ```statblock
@@ -66,5 +66,5 @@ actions:
     desc: "The deva casts one of the following spells, requiring no Material components and using Charisma as the spellcasting ability (spell save DC 17):\n- **At Will:** [[Detect Evil and Good]], [[Shapechange]] (Beast or Humanoid form only, no Temporary Hit Points gained from the spell, and no Concentration or Temporary Hit Points required to maintain the spell)\n- **1/Day Each:** [[Commune]], [[Raise Dead]]"
 bonus_actions:
   - name: "Divine Aid (2/Day)"
-    desc: "The deva casts [[Cure Wounds]], [[Lesser Restoration]], or [[Remove Curse]], using the same spellcasting ability as Spellcasting.\n- **2/Day:** [[Cure Wounds]], [[Lesser Restoration]], [[Remove Curse]]"
+    desc: "The deva casts [[Cure Wounds]], [[Lesser Restoration]], or [[Remove Curse]], using the same spellcasting ability as Spellcasting."
 ```

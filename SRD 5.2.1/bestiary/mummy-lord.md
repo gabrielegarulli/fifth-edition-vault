@@ -22,7 +22,7 @@ tags:
   - srd-5-2-1
 aliases:
   - Mummy Lord
-export_hash: sha256-91b6a7ab9f3a
+export_hash: sha256-ee1e9e4f206e
 ---
 
 ```statblock
@@ -81,4 +81,6 @@ legendary_actions:
     desc: "The mummy uses Dreadful Glare. The mummy can't take this action again until the start of its next turn."
   - name: "Necrotic Strike"
     desc: "The mummy makes one Rotting Fist or Channel Negative Energy attack."
+  - name: "Dread Command"
+    desc: "The mummy casts [[Command]] (level 2 version), using the same spellcasting ability as Spellcasting. The mummy can't take this action again until the start of its next turn."
 ```
