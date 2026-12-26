@@ -20,7 +20,7 @@ tags:
   - srd-5-2-1
 aliases:
   - Dust Mephit
-export_hash: sha256-97d2c2f6dfc7
+export_hash: sha256-32b8d8941e88
 ---
 
 ```statblock
@@ -56,5 +56,5 @@ actions:
   - name: "Blinding Breath (Recharge 6)"
     desc: "*Dexterity Saving Throw:* DC 10, each creature in a 15-foot Cone. *Failure:* The target has the [[Blinded]] condition until the end of the mephit's next turn."
   - name: "Sleep (1/Day)"
-    desc: "The mephit casts the [[Sleep]] spell, requiring no spell components and using Charisma as the spellcasting ability (spell save DC 10).\n- **1/Day:** [[Sleep]]"
+    desc: "The mephit casts the [[Sleep]] spell, requiring no spell components and using Charisma as the spellcasting ability (spell save DC 10)."
 ```

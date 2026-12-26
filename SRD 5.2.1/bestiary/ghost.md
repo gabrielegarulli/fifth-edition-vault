@@ -20,7 +20,7 @@ tags:
   - srd-5-2-1
 aliases:
   - Ghost
-export_hash: sha256-805b7c36520c
+export_hash: sha256-f3490f3a9ae4
 ---
 
 ```statblock
@@ -59,5 +59,5 @@ actions:
   - name: "Possession (Recharge 6)"
     desc: "*Charisma Saving Throw:* DC 13, one Humanoid the ghost can see within 5 feet. *Failure:* The target is possessed by the ghost; the ghost disappears, and the target has the [[Incapacitated]] condition and loses control of its body. The ghost now controls the body, but the target retains awareness. The ghost can't be targeted by any attack, spell, or other effect, except ones that specifically target Undead. The ghost's game statistics are the same, except it uses the possessed target's Speed, as well as the target's Strength, Dexterity, and Constitution modifiers.\n\nThe possession lasts until the body drops to 0 Hit Points or the ghost leaves as a Bonus Action. When the possession ends, the ghost appears in an unoccupied space within 5 feet of the target, and the target is immune to this ghost's Possession for 24 hours. *Success:* The target is immune to this ghost's Possession for 24 hours."
   - name: "Etherealness"
-    desc: "The ghost casts the [[Etherealness]] spell, requiring no spell components and using Charisma as the spellcasting ability. The ghost is visible on the Material Plane while on the Border Ethereal and vice versa, but it can't affect or be affected by anything on the other plane.\n- **At Will:** [[Etherealness]]"
+    desc: "The ghost casts the [[Etherealness]] spell, requiring no spell components and using Charisma as the spellcasting ability. The ghost is visible on the Material Plane while on the Border Ethereal and vice versa, but it can't affect or be affected by anything on the other plane."
 ```

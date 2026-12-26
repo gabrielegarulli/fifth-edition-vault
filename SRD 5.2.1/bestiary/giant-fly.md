@@ -4,7 +4,7 @@ source: SRD 5.2.1
 edition: SRD 5.2.1
 statblock: inline
 cr: 0
-xp: 10
+xp: 0
 type: beast
 size: Large
 ac: 11

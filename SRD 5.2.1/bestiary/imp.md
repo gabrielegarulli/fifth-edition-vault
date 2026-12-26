@@ -22,7 +22,7 @@ tags:
   - srd-5-2-1
 aliases:
   - Imp
-export_hash: sha256-acea0de480ec
+export_hash: sha256-7fb9719b850b
 ---
 
 ```statblock
@@ -60,5 +60,5 @@ actions:
   - name: "Shape-Shift"
     desc: "The imp shape-shifts to resemble a rat (Speed 20 ft.), a raven (20 ft., Fly 60 ft.), or a spider (20 ft., Climb 20 ft.), or it returns to its true form. Its statistics are the same in each form, except for its Speed. Any equipment it is wearing or carrying isn't transformed."
   - name: "Invisibility"
-    desc: "The imp casts [[Invisibility]] on itself, requiring no spell components and using Charisma as the spellcasting ability.\n- **At Will:** [[Invisibility]]"
+    desc: "The imp casts [[Invisibility]] on itself, requiring no spell components and using Charisma as the spellcasting ability."
 ```

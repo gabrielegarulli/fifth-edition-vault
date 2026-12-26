@@ -18,7 +18,7 @@ tags:
   - srd-5-2-1
 aliases:
   - Doppelganger
-export_hash: sha256-1b0604f9f8be
+export_hash: sha256-e8d68850f011
 ---
 
 ```statblock
@@ -51,7 +51,7 @@ actions:
   - name: "Unsettling Visage (Recharge 6)"
     desc: "*Wisdom Saving Throw:* DC 12, each creature in a 15-foot Emanation originating from the doppelganger that can see the doppelganger. *Failure:* The target has the [[Frightened]] condition and repeats the save at the end of each of its turns, ending the effect on itself on a success. After 1 minute, it succeeds automatically."
   - name: "Read Thoughts"
-    desc: "The doppelganger casts [[Detect Thoughts]], requiring no spell components and using Charisma as the spellcasting ability (spell save DC 12).\n- **At Will:** [[Detect Thoughts]]"
+    desc: "The doppelganger casts [[Detect Thoughts]], requiring no spell components and using Charisma as the spellcasting ability (spell save DC 12)."
 bonus_actions:
   - name: "Shape-Shift"
     desc: "The doppelganger shape-shifts into a Medium or Small Humanoid, or it returns to its true form. Its game statistics, other than its size, are the same in each form. Any equipment it is wearing or carrying isn't transformed."

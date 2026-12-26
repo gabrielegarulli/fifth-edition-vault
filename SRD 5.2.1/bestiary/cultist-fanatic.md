@@ -18,7 +18,7 @@ tags:
   - srd-5-2-1
 aliases:
   - Cultist Fanatic
-export_hash: sha256-5a24439562d1
+export_hash: sha256-b09090148eb5
 ---
 
 ```statblock
@@ -52,5 +52,5 @@ actions:
     desc: "The cultist casts one of the following spells, using Wisdom as the spellcasting ability (spell save DC 12, +4 to hit with spell attacks):\n- **At Will:** [[Light]], [[Thaumaturgy]]\n- **1/Day:** [[Hold Person]]\n- **2/Day:** [[Command]]"
 bonus_actions:
   - name: "Spiritual Weapon (2/Day)"
-    desc: "The cultist casts the [[Spiritual Weapon]] spell, using the same spellcasting ability as Spellcasting.\n- **2/Day:** [[Spiritual Weapon]]"
+    desc: "The cultist casts the [[Spiritual Weapon]] spell, using the same spellcasting ability as Spellcasting."
 ```

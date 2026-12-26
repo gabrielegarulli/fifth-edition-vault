@@ -20,7 +20,7 @@ tags:
   - srd-5-2-1
 aliases:
   - Cloud Giant
-export_hash: sha256-1052c87e884e
+export_hash: sha256-5825128eb4ff
 ---
 
 ```statblock
@@ -57,5 +57,5 @@ actions:
     desc: "The giant casts one of the following spells, requiring no Material components and using Charisma as the spellcasting ability (spell save DC 15):\n- **At Will:** [[Detect Magic]], [[Fog Cloud]], [[Light]]\n- **1/Day Each:** [[Control Weather]], [[Gaseous Form]], [[Telekinesis]]"
 bonus_actions:
   - name: "Misty Step"
-    desc: "The giant casts the [[Misty Step]] spell, using the same spellcasting ability as Spellcasting.\n- **At Will:** [[Misty Step]]"
+    desc: "The giant casts the [[Misty Step]] spell, using the same spellcasting ability as Spellcasting."
 ```

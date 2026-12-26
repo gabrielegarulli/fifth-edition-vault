@@ -19,7 +19,7 @@ tags:
   - srd-5-2-1
 aliases:
   - Unicorn
-export_hash: sha256-3a0cae4eb402
+export_hash: sha256-0d5c5722dc27
 ---
 
 ```statblock
@@ -58,7 +58,7 @@ actions:
     desc: "The unicorn casts one of the following spells, requiring no spell components and using Charisma as the spellcasting ability (spell save DC 14):\n- **At Will:** [[Detect Evil and Good]], [[Druidcraft]]\n- **1/Day Each:** [[Calm Emotions]], [[Dispel Evil and Good]], [[Entangle]], [[Pass without Trace]], [[Word of Recall]]"
 bonus_actions:
   - name: "Unicorn's Blessing (3/Day)"
-    desc: "The unicorn touches another creature with its horn and casts [[Cure Wounds]] or [[Lesser Restoration]] on that creature, using the same spellcasting ability as Spellcasting.\n- **3/Day:** [[Cure Wounds]], [[Lesser Restoration]]"
+    desc: "The unicorn touches another creature with its horn and casts [[Cure Wounds]] or [[Lesser Restoration]] on that creature, using the same spellcasting ability as Spellcasting."
 legendary_description: "<span class=\"legendary-uses\">Legendary Action Uses: 3. Immediately after another creature's turn, the creature can expend a use to take one of the following actions. The creature regains all expended uses at the start of each of its turns.</span>"
 legendary_actions:
   - name: "Charging Horn"

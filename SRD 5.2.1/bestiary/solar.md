@@ -23,7 +23,7 @@ tags:
   - srd-5-2-1
 aliases:
   - Solar
-export_hash: sha256-ac4469ac636e
+export_hash: sha256-e57a3b7ad614
 ---
 
 ```statblock
@@ -69,7 +69,7 @@ actions:
     desc: "The solar casts one of the following spells, requiring no Material components and using Charisma as the spellcasting ability (spell save DC 25):\n- **At Will:** [[Detect Evil and Good]]\n- **1/Day Each:** [[Commune]], [[Control Weather]], [[Dispel Evil and Good]], [[Resurrection]]"
 bonus_actions:
   - name: "Divine Aid (3/Day)"
-    desc: "The solar casts [[Cure Wounds]] (level 2 version), [[Lesser Restoration]], or [[Remove Curse]], using the same spellcasting ability as Spellcasting.\n- **3/Day:** [[Cure Wounds]] (level 2 version), [[Lesser Restoration]], [[Remove Curse]]"
+    desc: "The solar casts [[Cure Wounds]] (level 2 version), [[Lesser Restoration]], or [[Remove Curse]], using the same spellcasting ability as Spellcasting."
 legendary_description: "<span class=\"legendary-uses\">Legendary Action Uses: 3. Immediately after another creature's turn, the creature can expend a use to take one of the following actions. The creature regains all expended uses at the start of each of its turns.</span>"
 legendary_actions:
   - name: "Blinding Gaze"

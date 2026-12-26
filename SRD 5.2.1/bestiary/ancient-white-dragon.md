@@ -26,7 +26,7 @@ tags:
   - srd-5-2-1
 aliases:
   - Ancient White Dragon
-export_hash: sha256-a40c5a26c5eb
+export_hash: sha256-cb0efaf8c65e
 ---
 
 ```statblock
@@ -73,4 +73,6 @@ legendary_actions:
     desc: "*Constitution Saving Throw:* DC 20, each creature in a 30-foot-radius Sphere centered on a point the dragon can see within 120 feet. *Failure:* 14 (4d6) Cold damage, and the target's Speed is 0 until the end of the target's next turn. The dragon can't take this action again until the start of its next turn."
   - name: "Pounce"
     desc: "The dragon moves up to half its Speed, and it makes one Rend attack."
+  - name: "Frightful Presence"
+    desc: "The dragon casts [[Fear]], requiring no Material components and using Charisma as the spellcasting ability (spell save DC 18). The dragon can't take this action again until the start of its next turn."
 ```

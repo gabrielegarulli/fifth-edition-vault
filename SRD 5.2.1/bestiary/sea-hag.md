@@ -20,7 +20,7 @@ tags:
   - srd-5-2-1
 aliases:
   - Sea Hag
-export_hash: sha256-0d9c46213d98
+export_hash: sha256-16dac30fe149
 ---
 
 ```statblock
@@ -54,5 +54,5 @@ actions:
   - name: "Coven Magic"
     desc: "While within 30 feet of at least two hag allies, the hag can cast one of the following spells, requiring no Material components, using the spell's normal casting time, and using Intelligence as the spellcasting ability (spell save DC 11): [[Augury]], [[Find Familiar]], [[Identify]], [[Locate Object]], [[Scrying]], or [[Unseen Servant]]. The hag must finish a Long Rest before using this trait to cast that spell again."
   - name: "Illusory Appearance"
-    desc: "The hag casts [[Disguise Self]], using Constitution as the spellcasting ability (spell save DC 13). The spell's duration is 24 hours.\n- **At Will:** [[Disguise Self]]"
+    desc: "The hag casts [[Disguise Self]], using Constitution as the spellcasting ability (spell save DC 13). The spell's duration is 24 hours."
 ```
