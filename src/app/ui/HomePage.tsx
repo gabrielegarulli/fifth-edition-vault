@@ -25,7 +25,11 @@ export default function HomePage() {
   const campaign = useActiveCampaign()
   const srdNotes = useSrdNotes()
   const builderKinds = useBuilderKinds()
-  const total = useCatalogRows(() => [Object.values(catalogCounts(compendium)).reduce((a, b) => a + b, 0)])[0]
+  // Only the SRD edition's first-run card shows it, so only that edition counts (MYDND-465).
+  const total = useCatalogRows(
+    () => [Object.values(catalogCounts(compendium)).reduce((a, b) => a + b, 0)],
+    () => Boolean(true),
+  )[0]
 
   return (
     <div className="bst">

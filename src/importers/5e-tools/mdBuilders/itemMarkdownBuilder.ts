@@ -1,6 +1,7 @@
 /**
  * Shared primitives and abstractions for all item subtype Markdown builders.
  */
+import type { Edition } from '../helpers/edition'
 import { buildFrontmatter, buildHeading, renderEntityNote, toYaml } from './baseMarkdownBuilder'
 
 export { buildHeading, toYaml }
@@ -8,6 +9,7 @@ export { buildHeading, toYaml }
 export interface ItemFrontmatterOptions {
   name: string
   source: string
+  edition: Edition
   itemType: string
   prefixExtra?: Record<string, unknown>
   costCp?: number | null
@@ -33,6 +35,7 @@ export function buildItemFrontmatter(options: ItemFrontmatterOptions): Record<st
   return buildFrontmatter({
     title: options.name,
     source: options.source,
+    edition: options.edition,
     extra: commonExtra,
     tags: options.tags,
     aliases: options.aliases ?? [options.name],

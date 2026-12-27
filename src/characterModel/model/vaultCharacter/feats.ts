@@ -36,8 +36,8 @@ function freeSheetKey(choices: Record<string, unknown>, featId: string): string 
   return key
 }
 
-/** Whether a `featureChoices` key is one of this feat's sheet copies. */
-function isSheetKeyOf(key: string, featId: string): boolean {
+/** Whether a `featureChoices` key is one of this feat's sheet copies: `feat_<id>`, `feat_<id>_2`, … */
+export function isSheetKeyOf(key: string, featId: string): boolean {
   const base = sheetFeatKey(featId)
   return key === base || (key.startsWith(`${base}_`) && /^\d+$/.test(key.slice(base.length + 1)))
 }

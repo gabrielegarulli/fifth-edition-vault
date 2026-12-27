@@ -55,8 +55,8 @@ const PROPERTY_FILTERS = ['Finesse', 'Light', 'Heavy', 'Two-Handed', 'Thrown', '
 
 export default function ItemsPage() {
   const compendium = useCompendium()
-  const rows = useCatalogRows(() => compendium.items.list())
-  const hidden = useCatalogRows(() => compendium.items.hidden())
+  const rows = useCatalogRows(() => compendium.items.list(), compendium.items)
+  const hidden = useCatalogRows(() => compendium.items.hidden(), compendium.items)
 
   const kinds = useFacetSet('kinds')
   const categories = useFacetSet('categories')

@@ -4,6 +4,7 @@
  * Parsing is delegated to `toolHelpers` and rendering to
  * `toolMarkdownBuilder`, keeping this mapper reusable and testable.
  */
+import { editionOf } from '../../helpers/edition'
 import type { FiveEToolsRecord, MappedNote } from '../../types'
 import { buildToolMarkdown } from '../../mdBuilders/items/toolMarkdownBuilder'
 import {
@@ -26,6 +27,7 @@ export async function mapTool(record: FiveEToolsRecord): Promise<MappedNote> {
   const data: ToolMarkdownData = {
     name: typeof record.name === 'string' ? record.name : 'Unnamed Tool',
     source: sourceForTool(record),
+    edition: editionOf(record),
     itemType: toolTypeName(record.type),
     costCp: toolCostCopper(record),
     weight: toolWeight(record),

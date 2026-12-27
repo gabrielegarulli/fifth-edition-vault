@@ -182,7 +182,7 @@ export interface CastCost {
  * A slot or use with none left leaves the vitals unchanged and starts nothing:
  * a cast that could not be paid for did not happen.
  */
-export function castSpell(vitals: Vitals, cost: CastCost): Vitals {
+export function castSpell(vitals: Vitals, cost: CastCost, max: number | null = null): Vitals {
   let next = vitals
   if (cost.slot) {
     next = cost.slot.pact ? spendPact(next, cost.slot.pact) : spendSlot(next, cost.slot.rank, cost.slot.max)
@@ -194,13 +194,26 @@ export function castSpell(vitals: Vitals, cost: CastCost): Vitals {
     if (next === before) return vitals
   }
   const name = cost.concentration?.trim()
-  return name ? { ...next, concentration: name } : next
+  return name && !castWithoutConcentration(vitals, cost, max) ? { ...next, concentration: name } : next
 }
 
-/** Start or clear concentration directly — e.g. from the encounter tracker or a non-spell ability (MYDND-309). */
-export function setConcentration(vitals: Vitals, spell: string | null): Vitals {
+/**
+ * Whether this cast's Concentration would not start (MYDND-501), for the caller
+ * to say so. The cast is still paid for: whether an Incapacitated character
+ * casts at all is the table's, and a condition nobody cleared must not eat it.
+ */
+export function castWithoutConcentration(vitals: Vitals, cost: CastCost, max: number | null): boolean {
+  return Boolean(cost.concentration?.trim()) && cannotConcentrate(vitals.conditions, atZero(vitals, max))
+}
+
+/**
+ * Start or clear concentration directly — e.g. from the encounter tracker or a non-spell ability (MYDND-309).
+ * Starting it is refused to a character who cannot concentrate; clearing never is.
+ */
+export function setConcentration(vitals: Vitals, spell: string | null, max: number | null = null): Vitals {
   const name = typeof spell === 'string' ? spell.trim() : ''
   const next = name === '' ? null : name
+  if (next !== null && cannotConcentrate(vitals.conditions, atZero(vitals, max))) return vitals
   return vitals.concentration === next ? vitals : { ...vitals, concentration: next }
 }
 
@@ -316,4 +329,12 @@ const INCAPACITATING = new Set(['incapacitated', 'paralyzed', 'petrified', 'stun
 /** Whether being under `condition` ends Concentration: Incapacitated, or one that includes it. */
 export function endsConcentration(condition: string): boolean {
   return INCAPACITATING.has(condition.trim().toLowerCase())
+}
+
+/** At 0 hit points; never with no known maximum, as `takeDamage` cannot tell either. */
+const atZero = (vitals: Vitals, max: number | null): boolean => max !== null && max > 0 && vitals.damage >= max
+
+/** Whether Concentration cannot start (MYDND-501): under one of those conditions, or at 0 hit points. */
+export function cannotConcentrate(conditions: readonly string[], down: boolean): boolean {
+  return down || conditions.some(endsConcentration)
 }

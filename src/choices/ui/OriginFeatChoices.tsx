@@ -320,7 +320,7 @@ function WeaponMasteryPicker({
   onChange: (weapons: WeaponPick[]) => void
 }) {
   const compendium = useCompendium()
-  const { weapons, error } = useMasteryWeapons(useCatalogRows(() => compendium.items.list()), true)
+  const { weapons, error } = useMasteryWeapons(useCatalogRows(() => compendium.items.list(), compendium.items), true)
   if (error) return <ReadFailed error={error} canvas />
   if (weapons === null) return <p className="bst-note">Reading the weapon notes…</p>
   const offered = weapons.filter(w => w.weapon?.category !== 'advanced' && canMaster(training, w))

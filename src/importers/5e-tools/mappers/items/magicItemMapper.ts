@@ -4,6 +4,7 @@
  * The mapper has no vault or Obsidian dependencies and delegates rendering to
  * the magic-item Markdown builder.
  */
+import { editionOf } from '../../helpers/edition'
 import type { FiveEToolsRecord, MappedNote } from '../../types'
 import { buildMagicItemMarkdown } from '../../mdBuilders/items/magicItemMarkdownBuilder'
 import { magicItemEffects } from '../../helpers/items/magicItemEffects'
@@ -39,6 +40,7 @@ export async function mapMagicItem(record: FiveEToolsRecord): Promise<MappedNote
   const data: MagicItemMarkdownData = {
     name: typeof record.name === 'string' ? record.name : 'Unnamed Magic Item',
     source: sourceForMagicItem(record),
+    edition: editionOf(record),
     itemType,
     rarity: magicItemRarity(record),
     requiresAttunement: attunement.requiresAttunement,

@@ -6,16 +6,26 @@ import {
   extractInventoryFromNote,
   type CharacterInventory,
   catalogEntryOf,
+  grantCasting,
   type WeighedCatalogs,
   extractVitalsFromNote,
   rowName,
-  slotCounts,
-  slotTable,
   type Vitals,
 } from '../../characterModel'
 import type { Sheet } from '../../characterModel'
 import { fromYaml, parseNote, serialiseNote } from '../../platform'
 import type { StateVault } from '../../platform'
+import { atlasCounters, COUNTERS_STAMP_KEY, foldAtlasCounters, rowsOf, stampOf } from './atlasCounters'
+import {
+  type AtlasLists,
+  atlasListReader,
+  handWrittenLists,
+  type ListCatalogs,
+  listInputs,
+  shortenedLists,
+  withOwnLists,
+  withoutOwnLists,
+} from './atlasLists'
 
 /**
  * A character note drawn by an Atlas VTT statblock template (MYDND-190).
@@ -26,23 +36,25 @@ import type { StateVault } from '../../platform'
  * (`atlas-vtt/src/app/statblocks/notes/statblockSource.ts`). The fields here
  * are the community "5e (2024) Character Sheet" template's.
  *
- * **A read-only mirror.** The sheet, the `vault-vitals` overlay and the
- * inventory stay the only truth (ADR 0006). Every key below is recomputed from
- * them on every write to the note, so a counter clicked on the Atlas card lasts
- * until the next one. Two files that both believe they own a spent slot is
- * worse than one that does.
+ * **A mirror, with one way back.** The sheet, the `vault-vitals` overlay and
+ * the inventory stay the only truth (ADR 0006), and every key below is
+ * recomputed from them on every write to the note. A counter pressed in Atlas is
+ * counted into `vault-vitals` first (`atlasCounters.ts`, ADR 0016); anything else
+ * changed on the card lasts until the next write.
  *
  * **Nested frontmatter, on purpose.** The content layer's rule is "nothing
  * nested in frontmatter", because Obsidian's Properties panel rewrites it. That
- * rule is about notes the plugin *reads* from frontmatter; nothing here is read
- * back. Atlas's format is nested (`stats`, `actions`, the counters), and these
- * keys are output only.
+ * rule is about notes the plugin *reads* from frontmatter. Atlas's format is
+ * nested (`stats`, `actions`, the counters), and of these keys only a counter's
+ * `used` is read back, against the flat `vc_atlas_counters`.
  *
  * **What the plugin owns is marked.** `vc_atlas_mirror: true` says the keys in
  * `MIRRORED_KEYS` are ours to rewrite and to delete. A note somebody pointed at
  * a template by hand, in Atlas, has no mark, and nothing here touches it. The
  * template's player-written fields (appearance, personality, backstory, notes)
- * are never in the list, so they survive every rewrite.
+ * are never in the list, so they survive every rewrite. The spell and feature
+ * lists are not in it either: people type in those, so each is ours only while
+ * it holds what the mirror last wrote (`atlasLists.ts`, MYDND-475).
  */
 
 export const ATLAS_TEMPLATE_KEY = 'atlas-template'
@@ -102,8 +114,11 @@ const ABILITY_KEYS = ['strength', 'dexterity', 'constitution', 'intelligence', '
  * An item picked from the catalog keeps `content_item_id` or `magic_item_id`
  * and `name: null`, so without these the card has no name to show for it.
  * The compendium's `items` and `magicItems` fit as they are.
+ *
+ * `lists` is where the spell and feature lists are read from (MYDND-475). A
+ * host without it leaves those lists as they are.
  */
-export type MirrorCatalogs = WeighedCatalogs
+export type MirrorCatalogs = WeighedCatalogs & { lists?: ListCatalogs }
 
 /** The template's proficiency marks: none, half, proficient, expertise. */
 export const PROFICIENCY_MARKS = ['◇', '⬖', '◆', '❖'] as const
@@ -126,6 +141,7 @@ export const MIRRORED_KEYS: readonly string[] = [
   'class_resources', 'actions', 'bonus_actions', 'reactions',
   'spellcasting_ability', 'spell_save_dc', 'spell_attack_bonus', 'slots', 'spells',
   'equipment', 'currency',
+  COUNTERS_STAMP_KEY,
 ]
 
 const signed = (n: number): string => (n >= 0 ? `+${n}` : String(n))
@@ -154,14 +170,6 @@ function abilityChoice(ability: string | null | undefined): string | undefined {
  * the sheet's total differs from what the template would work out itself.
  */
 const templatePb = (level: number): number => Math.floor((Math.max(1, level) - 1) / 4) + 2
-
-interface Counter {
-  name: string
-  max: number
-  used: number
-}
-
-const counter = (name: string, max: number, used: number): Counter => ({ name, max, used: Math.min(max, nonNegative(used)) })
 
 /** What one attack line looks like as a template entry. */
 function attackEntry(a: Sheet['attacks'][number]): Record<string, unknown> {
@@ -217,7 +225,9 @@ export function atlasMirrorFields(
   set('subclass', joined(sheet.subclasses))
   set('level', sheet.level)
   if (typeof vitals.xp === 'number') set('xp', vitals.xp)
-  set('heroic_inspiration', [counter('Inspiration', 1, vitals.heroicInspiration ? 0 : 1)])
+  const counters = atlasCounters(sheet, vitals)
+  const setCounters = (field: string): void => set(field, rowsOf(counters, field))
+  setCounters('heroic_inspiration')
   set('initiative', sheet.initiative)
   set('speed', sheet.speed)
   set('pb', sheet.proficiency_bonus)
@@ -226,13 +236,13 @@ export function atlasMirrorFields(
   const dice = (sheet.hit_dice ?? []).map(line => {
     const m = /^\s*(\d+)\s*d\s*(\d+)\s*$/i.exec(String(line.formula ?? ''))
     const total = m ? parseInt(m[1], 10) : 0
-    return { label: line.label, formula: line.formula, sides: m ? m[2] : '', total, spent: Math.min(total, nonNegative(vitals.hitDiceSpent[line.label])) }
+    return { formula: line.formula, spent: Math.min(total, nonNegative(vitals.hitDiceSpent[line.label])) }
   })
   set('hit_dice', dice.map(d => d.formula).filter(Boolean).join(' + '))
   set('hit_dice_spent', dice.reduce((n, d) => n + d.spent, 0))
-  set('hit_dice_pool', dice.filter(d => d.total > 0).map(d => counter(d.label ? `d${d.sides} (${d.label})` : `d${d.sides}`, d.total, d.spent)))
-  set('death_save_success', [counter('Success', 3, vitals.deathSaves.successes)])
-  set('death_save_failure', [counter('Failure', 3, vitals.deathSaves.failures)])
+  setCounters('hit_dice_pool')
+  setCounters('death_save_success')
+  setCounters('death_save_failure')
 
   // Abilities, in the template's slot order, and the saves by its slot keys.
   const score = new Map((sheet.abilities ?? []).map(a => [String(a.label).toUpperCase().slice(0, 3), a.score]))
@@ -276,12 +286,7 @@ export function atlasMirrorFields(
   set('weapon_proficiencies', joined(sheet.proficiencies?.weapons))
   set('tool_proficiencies', joined(sheet.proficiencies?.tools))
 
-  set(
-    'class_resources',
-    (sheet.class_resources ?? [])
-      .filter(r => nonNegative(r.uses) > 0)
-      .map(r => counter(r.name, nonNegative(r.uses), vitals.featureUsesUsed[r.key] ?? 0)),
-  )
+  setCounters('class_resources')
 
   // Attacks and rolled features, filed by what they cost.
   const byCost: Record<'actions' | 'bonus_actions' | 'reactions', Record<string, unknown>[]> = {
@@ -306,17 +311,18 @@ export function atlasMirrorFields(
   for (const key of Object.keys(byCost) as (keyof typeof byCost)[]) set(key, byCost[key])
 
   // Spellcasting: the line, the slots, and the list in Fantasy Statblocks' shape.
-  const casting = sheet.spellcasting
+  // The template hides its spell tabs without an ability, so a Fighter with
+  // Magic Initiate casts off the line its feat chose.
+  const casting =
+    sheet.spellcasting ??
+    (sheet.granted_spells ?? []).reduce<ReturnType<typeof grantCasting>>((line, g) => line ?? grantCasting(sheet, g.ability), null)
   if (casting) {
     set('spellcasting_ability', abilityChoice(casting.ability))
     set('spell_save_dc', casting.dc)
     set('spell_attack_bonus', casting.attack)
   }
   const slotMax = sheet.spell_slots ?? {}
-  // Only what the fence states, as before: a note from before slots mirrors none.
-  const slots = sheet.spell_slots ? slotCounts(slotTable(sheet), vitals) : []
-  const mixed = slots.some(s => !s.pact)
-  set('slots', slots.map(s => counter(`${ordinal(s.rank)} level${s.pact && mixed ? ' (Pact)' : ''}`, s.max, s.max - s.left)))
+  setCounters('slots')
   const levels = (sheet.spells ?? []).filter(l => (l.spells ?? []).length > 0).sort((a, b) => a.level - b.level)
   if (levels.length > 0) {
     const lines: unknown[] = []
@@ -364,6 +370,7 @@ export function atlasMirrorFields(
   ]
   if (coins.some(n => n > 0)) set('currency', coins)
 
+  set(COUNTERS_STAMP_KEY, stampOf(counters))
   return out
 }
 
@@ -388,8 +395,17 @@ function withoutMirror(frontmatter: Record<string, unknown>): Record<string, unk
  *   is what every vitals, inventory and sheet write runs.
  *
  * A note with no charsheet fence is left alone: there is nothing to mirror.
+ *
+ * `lists` is the spell and feature lists, read beforehand because the rules
+ * notes cannot be read inside a transform. Without them, or with ones worked
+ * out from a character that has changed since, the lists stay as they are.
  */
-export function withAtlasMirror(markdown: string, templateId?: string | null, catalogs?: MirrorCatalogs): string {
+export function withAtlasMirror(
+  markdown: string,
+  templateId?: string | null,
+  catalogs?: MirrorCatalogs,
+  lists?: AtlasLists | null,
+): string {
   // Cheap first: most writes in a vault are to notes that are not characters.
   if (templateId === undefined && !markdown.includes(MIRROR_MARK_KEY)) return markdown
   const { frontmatter, body } = parseNote(markdown)
@@ -400,7 +416,7 @@ export function withAtlasMirror(markdown: string, templateId?: string | null, ca
   // Atlas draws only a note marked as a statblock, so without the flag the
   // mirror is off too: "Expose characters to Atlas" turned off takes it along.
   const off = id === '' || id === null || frontmatter.statblock === undefined
-  if (off) return marked ? serialiseNote({ frontmatter: withoutMirror(frontmatter), body }) : markdown
+  if (off) return marked ? serialiseNote({ frontmatter: withoutOwnLists(withoutMirror(frontmatter)), body }) : markdown
 
   const sheet = readSheetFromNote(markdown, fromYaml)
   if (!sheet) return markdown
@@ -409,14 +425,62 @@ export function withAtlasMirror(markdown: string, templateId?: string | null, ca
   // Our own template draws the note itself; a copy of the sheet in frontmatter
   // would be read by nothing. `withoutMirror` below still clears the full set,
   // so a note switched from the community template is cleaned up.
-  const fields =
-    template.trim() === VAULT_SHEET_TEMPLATE_ID
-      ? vaultSheetFields(sheet)
-      : atlasMirrorFields(sheet, extractVitalsFromNote(markdown), extractInventoryFromNote(markdown), catalogs)
+  const ours = template.trim() === VAULT_SHEET_TEMPLATE_ID
+  const fields = ours
+    ? vaultSheetFields(sheet)
+    : atlasMirrorFields(sheet, extractVitalsFromNote(markdown), extractInventoryFromNote(markdown), catalogs)
 
-  const next = { ...withoutMirror(frontmatter), [ATLAS_TEMPLATE_KEY]: template.trim(), [MIRROR_MARK_KEY]: true, ...fields }
+  const bare = withoutMirror(frontmatter)
+  const whole = (rest: Record<string, unknown>) => ({ ...rest, [ATLAS_TEMPLATE_KEY]: template.trim(), [MIRROR_MARK_KEY]: true, ...fields })
+  let next: Record<string, unknown>
+  if (ours) next = whole(withoutOwnLists(bare))
+  else if (lists && lists.inputs === listInputs(markdown)) next = firstThatFits(withLists(bare, lists.fields, whole))
+  else next = whole(bare)
   if (JSON.stringify(next) === JSON.stringify(frontmatter)) return markdown
   return serialiseNote({ frontmatter: next, body })
+}
+
+/**
+ * How long a note's properties may be. Atlas (0.24.0, `NOTE_YAML_LIMITS`)
+ * refuses to read more than 32,768 characters of them, and the whole card goes
+ * blank; the rest is room for what Atlas writes there itself.
+ */
+export const PROPERTIES_LIMIT = 30_000
+/** The lengths the descriptions are cut to, one after the other, until the note fits. */
+const CUTS = [4000, 2000, 1000, 500, 250, 100]
+
+/** The note with its lists whole, then with ever shorter texts, then with none of the mirror's. */
+function* withLists(
+  bare: Record<string, unknown>,
+  fields: AtlasLists['fields'],
+  whole: (rest: Record<string, unknown>) => Record<string, unknown>,
+): Generator<Record<string, unknown>> {
+  yield whole(withOwnLists(bare, fields))
+  for (const cap of CUTS) yield whole(withOwnLists(bare, shortenedLists(fields, cap)))
+  yield whole(withoutOwnLists(bare))
+}
+
+/** The first of these frontmatters Atlas can read, the last if none: each is worked out only when asked for. */
+function firstThatFits(candidates: Iterable<Record<string, unknown>>): Record<string, unknown> {
+  let last: Record<string, unknown> = {}
+  for (const frontmatter of candidates) {
+    last = frontmatter
+    if (serialiseNote({ frontmatter, body: '' }).length <= PROPERTIES_LIMIT) break
+  }
+  return last
+}
+
+/** Whether a note is marked and on a template that reads the lists: any but our own. */
+function hasListTemplate(markdown: string): boolean {
+  if (!markdown.includes(MIRROR_MARK_KEY)) return false
+  const { frontmatter } = parseNote(markdown)
+  const template = frontmatter[ATLAS_TEMPLATE_KEY]
+  return frontmatter[MIRROR_MARK_KEY] === true && typeof template === 'string' && template.trim() !== VAULT_SHEET_TEMPLATE_ID
+}
+
+/** The lists of a mirrored note that hold somebody's own text, which the mirror leaves alone. */
+export function keptLists(markdown: string): string[] {
+  return hasListTemplate(markdown) ? handWrittenLists(parseNote(markdown).frontmatter) : []
 }
 
 /**
@@ -430,13 +494,57 @@ export function withAtlasMirror(markdown: string, templateId?: string | null, ca
  * `catalogs` names the bag's catalog picks (MYDND-388). Every write of a marked
  * note ends here, the store's own saves included, so this is the one place a
  * host has to hand them over.
+ *
+ * **The spell and feature lists are read before the write** (MYDND-475), off
+ * the note as the transform would leave it, because a transform is synchronous
+ * and the rules notes are not. It is still one file write. The reading makes a
+ * write wait, so writes to one note queue: two clicks must land in the order
+ * they were made. A rules note that cannot be read costs the lists their
+ * refresh and never the write.
+ *
+ * **A counter pressed in Atlas is folded in before the transform** (MYDND-436),
+ * so a slot spent on the card and one spent here a moment later are two spent.
  */
 export function mirroringVault(vault: StateVault, catalogs?: MirrorCatalogs): StateVault {
+  const readLists = catalogs?.lists ? atlasListReader(catalogs.lists) : null
+  const queue = new Map<string, Promise<void>>()
+
+  const listsAfter = async (path: string, transform: (markdown: string) => string): Promise<AtlasLists | null> => {
+    if (!readLists) return null
+    try {
+      const after = transform((await vault.read(path)) ?? '')
+      return hasListTemplate(after) ? await readLists(path, after) : null
+    } catch (err) {
+      // A transform that refuses does so again in the write, where the caller hears it.
+      console.error(`[my-dnd-vault] The Atlas spell and feature lists of ${path} were not refreshed`, err)
+      return null
+    }
+  }
+
+  const write = async (path: string, transform: (markdown: string) => string): Promise<void> => {
+    // Once, outside the transform, which `Vault.process` may run again.
+    const at = new Date().toISOString()
+    const folded = (markdown: string): string => transform(foldAtlasCounters(markdown, md => readSheetFromNote(md, fromYaml), at, path))
+    const lists = await listsAfter(path, folded)
+    await vault.write(path, markdown => withAtlasMirror(folded(markdown), undefined, catalogs, lists))
+  }
+
+  const queued = (path: string, transform: (markdown: string) => string): Promise<void> => {
+    if (!readLists) return write(path, transform)
+    const turn = (queue.get(path) ?? Promise.resolve()).catch(() => undefined).then(() => write(path, transform))
+    queue.set(path, turn)
+    const done = (): void => {
+      if (queue.get(path) === turn) queue.delete(path)
+    }
+    turn.then(done, done)
+    return turn
+  }
+
   return {
     notesIn: folder => vault.notesIn(folder),
     notesUnder: folder => vault.notesUnder(folder),
     read: path => vault.read(path),
-    write: (path, transform) => vault.write(path, markdown => withAtlasMirror(transform(markdown), undefined, catalogs)),
+    write: queued,
     // A move changes no contents, so there is no mirror to refresh (MYDND-384).
     move: (from, to) => vault.move(from, to),
   }

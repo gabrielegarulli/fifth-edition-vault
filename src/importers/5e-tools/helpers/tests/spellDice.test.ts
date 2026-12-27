@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { spellDice } from '../spellDice'
+import { inDiceOrder, spellDice } from '../spellDice'
 
 /**
  * What a higher slot adds to a spell's own roll. The same cases as
@@ -71,10 +71,8 @@ describe('spellDice, the growth of the held dice', () => {
     none('… {@damage 1d6} Piercing damage … take {@damage 2d6} Cold damage.', 'The Cold damage increases by {@damage 1d6} for each spell slot level above 1.')
     // Corrupting Ichor: the later damage. The same die, so only the words tell.
     none('… {@damage 2d8} Necrotic damage … {@damage 1d8} Necrotic damage at the start of each of its turns …', "The damage at the start of the target's next turn increases by {@dice 1d8} for each spell slot level above 1.")
-    // Dark Sacrament: the first tag is a later blessing's 1d4, not the 4d8 that grows.
+    // A die of another size, and no wording that says the 4d8 is the damage.
     none('… roll the dice plus {@dice 4d8} … an extra {@damage 1d4} Radiant damage.', 'The initial damage increases by {@dice 1d8} for each spell slot level above 4.')
-    // Elemental Exhalation: the first tag burns later; the spell's 5d6 is the one that grows.
-    none('… takes {@damage 2d6} Fire damage at the end of its next turn. … takes {@damage 5d6} damage of the chosen type.', 'The damage increases by {@dice 1d6} for each spell slot level above 3.')
     // Hardlight Blaster: Lightning added to Force.
     none('… {@damage 3d6} force damage.', '… you deal an additional {@damage 1d6} lightning damage for each slot level above 1st.')
     // Shadow Blade: a new total at some slots, not a step.
@@ -96,5 +94,74 @@ describe('spellDice, the growth of the held dice', () => {
       entriesHigherLevel: higher('Add {@scaledamage 3d8|2-9|1d8} for each slot level above 2nd.'),
     })
     expect([out.upcast_dice, out.extra_upcast_dice]).toEqual(['1d8', undefined])
+  })
+})
+
+/** MYDND-468: the first `{@damage}` tag is not always the spell's damage. */
+describe('spellDice, which dice are the damage', () => {
+  it("Dark Sacrament: the dice the total is dealt by, not a blessing's rider after them", () => {
+    expect(spellDice({ entries: ["On a hit, roll the {@variantrule Hit Point Dice|XPHB} expended to cast the spell plus {@dice 4d8}. You deal Necrotic damage equal to the roll's total. … you take an extra {@damage 1d4} Radiant damage."], entriesHigherLevel: [{ entries: ['The initial damage increases by {@dice 1d8} for each spell slot level above 4.'] }] })).toEqual({ damage_dice: '4d8', upcast_dice: '1d8' })
+  })
+
+  it("Elemental Exhalation: the cone's dice, not the fire that burns later", () => {
+    expect(spellDice({ entries: ['takes {@damage 2d6} Fire damage at the end of its next turn. … a target takes {@damage 5d6} damage of the chosen type.'], entriesHigherLevel: [{ entries: ['The damage increases by {@dice 1d6} for each spell slot level above 3.'] }] })).toEqual({ damage_dice: '5d6', upcast_dice: '1d6' })
+  })
+
+  it('Ice Claw Prison: the Slash, tagged as plain dice, not the failed escape', () => {
+    expect(spellDice({ entries: ['On a hit, the target takes {@dice 3d8} slashing or cold damage (your choice.) … a failure it takes {@damage 1d8} cold damage.'], entriesHigherLevel: [{ entries: ['the damage of the Slash and Imprison options increases by {@scaledamage 3d8|3-9|1d8} for each spell slot above 3rd.'] }] })).toEqual({ damage_dice: '3d8', upcast_dice: '1d8' })
+  })
+
+  it('Earth Worm: the bite, not what being swallowed does each turn', () => {
+    expect(spellDice({ entries: ['the target takes Piercing damage equal to {@dice 3d8} plus your spellcasting ability modifier. … it takes {@damage 6d6} Bludgeoning damage at the start of each of your turns.'] })).toEqual({ damage_dice: '3d8' })
+  })
+
+  it('Weave Entanglement: hit points regained are no damage', () => {
+    expect(spellDice({ entries: ['The spellcaster regains {@damage 2d10} hit points.'] })).toEqual({})
+  })
+
+  it('Mechamagic: temporary hit points are no damage', () => {
+    expect(spellDice({ entries: ['A creature wearing this armour gains {@damage 1d4} temporary hit points at the start of each of its turns'] })).toEqual({})
+  })
+
+  it("Dead Fog: plain dice that are not the hit's stay out, and a spell with no damage tag gains none", () => {
+    expect(spellDice({ entries: ["… {@damage 3d6} Necrotic damage … the spell's damage increases by {@dice 1d6} … subtracts {@dice 1d4} from all its damage rolls."] })).toEqual({ damage_dice: '3d6' })
+  })
+
+  it('inDiceOrder: the type beside the chosen dice leads, even one the record leaves out', () => {
+    const dark = ["plus {@dice 4d8}. You deal Necrotic damage equal to the roll's total. … an extra {@damage 1d4} Radiant damage."]
+    expect(inDiceOrder(['radiant'], dark)).toEqual(['necrotic', 'radiant'])
+    const worm = ['takes Piercing damage equal to {@dice 3d8} … {@damage 6d6} Bludgeoning damage at the start of each of your turns.']
+    expect(inDiceOrder(['bludgeoning', 'piercing'], worm)).toEqual(['piercing', 'bludgeoning'])
+    expect(inDiceOrder([], dark)).toEqual([])
+  })
+})
+
+/** MYDND-478: a success named first is not the spell's damage where a failure takes its own. */
+describe('spellDice, a save with dice on both sides', () => {
+  it("Curse of Damned Aging: the failure's dice, though the success is named first", () => {
+    expect(spellDice({ entries: ['The target must make a Strength saving throw.', { type: 'entries', name: 'Successful Saving Throw', entries: ['On a successful save, the target takes {@damage 2d10} Necrotic damage and is aware it was targeted by a curse.'] }, { type: 'entries', name: 'Initial Effect', entries: ['On a failed save, the target takes {@damage 6d10} Necrotic damage and is cursed.'] }] })).toEqual({ damage_dice: '6d10' })
+  })
+
+  it('Phantasmal Beauty: a success alone takes damage, so its dice stand', () => {
+    expect(spellDice({ entries: ['On a failed save, the target has the {@condition Charmed|XPHB} condition.', 'On a successful save, it takes {@damage 4d10} Psychic damage and the spell ends.'] })).toEqual({ damage_dice: '4d10' })
+  })
+
+  it('a failure named first keeps its dice', () => {
+    expect(spellDice({ entries: ['On a failed save, the target takes {@damage 3d6} Fire damage. On a successful save, the target takes {@damage 1d6} Fire damage.'] })).toEqual({ damage_dice: '3d6' })
+  })
+})
+
+/** MYDND-490: a spell the book gave no `{@damage}` tag. */
+describe('spellDice, a spell whose only dice are plain', () => {
+  it('Accursed Act: the damage the cursed creature takes, and its growth', () => {
+    expect(spellDice({ entries: ['The target must succeed on a Wisdom saving throw or be cursed for the duration. Until the spell ends, the creature takes Psychic damage equal to {@dice 1d8} plus your spellcasting ability modifier whenever it makes an attack roll or casts a spell.'], entriesHigherLevel: [{ entries: ['The damage increases by {@dice 1d8} for each spell slot level above 1.'] }] })).toEqual({ damage_dice: '1d8', upcast_dice: '1d8' })
+  })
+
+  it("Terraconstruct: what the caster's own strikes can deal is not the spell's", () => {
+    expect(spellDice({ entries: ["You gain {@dice 4d8} {@variantrule Temporary Hit Points|XPHB}. … when you deal damage with an Unarmed Strike, you can deal Bludgeoning damage equal to {@dice 1d10} plus your Strength modifier, instead of the strike's normal damage."], entriesHigherLevel: [{ entries: ['The {@variantrule Temporary Hit Points|XPHB} increase by {@dice 1d8} for each spell slot level above 3.'] }] })).toEqual({})
+  })
+
+  it('reads the type after the dice too, as "takes 1d8 force damage"', () => {
+    expect(spellDice({ entries: ['On a hit, the target takes {@dice 1d8} force damage.'] })).toEqual({ damage_dice: '1d8' })
   })
 })

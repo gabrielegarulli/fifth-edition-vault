@@ -36,6 +36,8 @@ export interface MonsterRow extends CatalogRow {
   /** Numeric CR — `1/4` arrives as 0.25. See `parseCr`. */
   cr: number | null
   creatureType: string | null
+  /** Each of the note's comma-joined `subtype`: `human, wizard` is two (MYDND-471). */
+  subtypes: string[]
   size: string | null
   edition: string | null
   /** Vault-relative path to the token art, straight from frontmatter. */
@@ -95,6 +97,22 @@ export function statblockAc(value: unknown): number | null {
   return m ? Number(m[1]) : null
 }
 
+/**
+ * A fence's `hp` as hit points to track, or null when it states none
+ * (MYDND-473): a positive number, alone or with one note in brackets after it,
+ * `66 (12d8+12)`.
+ *
+ * **"50 Finishing Blow" is not hit points.** A kaiju's are its Chaos Threshold
+ * and its vulnerable areas; the 50 is what it must take in a single turn once
+ * those are gone. A formula (`40 + 10 for each spell level above 4`) needs what
+ * the block does not say, and `10 (Medium or smaller), 20 (Large)` is a choice,
+ * which is why only one note is allowed here and `statblockAc` is not reused.
+ */
+export function statblockHp(value: unknown): number | null {
+  const n = typeof value === 'number' ? value : typeof value === 'string' ? Number(/^\s*(\d+)(?:\s*\([^()]*\))?\s*$/.exec(value)?.[1]) : Number.NaN
+  return Number.isFinite(n) && n > 0 ? n : null
+}
+
 export type MonsterCatalog = Catalog<MonsterRow, StatblockFence> & {
   /** Substring match on name, as `monsters.searchByName`. */
   searchByName(term: string, limit?: number): MonsterRow[]
@@ -125,6 +143,7 @@ export function createMonsters(source: VaultSource, parseYaml: ParseYaml): Monst
         source: str(fm.source),
         cr: parseCr(fm.cr),
         creatureType: str(fm.type),
+        subtypes: strList(fm.subtype).flatMap(s => s.split(',').map(part => part.trim()).filter(Boolean)),
         size: str(fm.size),
         edition: str(fm.edition),
         image: str(fm.image),

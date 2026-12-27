@@ -37,7 +37,7 @@ export {
 export { Markdown } from './ui/Markdown'
 export { MenuButton, type MenuEntry, MenuPanel } from './ui/MenuButton'
 export { type PaneHost, PaneProvider, useGo, useOpenInTab, useRouteLink } from './ui/pane'
-export { requestSearch, useSearchRequest } from './ui/searchRequest'
+export { requestSearch, searchFor, useSearchRequest } from './ui/searchRequest'
 export { SCHOOL_ART, type SchoolIconName } from './ui/schoolIcons.generated'
 export { SettingsOpenerContext, useOpenSettings } from './ui/settingsOpener'
 export { containTab, focusFirstButton, useFocusReturn, usePopup } from './ui/usePopup'

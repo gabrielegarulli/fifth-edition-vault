@@ -4,6 +4,7 @@
  * No helper in this module performs I/O. The returned structures are consumed
  * by the Markdown builder and are intentionally straightforward to test.
  */
+import type { Edition } from './edition'
 import {
   ABILITY_NAMES,
   exportHash,
@@ -44,6 +45,7 @@ export interface FeatMarkdownData {
   name: string
   /** Full source or edition label. */
   source: string
+  edition: Edition
   /** Normalized feat kind. */
   kind: string
   /** Formatted prerequisite text, or an empty string. */

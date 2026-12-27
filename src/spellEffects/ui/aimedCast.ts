@@ -8,6 +8,7 @@ import { fireShots, volleyStaggerMs, volleySummary } from '../model/attack'
 import { chosenCover, saveBehindCover } from '../model/cover'
 import type { spellPull } from '../model/push'
 import { spellAttackKind } from '../model/reaction'
+import { strikeCritFrom, strikeLines } from '../model/spellStrike'
 import type { ReadyAim } from '../obsidian/bridge'
 import type { Aiming, CastOption } from './castOptions'
 import { activeConditionsOf, executeSaveCast } from './conditionCast'
@@ -70,6 +71,7 @@ export function executeAimedCast({
         targetIds: picks,
         spec: condition,
         activeConditions,
+        successConditions: applyingCondition ? condition.onSuccess?.conditions : [],
         saveDc,
         character,
         roll,
@@ -106,7 +108,8 @@ export function executeAimedCast({
       cover: chosenCover(cover, aim.coverOf(id)),
     })),
     damage: damage ? rollParts(damage) : [],
-    attackKind: spellAttackKind(name, range),
+    attackKind: condition?.attack?.kind ?? spellAttackKind(name, range),
+    ...(condition?.attack ? { critFrom: strikeCritFrom(condition.attack, attack.characterLevel) } : {}),
     attack: label => roll(attack.bonus, label, character, modifiers, 'attack', null),
     rollDamage: (formula, label, type) => roll(formula, label, character, undefined, 'damage', type),
     play: (id, miss) => beam(id, miss),
@@ -123,6 +126,7 @@ export function executeAimedCast({
         ? {
             conditions: activeConditions,
             save: condition?.save ? { ability: condition.save, dc: saveDc } : null,
+            onCritical: condition?.onCritical,
           }
         : null,
     saveOf: async (id, ability) => saveBehindCover(await aim.saveOf(id, ability, true), ability, chosenCover(cover, aim.coverOf(id))),
@@ -132,7 +136,10 @@ export function executeAimedCast({
     staggerMs: volleyStaggerMs(),
     wait: ms => new Promise(resolve => window.setTimeout(resolve, ms)),
   })
-    .then(volley => new Notice(volleySummary(name, volley)))
+    .then(volley => {
+      const left = condition?.attack ? strikeLines(condition.attack, { landed: volley.hits + volley.unjudged, missed: volley.misses }, saveDc) : []
+      return new Notice([volleySummary(name, volley), ...left].join('. '))
+    })
     .catch((error: unknown) => new Notice(reported('69SRGA', `${name} stopped partway: check the map, the hit points and the conditions.`, error)))
     .finally(() => setFiring(false))
 }

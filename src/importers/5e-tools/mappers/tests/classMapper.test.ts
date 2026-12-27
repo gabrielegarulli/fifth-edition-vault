@@ -329,4 +329,25 @@ describe('mapClass', () => {
     expect(noteProblems('class', fence1)).toEqual([])
     expect(noteProblems('class', fence2)).toEqual([])
   })
+
+  it('leaves no tag in the fence: table headings and cells, multiclassing, equipment (MYDND-472)', async () => {
+    const note = await mapClass({
+      name: 'Warlock',
+      source: 'HB',
+      hd: { number: 1, faces: 8 },
+      multiclassing: { proficienciesGained: { tools: ["{@item Thieves' Tools|XPHB}"] } },
+      startingEquipment: {
+        defaultData: [{ A: [{ item: '{@item Dagger|XPHB}', quantity: 2 }, '{@item Book|XPHB}', { item: 'rope|xphb' }, { value: 1500 }] }],
+      },
+      classTableGroups: [{
+        colLabels: ['{@filter Invocations|optionalfeatures|feature type=ei}', 'Slot Level', 'Die'],
+        rows: [[1, '{@filter 1st|spells|level=1|class=Warlock}', '{@dice 1d6}']],
+      }],
+    })
+    expect(note.markdown).not.toContain('{@')
+    const data = extractVaultClassFence(note.markdown).data as Record<string, unknown>
+    expect(data.classTableGroups).toEqual([{ colLabels: ['Invocations', 'Slot Level', 'Die'], rows: [[1, '1st', '1d6']] }])
+    expect(data.multiclassing).toEqual({ proficienciesGained: { tools: ["Thieves' Tools"] } })
+    expect(data.startingEquipment).toEqual({ a: [{ item: 'Dagger', quantity: 2 }, { item: 'Book' }, { item: 'rope' }, { value: 15 }] })
+  })
 })

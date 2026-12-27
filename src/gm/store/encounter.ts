@@ -17,7 +17,7 @@ import {
   swapCombatants,
 } from '@vault/derive/initiative.js'
 
-import { endsConcentration } from '../../characterModel'
+import { cannotConcentrate, endsConcentration } from '../../characterModel'
 import {
   extractFence,
   fromYaml,
@@ -352,7 +352,12 @@ export function setCombatantConcentration(
   const next = trimmed === '' ? null : trimmed
   return {
     ...state,
-    combatants: state.combatants.map(c => (c.id === id ? { ...c, concentration: next } : c)),
+    combatants: state.combatants.map(c => {
+      if (c.id !== id) return c
+      // As a PC's vitals refuse it (MYDND-501). Ending it is never refused.
+      if (next !== null && cannotConcentrate(c.conditions, c.maxHp > 0 && c.hp <= 0)) return c
+      return { ...c, concentration: next }
+    }),
   }
 }
 

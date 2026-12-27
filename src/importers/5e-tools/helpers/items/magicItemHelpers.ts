@@ -5,6 +5,7 @@
  * inline-tag cleanup, structured attunement parsing, spell/charge extraction,
  * table normalization, and stable export metadata.
  */
+import type { Edition } from '../edition'
 import { firstNumber, itemExportHash, itemSlug, itemSource, itemTypeCode, itemWeight, stringValue } from '../itemHelpers'
 import { normaliseTable, renderEntries, tableMarkdown } from '../entries'
 import { renderTags } from '../tags'
@@ -37,6 +38,7 @@ export interface MagicItemMarkdownData {
   name: string
   /** Canonical source label. */
   source: string
+  edition: Edition
   /** Human-readable item category. */
   itemType: string
   /** Rarity, including `varies` for item groups. */

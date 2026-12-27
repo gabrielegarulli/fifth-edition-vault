@@ -16,7 +16,22 @@ const NOTES: Record<string, string> = {
     'You launch a lightning bolt toward a target you can see within range. Three bolts then leap from that target to as many as three other targets of your choice, each of which must be within 30 feet of the first target.\n\nEach target makes a Dexterity saving throw, taking 10d8 Lightning damage on a failed save or half as much damage on a successful one.\n\n**Using a Higher-Level Spell Slot.** One additional bolt leaps from the first target to another target for each spell slot level above 6.',
   'spells/hold-person.md':
     'Choose a Humanoid that you can see within range. The target must succeed on a Wisdom saving throw or have the [[Paralyzed]] condition for the duration.\n\n**Using a Higher-Level Spell Slot.** You can target one additional Humanoid for each spell slot level above 2.',
-  'bestiary/goblin.md': '```statblock\nstats: [8, 14, 10, 10, 8, 8]\n```',
+  'spells/mind-cry.md':
+    'You confuse up to three creatures of your choice that you can see within range.\n\nEach target makes a Wisdom saving throw. On a failed save, a target has the [[Stunned]] condition.',
+  // Invented, in a book's words.
+  'spells/dread-shade.md':
+    'You create a shade. When it appears, any enemy that can see it makes a Wisdom saving throw. On a failed save, the creature has the [[Frightened]] condition.\n\nAs a Bonus Action, it breathes in a 60-foot Cone. Each creature in the Cone makes an Intelligence saving throw, taking 6d6 Cold damage on a failed save or half as much damage on a successful one.',
+  'spells/bursting-stone.md':
+    'Make a ranged spell attack against a target you can see within range. On a hit, the target takes 5d10 Bludgeoning damage and explodes in a 5-foot Emanation. Each creature other than the target within the Emanation makes a Dexterity saving throw, taking half as much damage as the target on a failed save.',
+  'spells/storm-step.md':
+    'Choose up to three creatures you can see within range. Make a melee spell attack against each target. On a hit, a target takes 6d10 Force damage.',
+  'spells/frost-shards.md':
+    'You hurl two shards at one target or at several. Make a ranged spell attack for each shard. On a hit, the target takes 3d6 Cold damage. On a Critical Hit, the target has the [[Restrained]] condition.\n\n**Using a Higher-Level Spell Slot.** You create one additional shard for each spell slot level above 3.',
+  'spells/ember-blade.md':
+    'You evoke a blade.\n\nAs a Magic action, you can make a melee spell attack with the blade. On a hit, the target takes 3d6 Fire damage.',
+  'spells/produce-flame.md':
+    'A flame appears in your hand.\n\nUntil the spell ends, you can take a Magic action to hurl fire at a creature. Make a ranged spell attack. On a hit, the target takes 1d8 Fire damage.',
+  'bestiary/goblin.md': '```statblock\nac: 15\nstats: [8, 14, 10, 10, 8, 8]\n```',
 }
 
 /** A square is 140 px and 5 ft. The first five stand within 30 ft of the ogre; the wolf is 35 ft from it. */
@@ -47,7 +62,7 @@ function dice(...script: number[][]) {
       const values = script[formulas.length] ?? [10]
       formulas.push(formula)
       const mod = Number(/([+-]\d+)$/.exec(formula)?.[1] ?? 0)
-      return { total: values.reduce((a, b) => a + b, 0) + mod, rolls: values.map(value => ({ die: formula.includes('d20') ? 'd20' : 'd8', value })) }
+      return { total: values.reduce((a, b) => a + b, 0) + mod, rolls: values.map(value => ({ die: `d${/d(\d+)/.exec(formula)?.[1] ?? '20'}`, value })) }
     },
   }
 }
@@ -56,11 +71,12 @@ const FORTY = [4, 4, 4, 4, 4, 4, 4, 4, 4, 4]
 function cast(name: string, rank: number, rolls: ReturnType<typeof dice>, tokens: Scene = scene(), options: FakeAtlasOptions = {}) {
   const atlas = fakeAtlas(tokens, options)
   const damage = name === 'Chain Lightning'
+  const formula = { 'Chain Lightning': '10d8', 'Dread Shade': '6d6', 'Bursting Stone': '5d10', 'Storm Step': '6d10', 'Frost Shards': '3d6', 'Ember Blade': '3d6', 'Produce Flame': '1d8' }[name]
   const option: CastOption = {
     label: `Cast at ${rank}`,
     detail: '1 left',
     cost: { slot: { rank, max: 1 }, concentration: null },
-    roll: damage ? { kind: 'damage', formula: '10d8', damageType: 'lightning' } : null,
+    roll: formula ? { kind: 'damage', formula, damageType: damage ? 'lightning' : 'cold' } : null,
     rank,
   }
   const events = { on: () => ({}), offref: () => {} }
@@ -88,10 +104,11 @@ function cast(name: string, rank: number, rolls: ReturnType<typeof dice>, tokens
           busy={false}
           onCast={onCast}
           character={CASTER}
-          range={damage ? '150 feet' : '60 feet'}
+          range={damage ? '150 feet' : name === 'Produce Flame' ? 'self' : '60 feet'}
           spellPath={`spells/${name.toLowerCase().replace(' ', '-')}.md`}
-          damageTypes={damage ? ['lightning'] : []}
+          damageTypes={damage ? ['lightning'] : name === 'Produce Flame' ? ['fire'] : []}
           saveDc={15}
+          attack={{ bonus: 7, characterLevel: 9 }}
         />
       </RollProvider>
     </ObsidianProvider>,
@@ -185,6 +202,19 @@ describe('one cast at several targets, each with its own save (MYDND-419)', () =
     expect(hp(atlas)).toEqual({ ogre: 20, bat: 20, wolf: 60 })
   })
 
+  it('asks for the three a note says it has, however far apart, and stuns the ones that fail (MYDND-445)', async () => {
+    // d20-1 against DC 15: fail, succeed, fail.
+    const { atlas, onCast, menu } = cast('Mind Cry', 8, dice([3], [18], [4]))
+    const list = await menu()
+    expect(list.textContent).toContain('Target 1 of 3')
+    fireEvent.click(row(list, /Ogre/))
+    fireEvent.click(row(list, /^Wolf/))
+    expect(onCast).not.toHaveBeenCalled()
+    fireEvent.click(row(list, /^Bat/))
+    await summary('Mind Cry (DC 15 WIS)')
+    expect(['ogre', 'wolf', 'bat', 'cat'].map(id => atlas.tokens[id].conditions ?? [])).toEqual([['dnd5e-stunned'], [], ['dnd5e-stunned'], []])
+  })
+
   it('has one more bolt for each slot level', async () => {
     const { menu } = cast('Chain Lightning', 8, dice())
     expect((await menu()).textContent).toContain('Target 1 of 6')
@@ -254,5 +284,103 @@ describe('one cast at several targets, each with its own save (MYDND-419)', () =
     fireEvent.click(row(list, /Ogre/))
     await summary('Hold Person (DC 15 WIS)')
     expect(atlas.tokens.ogre.conditions).toEqual(['dnd5e-paralyzed'])
+  })
+})
+
+describe('a cast whose note names an area that is not its own (MYDND-447)', () => {
+  it('asks who sees the shade, as many as the player says, and rolls none of its breath', async () => {
+    // d20-1 against DC 15: fail, succeed.
+    const rolls = dice([3], [18])
+    const { atlas, menu } = cast('Dread Shade', 8, rolls, { ...scene(), yak: foe('Yak', 14) })
+    const list = await menu()
+    expect(list.textContent).toContain('Target 1 of 7')
+    // The spell's 60 ft are the shade's, not theirs.
+    expect(row(list, /Yak/).textContent).toContain('70 ft')
+    expect(list.textContent).not.toContain('out of range')
+    fireEvent.click(row(list, /Ogre/))
+    fireEvent.click(row(list, /^Bat/))
+    fireEvent.click(row(list, /Cast at these 2/))
+    const said = await summary('Dread Shade (DC 15 WIS)')
+    expect(said).toContain('Its 6d6 damage comes later.')
+    expect(rolls.formulas).toEqual(['1d20-1', '1d20-1'])
+    expect(atlas.tokens.ogre.conditions).toEqual(['dnd5e-frightened'])
+    expect(atlas.tokens.bat.conditions).toBeUndefined()
+    expect(hp(atlas)).toMatchObject({ ogre: 60, bat: 60 })
+  })
+
+  it('rolls to hit with a stone that bursts, hurts its target, and says the burst', async () => {
+    const rolls = dice([12], [4, 4, 4, 4, 4])
+    const { atlas, onCast, menu } = cast('Bursting Stone', 3, rolls)
+    fireEvent.click(row(await menu(), /Ogre/))
+    const said = await summary('Bursting Stone: hit')
+    expect(rolls.formulas).toEqual(['1d20+7', '5d10'])
+    expect(hp(atlas)).toMatchObject({ ogre: 40, elk: 60 })
+    expect(said).toContain('each other creature within 5 ft of the target makes a DC 15 DEX save')
+    expect(onCast).toHaveBeenCalledTimes(1)
+  })
+
+  it('says no burst, and deals nothing, on a miss', async () => {
+    const rolls = dice([2])
+    const { atlas, menu } = cast('Bursting Stone', 3, rolls)
+    fireEvent.click(row(await menu(), /Ogre/))
+    const said = await summary('Bursting Stone: missed')
+    expect(said).not.toContain('bursts')
+    expect(rolls.formulas).toEqual(['1d20+7'])
+    expect(hp(atlas).ogre).toBe(60)
+  })
+})
+
+describe('attacks read from the note (MYDND-479)', () => {
+  it('asks each target once, and may stop with fewer than "up to"', async () => {
+    // A hit on the ogre (AC 15), a miss on the bat.
+    const rolls = dice([12], [3, 3, 3, 3, 3, 3], [2])
+    const { atlas, menu } = cast('Storm Step', 5, rolls)
+    const list = await menu()
+    expect(list.textContent).toContain('Attack 1 of 3')
+    expect(within(list).queryByRole('button', { name: /Cast at/ })).toBeNull()
+    fireEvent.click(row(list, /Ogre/))
+    expect(row(list, /^Ogre/).textContent).toContain('already a target')
+    // Nor all the rest at the one already chosen.
+    expect(within(list).queryByRole('button', { name: /The other/ })).toBeNull()
+    fireEvent.click(row(list, /^Bat/))
+    fireEvent.click(row(list, /Cast at these 2/))
+    await summary('Storm Step: 1 of 2 hit')
+    expect(rolls.formulas).toEqual(['1d20+7', '6d10', '1d20+7'])
+    expect(hp(atlas)).toMatchObject({ ogre: 42, bat: 60, cat: 60 })
+  })
+
+  it('has one more with a higher slot, all of which one token may take, and a condition on the critical alone', async () => {
+    const rolls = dice([20], [2, 2, 2, 2, 2, 2], [12], [2, 2, 2], [2])
+    const { atlas, menu } = cast('Frost Shards', 4, rolls)
+    const list = await menu()
+    expect(list.textContent).toContain('Attack 1 of 3')
+    expect(list.textContent).toContain('Apply Restrained on a critical hit')
+    fireEvent.click(row(list, /Ogre/))
+    // Not "up to": every shard is thrown.
+    expect(within(list).queryByRole('button', { name: /^Cast at/ })).toBeNull()
+    fireEvent.click(row(list, /^Bat/))
+    fireEvent.click(row(list, /^Bat/))
+    await summary('Frost Shards: 2 of 3 hit')
+    expect(rolls.formulas).toEqual(['1d20+7', '6d6', '1d20+7', '3d6', '1d20+7'])
+    await waitFor(() => expect(atlas.tokens.ogre.conditions).toEqual(['dnd5e-restrained']))
+    expect(atlas.tokens.bat.conditions).toBeUndefined()
+    expect(hp(atlas)).toMatchObject({ ogre: 48, bat: 54 })
+  })
+
+  it('does not attack with a blade whose attack is a later action', async () => {
+    const rolls = dice([4, 4, 4])
+    const { atlas, onCast } = cast('Ember Blade', 2, rolls)
+    await waitFor(() => expect(rolls.formulas).toEqual(['3d6']))
+    expect(onCast).toHaveBeenCalledTimes(1)
+    expect(hp(atlas)).toMatchObject({ ogre: 60 })
+  })
+
+  it('asks who a table spell cast on yourself is at, where the map draws its own animation', async () => {
+    const rolls = dice([12], [5])
+    const { atlas, menu } = cast('Produce Flame', 0, rolls, scene(), { pixi: true })
+    fireEvent.click(row(await menu(), /Ogre/))
+    await summary('Produce Flame: hit')
+    expect(rolls.formulas).toEqual(['1d20+7', '1d8'])
+    expect(hp(atlas).ogre).toBe(55)
   })
 })

@@ -24,8 +24,8 @@ import { SourcePicker } from './SourcePicker'
  */
 export default function BackgroundsPage() {
   const compendium = useCompendium()
-  const rows = useCatalogRows(() => compendium.backgrounds.list())
-  const hidden = useCatalogRows(() => compendium.backgrounds.hidden())
+  const rows = useCatalogRows(() => compendium.backgrounds.list(), compendium.backgrounds)
+  const hidden = useCatalogRows(() => compendium.backgrounds.hidden(), compendium.backgrounds)
 
   const sourceOptions = countValues(rows, r => r.source)
   const sources = useSourceFacet(sourceOptions)

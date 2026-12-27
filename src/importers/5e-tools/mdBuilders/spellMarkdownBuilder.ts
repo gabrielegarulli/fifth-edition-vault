@@ -1,6 +1,7 @@
 /**
  * Builds the YAML frontmatter and readable body for an imported spell.
  */
+import type { Edition } from '../helpers/edition'
 import type { SpellDice } from '../helpers/spellDice'
 import { buildFrontmatter, buildHeading, renderEntityNote } from './baseMarkdownBuilder'
 
@@ -14,6 +15,7 @@ export interface SpellMarkdownData {
   alias: string
   /** Canonical source label. */
   source: string
+  edition: Edition
   /** Spell level. */
   level: number
   /** Full school name. */
@@ -58,6 +60,7 @@ export async function buildSpellMarkdown(data: SpellMarkdownData): Promise<strin
     buildFrontmatter({
       title: data.name,
       source: data.source,
+      edition: data.edition,
       extra: {
         level: data.level,
         school: data.school,

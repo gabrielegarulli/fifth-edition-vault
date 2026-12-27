@@ -24,7 +24,9 @@ const setup = () => {
   const inv = createInventory(vault)
   /** Each row of the receiving bag: how many, and the quirks on it. */
   const rows = () => extractInventoryFromNote(vault.files.get(TO)!).items.map(i => [i.quantity, (i.quirks ?? []).map(q => q.slug)])
-  return { inv, rows }
+  /** Each row's creature type, and how many. */
+  const parts = () => extractInventoryFromNote(vault.files.get(TO)!).items.map(i => [i.creature_type, i.quantity])
+  return { inv, rows, parts }
 }
 
 const add = ({ inv }: Setup, input: AddItemInput): Promise<InventoryItem> => inv.addToInventory(TO, input)
@@ -92,6 +94,18 @@ describe.each([
     await add(s, { ...DAGGER, custom_name: 'Sting' })
     await arrive(s, { ...DAGGER, custom_name: 'Sting' })
     expect(s.rows()).toEqual([[1, []], [2, []]])
+  })
+
+  // MYDND-452: a dragon's Heart is not a beast's, and one of no known type is neither.
+  it('that is a part joins only the same creature type', async () => {
+    const heart = (type?: string): AddItemInput => ({ component_id: 'Heart', name: 'Heart', creature_type: type })
+    const s = setup()
+    await add(s, heart('beast'))
+    await add(s, heart())
+    await arrive(s, heart('dragon'))
+    await arrive(s, heart('Dragon '))
+    await arrive(s, heart())
+    expect(s.parts()).toEqual([['beast', 1], [undefined, 2], ['dragon', 2]])
   })
 
   it.each([

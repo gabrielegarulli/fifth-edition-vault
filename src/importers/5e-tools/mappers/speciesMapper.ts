@@ -5,6 +5,7 @@
  * ability score bonuses. That field is intentionally **not read** here — the
  * 2024 rules moved ability scores to backgrounds.
  */
+import { editionOf } from '../helpers/edition'
 import type { FiveEToolsRecord, MappedNote } from '../types'
 import { buildSpeciesMarkdown } from '../mdBuilders/speciesMarkdownBuilder'
 import {
@@ -42,6 +43,7 @@ export async function mapSpecies(record: FiveEToolsRecord, options: { subraces?:
     markdown: await buildSpeciesMarkdown({
       name: record.name,
       source,
+      edition: editionOf(record),
       sizeCodes,
       size: sizeLabel(sizeCodes),
       speed: speedLabel(record.speed),

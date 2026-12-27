@@ -84,8 +84,8 @@ corrected notes.
 **Your edits are kept.** Every note the plugin writes carries an `export_hash`
 property, a fingerprint of its text. When you install again, a note whose text
 you have changed is left exactly as it is, and so is any note of your own at
-the same path. Only notes you haven't touched are updated. Nothing is ever
-deleted.
+the same path. In the notes that are updated, a property you changed, added or
+removed stays as you left it. Nothing is ever deleted.
 
 ## Choosing where the notes go
 

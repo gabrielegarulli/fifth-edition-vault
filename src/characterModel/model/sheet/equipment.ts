@@ -44,6 +44,8 @@ export interface ItemDataSource {
    * resolved notes instead of re-scanning every folder per equipped item.
    */
   snapshot?(): ItemDataSource
+  /** Whether a change at this path can change what either catalog answers (MYDND-465). */
+  watchesPath?(path: string): boolean
 }
 
 /**
@@ -183,6 +185,7 @@ export function itemDataSource(content: { items: ItemCatalog; magicItems: MagicI
       item,
       magicItem,
       snapshot: () => (indexed ? source : build(true)),
+      watchesPath: path => (content.items.watchesPath?.(path) ?? true) || (content.magicItems.watchesPath?.(path) ?? true),
     }
     return source
   }

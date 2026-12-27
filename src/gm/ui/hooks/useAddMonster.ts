@@ -7,6 +7,7 @@ import {
   scaledMonsterName,
   scaleStatblock,
   statblockAc,
+  statblockHp,
   type MonsterRow,
 } from '../../../compendium'
 import { addToEncounter, type EncounterState } from '../../store/encounter'
@@ -53,7 +54,8 @@ export function useAddMonster(update: (transform: (s: EncounterState) => Encount
           : baseFence
       const displayName = canScale && isScalableCr(scaledCr) ? scaledMonsterName(m.name, scaledCr) : m.name
       const storedCr = canScale && isScalableCr(scaledCr) ? scaledCr : null
-      const hp = Number(fence?.hp)
+      // 0 of 0 is the row's "no HP tracked".
+      const hp = statblockHp(fence?.hp) ?? 0
       const { mod, mode } = monsterInitiative(fence)
       const dexMod = mod ?? 0
       const initiative = await rollInitiative({ name: displayName, modifier: dexMod, notePath: m.path, mode, surprised })
@@ -69,8 +71,8 @@ export function useAddMonster(update: (transform: (s: EncounterState) => Encount
             // which a 0 would be indistinguishable from.
             initiative,
             surprised,
-            hp: Number.isFinite(hp) ? hp : 0,
-            maxHp: Number.isFinite(hp) ? hp : 0,
+            hp,
+            maxHp: hp,
             ac: statblockAc(fence?.ac),
           },
         ]),

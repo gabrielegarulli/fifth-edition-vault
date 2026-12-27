@@ -19,6 +19,7 @@ export async function buildOptionalFeatureMarkdown(data: OptionalFeatureMarkdown
     buildFrontmatter({
       title: data.name,
       source: data.source,
+      edition: data.edition,
       extra: {
         type: 'optional-feature',
         kind,

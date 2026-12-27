@@ -4,7 +4,8 @@ import { createInventory } from './inventory'
 import { fromYaml, type StateVault } from '../../platform'
 import { createVitals } from './vitals'
 import { DEFAULT_CAMPAIGN_RULES } from '../../campaign'
-import { type InventoryCatalogs, prepareOverlay, readSheetFromNote, type SheetRules } from '../../characterModel'
+import type { Compendium } from '../../compendium'
+import { type InventoryCatalogs, itemDataSource, prepareOverlay, readSheetFromNote, type SheetRules } from '../../characterModel'
 
 /**
  * What the stores read about items: the names the Atlas mirror writes
@@ -15,6 +16,16 @@ import { type InventoryCatalogs, prepareOverlay, readSheetFromNote, type SheetRu
  * that writes either gives it.
  */
 export type StoreCatalogs = MirrorCatalogs & Pick<InventoryCatalogs, 'source'>
+
+/**
+ * All of it, off a compendium. Every host that builds the stores goes through
+ * here: one that named its catalogs by hand left out whatever was added next,
+ * with nothing to say so.
+ */
+export function storeCatalogsOf(compendium: Compendium) {
+  const { items, magicItems } = compendium
+  return { items, magicItems, source: itemDataSource({ items, magicItems }), lists: compendium } satisfies StoreCatalogs
+}
 
 /**
  * The three stores that write a character note: the sheet, the inventory and
@@ -54,6 +65,11 @@ export function createCharacterStores(
       undefined,
       markdown => prepareOverlay(markdown, itemCatalogs?.source, undefined, campaignRules?.() ?? DEFAULT_CAMPAIGN_RULES),
     ),
+    /**
+     * Take in the counters pressed in Atlas (MYDND-436): a write that changes
+     * nothing of its own, so the fold and the mirror run over the note as it is.
+     */
+    foldAtlasCounters: (path: string): Promise<void> => characterVault.write(path, markdown => markdown),
   }
 }
 

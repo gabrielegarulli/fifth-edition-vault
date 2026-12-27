@@ -2,7 +2,7 @@ import { readSheetWithReason, type SheetProblem } from './ddb/charsheet'
 import type { Sheet } from './sheet/sheet'
 import { extractVitalsFromNote, type Vitals } from './vitals'
 import { applyVitalsToSheet } from './vitalsProjection'
-import { reasonOf, reported, str, type ParseYaml, type VaultSource } from '../../platform'
+import { reasonOf, reported, str, touchesFolder, type ParseYaml, type VaultSource } from '../../platform'
 import { DEFAULT_DDB_SETTINGS } from './ddb/settings'
 import type { ItemDataSource } from './sheet/equipment'
 import type { SheetRules } from './sheet/wornFeatures'
@@ -82,6 +82,13 @@ export interface Roster {
    * of the party (MYDND-339). Null when no character note sits at `path`.
    */
   entry?(path: string): Promise<RosterEntry | null>
+  /**
+   * Whether a change at this path can change an entry (MYDND-465): a note in the
+   * character folder, an item or magic item somebody may wear, or a note the
+   * campaign's worn features read. **The campaign's own note is not here**: the
+   * roster is handed its rules, never its folder, so the hooks add it.
+   */
+  watchesPath?(path: string): boolean
 }
 
 /**
@@ -166,6 +173,13 @@ export function createCharacters(
 
   return {
     list,
+
+    watchesPath: path => {
+      if (touchesFolder(folder(), path)) return true
+      if (items && (items.watchesPath?.(path) ?? true)) return true
+      const worn = campaignRules().wornFeatures
+      return worn ? (worn.watchesPath?.(path) ?? true) : false
+    },
 
     entry: async (path: string) => {
       const note = notes().find(n => n.path === path)

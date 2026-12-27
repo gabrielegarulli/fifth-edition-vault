@@ -41,6 +41,8 @@ export type WornFeatureResolver = (worn: readonly EquippedRow[], opts: ItemBenef
 export interface WornFeatureSource {
   /** One character's features, read once. `null` when it has none. */
   load(json: VaultCharacterJson): Promise<WornFeatureResolver | null>
+  /** Whether a change at this path can change what `load` reads. Without it, any may (MYDND-465). */
+  watchesPath?(path: string): boolean
 }
 
 /** The campaign's rules as the sheet reads them, and the features they turn on. */

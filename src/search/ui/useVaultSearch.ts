@@ -3,8 +3,9 @@
 
 import { useCallback, useEffect, useMemo, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
 
+import { CATALOG_KEYS } from '../../compendium'
 import { useCompendium } from '../../compendium/host'
-import { useCharacters } from '../../characters/host'
+import { useRoster } from '../../characters/host'
 import { useEncounterPresets, useSessions } from '../../gm/host'
 import { DESTINATIONS } from '../../platform'
 import { useVaultGeneration } from '../../platform/host'
@@ -33,6 +34,7 @@ import {
 import { useSearchExtension } from './extension'
 import { useAppliedByIndex } from './useAppliedBy'
 import { useFeatures } from './useFeatures'
+import { changesCatalogs } from './vaultIndex'
 
 const NO_ENTRIES: SearchEntry[] = []
 
@@ -63,16 +65,19 @@ export const SEARCH_DELAY_MS = 200
 /**
  * Everything the search finds. **`enabled` false reads nothing**: the bar is
  * on every page, and the roster reads a file per character, so the entries
- * are gathered only once a query is typed, and again only when the vault
- * changes while one is.
+ * are gathered only once a query is typed.
+ *
+ * **Each half is gathered again only for a note it reads** (MYDND-465): the
+ * rules for a catalog's, the characters for the roster's own (`useRoster`'s
+ * rule). It was both for any change, `log/` included, so every roll at the
+ * table read all 21 characters and all 7,000 rows again under an open query.
  */
 export function useSearchEntries(enabled: boolean, builderKinds: readonly string[]): Found {
   const compendium = useCompendium()
-  const { roster } = useCharacters()
   const { sessions } = useSessions()
   const { presets } = useEncounterPresets(enabled)
   const extension = useSearchExtension()
-  const generation = useVaultGeneration({ match: () => enabled })
+  const generation = useVaultGeneration({ match: path => enabled && changesCatalogs(compendium, CATALOG_KEYS, path) })
 
   const rules = useMemo(
     () => {
@@ -85,22 +90,9 @@ export function useSearchEntries(enabled: boolean, builderKinds: readonly string
     [enabled, compendium, extension, generation],
   )
 
-  const [characters, setCharacters] = useState<{ key: number; value: SearchEntry[] } | null>(null)
-  useEffect(() => {
-    if (!enabled) return
-    let cancelled = false
-    async function run() {
-      const value = characterEntries(await roster.entries())
-      if (!cancelled) setCharacters({ key: generation, value })
-    }
-    void run()
-    return () => {
-      cancelled = true
-    }
-  }, [enabled, roster, generation])
-
+  const { entries: party } = useRoster(enabled)
+  const people = useMemo(() => characterEntries(party), [party])
   const features = useFeatures(enabled, generation)
-  const people = characters?.value ?? NO_ENTRIES
   return useMemo(
     () =>
       enabled

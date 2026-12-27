@@ -4,6 +4,7 @@
  * No helper in this module performs I/O. The returned structures are consumed
  * by the Markdown builder and are intentionally straightforward to test.
  */
+import type { Edition } from './edition'
 import {
   isUnknownArray,
   slug,
@@ -61,6 +62,7 @@ export interface SpeciesSpellcastingData {
 export interface SpeciesMarkdownData {
   name: string
   source: string
+  edition: Edition
   size: string
   speed: string
   creatureType: string | null

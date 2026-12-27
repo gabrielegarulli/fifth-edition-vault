@@ -1,11 +1,12 @@
 // The SRD seeder: which notes to write, keep or update, by the `export_hash`
-// stamp each one carries, and the art an update carries over.
+// stamp each one carries, and the properties and art an update carries over.
 import { parse } from 'yaml'
 
 import {
   isRuleFolderKey,
   normaliseFolder,
   resolveRuleFolder,
+  serialiseNote,
   type NoteFoldersSettings,
   type RuleFolderKey,
 } from '../../../platform'
@@ -26,17 +27,22 @@ import { withStatblockImage } from '../../model/statblockArt'
  *
  * **A note the user edited is never overwritten.** Every exported note carries
  * `export_hash`, the hash of its body: the contract of the dnd-rules-engine's
- * `scripts/lib/noteGuard.ts`, ported to the Web Crypto API. Only the body is
- * guarded, as there: Obsidian's Properties UI rewrites frontmatter just by
- * having the vault open.
+ * `scripts/lib/noteGuard.ts`, ported to the Web Crypto API. The stamp guards
+ * only the body, as there: Obsidian's Properties UI rewrites frontmatter just
+ * by having the vault open.
+ *
+ * **The properties are decided one by one** (MYDND-476), because no stamp says
+ * who changed one. The pack carries what each earlier release shipped
+ * (`ShippedProperties`): a value a release shipped is ours, and takes the
+ * pack's; any other is the person's, and is kept.
  *
  * | at the target path                           | outcome     |
  * | -------------------------------------------- | ----------- |
  * | nothing                                      | `created`   |
  * | a note with no `export_hash`: a person's     | `preserved` |
  * | a body that no longer matches its own stamp  | `preserved` |
- * | the same body as the pack's                  | `unchanged`, not touched |
- * | an unedited note with an older body          | `updated`, frontmatter and all but its `image:` (MYDND-442) |
+ * | the same body, and no property to update     | `unchanged`, not touched |
+ * | an unedited note with an older body, or a property an earlier release shipped | `updated`, keeping the person's properties and its art (MYDND-442) |
  *
  * A base carries no stamp, so a base is written only where there is none, or
  * left as it is: `unchanged` when it already says what the pack says,
@@ -50,10 +56,17 @@ export interface SrdFile {
   text: string
 }
 
-/** What `scripts/srd-pack.mjs` packs: every note, and one base per folder. */
+/**
+ * What earlier releases shipped for one note's properties, where the pack's
+ * differs: the values each had, and whether one shipped the note without it.
+ */
+export type ShippedProperties = Record<string, { values: unknown[]; absent?: boolean }>
+
+/** What `scripts/srd-pack.mjs` packs: every note, one base per folder, and the older properties by `folder/name.md`. */
 export interface SrdArchive {
   notes: SrdFile[]
   bases: SrdFile[]
+  shipped: Record<string, ShippedProperties>
 }
 
 export interface SeedReport {
@@ -69,6 +82,8 @@ export interface PlannedFile {
   path: string
   text: string
   kind: 'note' | 'base'
+  /** A note's older properties; none for one whose properties never changed. */
+  shipped?: ShippedProperties
 }
 
 // ---------------------------------------------------------------------------
@@ -97,9 +112,21 @@ export async function inflateSrdArchive(base64: string): Promise<SrdArchive> {
       return { folder: file.folder, name: file.name, text: file.text }
     })
   }
+  const shipped = (value: unknown): SrdArchive['shipped'] => {
+    const wrong = () => new Error('The SRD archive is not the shape this plugin packs.')
+    if (!isMapping(value)) throw wrong()
+    for (const properties of Object.values(value)) {
+      if (!isMapping(properties)) throw wrong()
+      for (const was of Object.values(properties)) if (!isMapping(was) || !Array.isArray(was.values)) throw wrong()
+    }
+    return value as SrdArchive['shipped']
+  }
   const archive = parsed as Partial<SrdArchive> | null
-  return { notes: files(archive?.notes), bases: files(archive?.bases) }
+  return { notes: files(archive?.notes), bases: files(archive?.bases), shipped: shipped(archive?.shipped) }
 }
+
+const isMapping = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 // ---------------------------------------------------------------------------
 // The stamp — noteGuard.ts's, to the byte
@@ -128,7 +155,7 @@ function fieldsOf(yaml: string | null): Record<string, unknown> | null {
   if (yaml === null) return null
   try {
     const value: unknown = parse(yaml)
-    return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null
+    return isMapping(value) ? value : null
   } catch {
     return null
   }
@@ -186,7 +213,12 @@ export async function planSrdNotes(archive: SrdArchive, folders: NoteFoldersSett
     if (rewriteClassLinks && text.includes('[[classes/')) {
       text = await restamp(text.replace(CLASS_LINK, () => `[[${classes}/`))
     }
-    out.push({ path: `${resolveRuleFolder(note.folder, folders)}/${note.name}`, text, kind: 'note' })
+    out.push({
+      path: `${resolveRuleFolder(note.folder, folders)}/${note.name}`,
+      text,
+      kind: 'note',
+      shipped: archive.shipped[`${note.folder}/${note.name}`],
+    })
   }
 
   const root = normaliseFolder(folders.rulesRoot)
@@ -215,8 +247,9 @@ export async function decideSrdWrite(existing: string | null, file: PlannedFile)
 /**
  * What writing a stamped note over what is at its path would do, by the table
  * above: `created` over nothing, `preserved` over a note with no stamp or an
- * edited body, `unchanged` when the bodies agree, `updated` otherwise. The SRD
- * seed and the 5etools importer (MYDND-294) both decide with it.
+ * edited body, `unchanged` when the bodies agree, `updated` otherwise. It reads
+ * no property but the stamp: the SRD seed decides those after it
+ * (`seededWrite`), and the 5etools importer (MYDND-294) not at all.
  *
  * @param existing The text at the path, or `null` when there is none.
  * @param text The note about to be written.
@@ -234,7 +267,8 @@ export async function decideStampedWrite(existing: string | null, text: string):
  * `decideStampedWrite`, and the text to write: **an update keeps the art the
  * note was given** (MYDND-442). The pack and a book carry none, so without
  * this an update would take the GM's token art out of every monster it
- * reached. The seed and the 5etools importer both write through it.
+ * reached. The 5etools importer writes through it, and the seed through
+ * `seededWrite`, which starts from it.
  *
  * It is decided first without the art, so a note whose body is the pack's is
  * `unchanged` and its other properties are never rewritten for an image; then
@@ -246,6 +280,64 @@ export async function stampedWrite(existing: string | null, text: string): Promi
   const kept = await withArtOf(existing, text)
   return { outcome: await decideStampedWrite(existing, kept), text: kept }
 }
+
+/**
+ * `stampedWrite` with the properties decided too: what the seed writes over a
+ * note, and whether it writes at all (MYDND-476).
+ *
+ * Each property that differs from the pack's is the pack's to change only when
+ * an earlier release shipped the value the note has, or shipped the note
+ * without it. **Any other is the person's and stays**, a property they added
+ * or took out included. That holds when the body is updated as well: before
+ * this, such an update replaced every property but `image:`.
+ *
+ * A note left with nothing of the person's is written as the pack has it, byte
+ * for byte. Otherwise the frontmatter is written again, in the pack's order
+ * with theirs after it.
+ *
+ * @param existing The text at the path, or `null` when there is none.
+ * @param text The pack's note.
+ * @param shipped What earlier releases shipped for this note's properties.
+ * @returns The outcome, and the text to write when it is `created` or `updated`.
+ */
+export async function seededWrite(
+  existing: string | null,
+  text: string,
+  shipped: ShippedProperties = {},
+): Promise<{ outcome: StampedOutcome; text: string }> {
+  const byBody = await stampedWrite(existing, text)
+  if (existing === null || byBody.outcome === 'created' || byBody.outcome === 'preserved') return byBody
+
+  const mine = noteFields(existing) ?? {}
+  const pack = noteFields(byBody.text) ?? {}
+  const next: Record<string, unknown> = {}
+  let updates = false
+  let keeps = false
+  for (const key of new Set([...Object.keys(pack), ...Object.keys(mine)])) {
+    if (key === STAMP_KEY) continue
+    const same = Object.hasOwn(mine, key) === Object.hasOwn(pack, key) && sameValue(mine[key], pack[key])
+    const ours = same || wasShipped(mine, key, shipped)
+    if (!same && ours) updates = true
+    if (!ours) keeps = true
+    const from = ours ? pack : mine
+    if (Object.hasOwn(from, key)) next[key] = from[key]
+  }
+
+  if (byBody.outcome === 'unchanged' && !updates) return byBody
+  if (!keeps) return { outcome: 'updated', text: byBody.text }
+  const { body } = split(byBody.text)
+  return { outcome: 'updated', text: serialiseNote({ frontmatter: { ...next, [STAMP_KEY]: await bodyHash(body) }, body }) }
+}
+
+/** Whether what a note has for `key`, or its lack of it, is what an earlier release shipped. */
+function wasShipped(fields: Record<string, unknown>, key: string, shipped: ShippedProperties): boolean {
+  const was = Object.hasOwn(shipped, key) ? shipped[key] : undefined
+  if (!was) return false
+  return Object.hasOwn(fields, key) ? was.values.some(value => sameValue(value, fields[key])) : was.absent === true
+}
+
+/** Properties as parsed, so Obsidian's re-quoting is no difference. The notes' are scalars and flat lists. */
+const sameValue = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
 
 /** `text` naming the `image:` of `existing`, in its properties and its `statblock` block, and restamped. */
 async function withArtOf(existing: string, text: string): Promise<string> {
@@ -278,7 +370,7 @@ export async function seedSrdNotes(
   for (const [i, file] of plan.entries()) {
     const before = await vault.read(file.path)
     const { outcome, text } = file.kind === 'note'
-      ? await stampedWrite(before, file.text)
+      ? await seededWrite(before, file.text, file.shipped)
       : { outcome: await decideSrdWrite(before, file), text: file.text }
     if (outcome === 'created' || outcome === 'updated') {
       let raced = false

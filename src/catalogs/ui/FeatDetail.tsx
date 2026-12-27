@@ -133,9 +133,9 @@ export function FeatDetail({ feat, onClose }: { feat: FeatRow; onClose: () => vo
 function AddToCharacter({ feat, onCancel }: { feat: FeatRow; onCancel: () => void }) {
   const { saveVaultCharacter } = useCharacters()
   const { entries, loading: rosterLoading, error: rosterError } = useRoster()
-  const generation = useVaultGeneration()
   const characters = entries.filter(e => isLocalId(e.ddbId)).sort((a, b) => a.name.localeCompare(b.name))
   const [path, setPath] = useState('')
+  const generation = useVaultGeneration({ match: changed => changed === path })
   const [busy, setBusy] = useState(false)
   const [added, setAdded] = useState<string | null>(null)
 

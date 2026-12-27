@@ -3,10 +3,11 @@
  *
  * No helper in this module performs I/O.
  */
+import type { Edition } from './edition'
 import type { FiveEToolsRecord } from '../types'
 import { firstNumber, normalizeCasterProgression, slug, stringValue } from './mapperHelpers'
 import { renderEntries } from './entries'
-import { renderTags } from './tags'
+import { renderNestedTags, renderTags } from './tags'
 
 export interface SubclassFeatureRef {
   name: string
@@ -37,6 +38,7 @@ export interface SubclassMarkdownData {
   className: string
   classSource: string
   source: string
+  edition: Edition
   subclassTitle: string
   data: Record<string, unknown>
   features: NormalizedSubclassFeature[]
@@ -186,6 +188,17 @@ export function cleanSubclassTags(value: string, linkConditions = false): string
 }
 
 /**
+ * A class or subclass record with the tags in every string rendered to plain
+ * text, however deep: table headings and cells, `multiclassing`, equipment
+ * (MYDND-472). Run on the record rather than on the finished fence, because
+ * the normalizers cut a string at its first `|` and would leave half a tag.
+ * A string with no tag is returned as it is.
+ */
+export function renderRecordTags(record: FiveEToolsRecord): FiveEToolsRecord {
+  return renderNestedTags(record) as FiveEToolsRecord
+}
+
+/**
  * Renders a feature's `entries` through the shared renderer.
  */
 export function renderSubclassEntries(entries: unknown, linkConditions = false): string {
@@ -229,9 +242,10 @@ export function extractPreparedSpellTable(additionalSpells: unknown): PreparedSp
 /**
  * Extracts structured `vault-subclass` fence `data` fields from a 5etools subclass record,
  * preserving spellcasting progression, `additionalSpells` (including Monk `Ki` / `Focus Point`
- * resource grants), and `subclassFeatures` references.
+ * resource grants), and `subclassFeatures` references. Holds no `{@…}` markup.
  */
-export function buildSubclassData(subclass: FiveEToolsRecord): Record<string, unknown> {
+export function buildSubclassData(record: FiveEToolsRecord): Record<string, unknown> {
+  const subclass = renderRecordTags(record)
   const data: Record<string, unknown> = {}
   const keys = [
     'casterProgression',

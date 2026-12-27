@@ -8,6 +8,7 @@ import { copperLabel, kindLabel, kindOf, kindShelf, shelfOf } from '../../compen
 import { useCompendium } from '../../compendium/host'
 import type { ItemRow, MagicItemRow } from '../../compendium'
 import {
+  ReadFailed,
   useElementWidth,
   useCatalogRows,
   useVaultGeneration,
@@ -83,10 +84,9 @@ export default function GmShopPage() {
   const { shop: shopStore } = useGmStores()
   const { activity, activeCampaignId } = useCampaignHost()
   const economy = useMagicEconomy()
-  const { entries } = useRoster()
-  const generation = useVaultGeneration()
-  const items = useCatalogRows(() => compendium.items.list())
-  const magicItems = useCatalogRows(() => compendium.magicItems.list())
+  const { entries, loading: rosterLoading, error: rosterError } = useRoster()
+  const items = useCatalogRows(() => compendium.items.list(), compendium.items)
+  const magicItems = useCatalogRows(() => compendium.magicItems.list(), compendium.magicItems)
   const [paneRef, width] = useElementWidth<HTMLDivElement>()
   const narrow = width > 0 && width < WIDE_WIDTH
 
@@ -102,6 +102,8 @@ export default function GmShopPage() {
   // The first character, until the GM picks one. A shop with nobody at the
   // counter is a page that cannot do anything.
   const active = characterPath ?? entries[0]?.path ?? null
+  // The purse is in this note, so no other change reads it again (MYDND-465).
+  const generation = useVaultGeneration({ match: path => path === active })
   const key = `${active ?? ''}:${generation}`
   const who = entries.find(e => e.path === active) ?? null
 
@@ -512,10 +514,11 @@ export default function GmShopPage() {
     <ShopCustomLine form={customForm} onForm={setCustomForm} disabled={busy || !active} onAdd={addCustomLine} />
   )
 
-  const nobody =
-    entries.length === 0 ? (
-      <p className="bst-note bst-note--warn">No characters in this vault — there is nobody to buy or sell anything.</p>
-    ) : null
+  const nobody = rosterError ? (
+    <ReadFailed error={rosterError} canvas />
+  ) : !rosterLoading && entries.length === 0 ? (
+    <p className="bst-note bst-note--warn">No characters in this vault — there is nobody to buy or sell anything.</p>
+  ) : null
 
   if (narrow) {
     return (
@@ -584,7 +587,7 @@ export default function GmShopPage() {
         <section aria-label={`${who?.name ?? 'The'} pack`} className="bst-sh-col">
           <div className="bst-sh-head">
             <h2 className="bst-sh-h">{who ? `${who.name}’s pack` : 'The pack'}</h2>
-            <span className="bst-note">sells at half the shelf price, quirks included</span>
+            <span className="bst-note">sells at half the shelf price; gems, art and trade goods at full price</span>
           </div>
           <div className="my-dnd-vault__scroll bst-sh-scroll">{packList}</div>
         </section>

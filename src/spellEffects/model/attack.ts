@@ -43,9 +43,8 @@ const ATTACK_SPELLS: Record<string, (rank: number, characterLevel: number) => nu
   rayoffrost: ONE,
   guidingbolt: ONE,
   witchbolt: ONE,
-  // Since MYDND-319 any spell can be given an effect, so the single-attack
-  // spells a player is likely to pick are here too. Still a table: the prose
-  // says "make a ranged spell attack" in a dozen ways.
+  // Single attacks a player is likely to pick (MYDND-319). A spell that is not
+  // here is read from its note since MYDND-479 (`parseSpellStrike`): add no more.
   chilltouch: ONE,
   produceflame: ONE,
   shockinggrasp: ONE,
@@ -504,7 +503,8 @@ export async function fireShots({
   // PC receives at most one `vault-vitals` write for the volley (ADR 0003).
   if (condition && condition.conditions.length > 0 && inflict) {
     const toInflict = new Map<string, { label: string; conditions: string[] }>()
-    for (const { shot } of pendingHits) {
+    for (const { shot, critical } of pendingHits) {
+      if (condition.onCritical && !critical) continue
       let shouldApply = true
       if (condition.save) {
         const { ability, dc } = condition.save

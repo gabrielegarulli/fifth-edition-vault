@@ -152,6 +152,8 @@ export function vaultArmorState(equippedItems = []) {
     // Barbarian Fast Movement and Rage both key on Heavy armor specifically,
     // where the Monk's conditions key on armor of any kind.
     isWearingHeavyArmor: equippedArmor?.content_item?.item_type === 'Heavy Armor',
+    // An Aarakocra flies in Light armor and no heavier (MYDND-500).
+    isWearingMediumArmor: equippedArmor?.content_item?.item_type === 'Medium Armor',
     // A Shield with no `ac` still disqualifies the Monk stance and Unarmed
     // Fighting's d8, so ask about the shield itself, not about its bonus.
     hasShield: !!equippedShield,
@@ -281,7 +283,7 @@ export function rovingBonus(rangerLevel = 0, isWearingHeavyArmor = false) {
 /**
  * @param {VaultChar} char
  * @param {readonly Effect[]} [effects]
- * @param {{ isWearingArmor?: boolean, hasShield?: boolean, isWearingHeavyArmor?: boolean, armorStrength?: number | null }} [loadout]
+ * @param {{ isWearingArmor?: boolean, hasShield?: boolean, isWearingHeavyArmor?: boolean, isWearingMediumArmor?: boolean, armorStrength?: number | null }} [loadout]
  * @returns {number}
  */
 export function vaultSpeed(char, effects = [], loadout = {}) {
@@ -304,16 +306,20 @@ export function vaultSpeed(char, effects = [], loadout = {}) {
  *
  * @param {VaultChar} char
  * @param {readonly Effect[]} [effects]
- * @param {{ isWearingArmor?: boolean, hasShield?: boolean, isWearingHeavyArmor?: boolean, armorStrength?: number | null }} [loadout]
+ * @param {{ isWearingArmor?: boolean, hasShield?: boolean, isWearingHeavyArmor?: boolean, isWearingMediumArmor?: boolean, armorStrength?: number | null }} [loadout]
  * @returns {{walk: number} & Record<string, number>} always has `walk`
  */
-export function vaultSpeeds(char, effects = [], { isWearingArmor = false, hasShield = false, isWearingHeavyArmor = false, armorStrength = null } = {}) {
+export function vaultSpeeds(char, effects = [], { isWearingArmor = false, hasShield = false, isWearingHeavyArmor = false, isWearingMediumArmor = false, armorStrength = null } = {}) {
   const scores = vaultAbilityScores(char, effects)
   const ctx = amountContext(char, modMap(scores))
   /** @type {{walk: number} & Record<string, number>} */
   const speeds = { walk: data(char).speed ?? 30 }
 
+  // `requires: 'no_medium_or_heavy_armor'` is the Aarakocra's Flight (MYDND-500).
+  // One this does not know never applies, as `damage_reduction`'s does not.
+  const light = !isWearingMediumArmor && !isWearingHeavyArmor
   const speedEffects = effectsOfType(effects, 'speed')
+    .filter(e => !e.requires || (e.requires === 'no_medium_or_heavy_armor' && light))
   for (const e of speedEffects) {
     if (/** @type {{ equalsWalk?: unknown }} */ (e).equalsWalk) continue
     const mode = e.mode ?? 'walk'

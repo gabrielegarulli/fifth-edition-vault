@@ -50,6 +50,24 @@ describe('an imported monster on the bestiary page', () => {
     expect(within(screen.getByRole('region', { name: 'Actions' })).queryByText('Shadow Step')).toBeNull()
   })
 
+  it('says every subtype and the typical alignment under its name (MYDND-471)', async () => {
+    await open({
+      size: ['M'],
+      type: { type: 'humanoid', tags: ['ranger', { tag: 'genasi', prefix: 'Water' }] },
+      alignment: ['N', 'G'],
+      alignmentPrefix: 'typically ',
+    })
+    expect(await screen.findByText('Medium humanoid (ranger, Water genasi) · Typically Neutral Good · ZZZ')).toBeDefined()
+  })
+
+  it('opens a creature whose scores are text, and says them (MYDND-487)', async () => {
+    const score = { special: 'Your scores equal your Wisdom score.' }
+    await open({ str: score, dex: score, con: score, int: score, wis: score, cha: score })
+    expect(await screen.findByText('Your scores equal your Wisdom score.')).toBeDefined()
+    expect(screen.queryByText(/NaN|undefined/)).toBeNull()
+    expect(screen.queryByText('Initiative')).toBeNull()
+  })
+
   it('shows the reaction introduction, the slots and every defence', async () => {
     await open({
       reaction: [named('Parry')],

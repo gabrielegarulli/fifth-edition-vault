@@ -37,6 +37,10 @@ const SPELL_NOTES: Record<string, string> = {
   // Invented: a book's own spell would drop this file from the public repository.
   'spells/hungry-dark.md':
     'A 20-foot-radius Sphere of Darkness appears, and creatures fully within it have the [[Blinded]] condition. Any creature that ends its turn there must succeed on a Dexterity saving throw or take 2d6 Acid damage.',
+  'spells/acid-stream.md':
+    'Acid flies in a line 60 feet long and 5 feet wide from you in a direction you choose. Each creature in the line must succeed on a Dexterity saving throw or be covered in acid. A creature covered in the acid takes 2d4 acid damage at start of each of its turns.',
+  'spells/hanging-swords.md':
+    'A 20-foot-radius Sphere fills with swords. Whenever a creature within the Sphere makes an attack or casts a spell, you can force it to make a Dexterity saving throw. It takes 4d8 Force damage on a failed save, or half as much damage on a successful one.',
   'spells/symbol.md':
     'The glyph is broken, and the spell ends without being triggered. Once triggered, the glyph fills a 60-foot-radius Sphere. **Death.** Each target makes a Constitution saving throw, taking 10d10 Necrotic damage on a failed save or half as much damage on a successful save.',
   'spells/prismatic-spray.md': [
@@ -835,7 +839,7 @@ describe('an area spell that lands on the cast only what its note does (MYDND-41
     expect(within(menu).queryByRole('button', { name: /Restrained|Cover/ })).toBeNull()
     await place(atlas, 'Web')
     await waitFor(() =>
-      expect(Notice.shown).toContain('Web: nothing lands yet. Its DC 14 DEX save comes later, as creatures enter or take their turns there, and its 2d4 damage when the note says.'),
+      expect(Notice.shown).toContain('Web: nothing lands yet. Its DC 14 DEX save comes later, as creatures enter or turns pass there, and its 2d4 damage when the note says.'),
     )
     expect(onCast).toHaveBeenCalledTimes(1)
     expect(formulas).toEqual([])
@@ -851,7 +855,7 @@ describe('an area spell that lands on the cast only what its note does (MYDND-41
     await place(atlas, 'Hungry Dark')
     await waitFor(() =>
       expect(Notice.shown).toContain(
-        'Hungry Dark: Goblin 1 Blinded; Goblin 2 Blinded. Its DC 14 DEX save comes later, as creatures enter or take their turns there, and its 2d6 damage when the note says.',
+        'Hungry Dark: Goblin 1 Blinded; Goblin 2 Blinded. Its DC 14 DEX save comes later, as creatures enter or turns pass there, and its 2d6 damage when the note says.',
       ),
     )
     expect(formulas).toEqual([])
@@ -861,6 +865,7 @@ describe('an area spell that lands on the cast only what its note does (MYDND-41
   it.each([
     ['Spike Growth', '2d4', 'Its 2d4 damage comes later, as creatures move or turns pass there.'],
     ['Delayed Blast', '12d6', 'Its DC 14 DEX save comes later, when the spell ends, and its 12d6 damage when the note says.'],
+    ['Hanging Swords', '4d8', 'Its DC 14 DEX save comes later, when a creature there does what the note says, and its 4d8 damage when the note says.'],
   ])('places %s, keeps it, and hurts nobody (MYDND-440)', async (name, formula, said) => {
     const { atlas, formulas, onCast } = table(name, { formula, damageType: 'fire' }, [], 'Concentration, up to 1 minute')
     await place(atlas, name)
@@ -869,6 +874,16 @@ describe('an area spell that lands on the cast only what its note does (MYDND-41
     expect(formulas).toEqual([])
     expect(atlas.tokens.g1).toMatchObject({ resources: { hp: { current: 30 } } })
     expect(Object.keys(atlas.measures)).toHaveLength(1)
+  })
+
+  it('asks the save of an area whose damage comes later, and rolls no dice for it (MYDND-447)', async () => {
+    const { atlas, formulas } = table('Acid Stream', { formula: '2d4', damageType: 'acid' }, [{ die: 'd20', values: [3] }, { die: 'd20', values: [18] }], 'Concentration, up to 1 minute')
+    await place(atlas, 'Acid Stream')
+    await waitFor(() =>
+      expect(Notice.shown).toContain('Acid Stream (DC 14 DEX): Goblin 1 failed (5); Goblin 2 saved (20). Its 2d4 damage comes when the note says, not with this save.'),
+    )
+    expect(formulas).toEqual(['1d20+2', '1d20+2'])
+    expect(atlas.tokens.g1).toMatchObject({ resources: { hp: { current: 30 } } })
   })
 
   it('spends the slot for a breath and aims no cone (MYDND-440)', async () => {

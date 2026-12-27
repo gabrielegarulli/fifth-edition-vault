@@ -178,6 +178,11 @@ export interface SearchEntry {
    * nothing: an encounter's foes, a component's DCs, a recipe's slots, a quirk's effect, a mastery's cue.
    */
   details?: readonly string[]
+  /**
+   * Found only by its whole name, never by a part of it: "Beast heart", which
+   * would otherwise put a row per creature type under "heart" (MYDND-480).
+   */
+  wholeNameOnly?: boolean
 }
 
 /**
@@ -213,6 +218,19 @@ export function parseQuery(query: string): ParsedQuery {
   return { prefix, text: (prefix && m ? m[2] : raw).trim().toLowerCase() }
 }
 
+const startsWord = (name: string, at: number): boolean => at === 0 || /[^a-z0-9]/.test(name[at - 1])
+
+/**
+ * Where `text` is best found in a lower-cased name: at the first word it
+ * starts, else its first place, else `-1`. "Bonfire of Fire" answers "fire" with
+ * its last word, not the middle of its first.
+ */
+function bestMatchAt(name: string, text: string): number {
+  const first = name.indexOf(text)
+  for (let at = first; at >= 0; at = name.indexOf(text, at + 1)) if (startsWord(name, at)) return at
+  return first
+}
+
 /**
  * How well an entry's name answers the text: 3 starts with it, 2 has it at a
  * word's start, 1 has it anywhere in the name, 0 only in the other fields.
@@ -221,10 +239,10 @@ export function parseQuery(query: string): ParsedQuery {
 export function rank(entry: SearchEntry, text: string): number {
   if (!text) return 0
   const name = entry.name.toLowerCase()
+  if (entry.wholeNameOnly) return name === text ? 3 : -1
   if (name.startsWith(text)) return 3
-  const at = name.indexOf(text)
-  if (at > 0 && /[^a-z0-9]/.test(name[at - 1])) return 2
-  if (at >= 0) return 1
+  const at = bestMatchAt(name, text)
+  if (at >= 0) return startsWord(name, at) ? 2 : 1
   return `${entry.sub} ${entry.terms}`.toLowerCase().includes(text) ? 0 : -1
 }
 
@@ -343,7 +361,7 @@ export function anchorsOf(entries: readonly SearchEntry[], query: string): Searc
     if (order === undefined && !WHOLE_NAME_ANCHORS.has(e.kind)) continue
     const name = e.name.toLowerCase()
     if (name === text) whole.push(e)
-    if (order === undefined || !name.startsWith(text)) continue
+    if (order === undefined || e.wholeNameOnly || !name.startsWith(text)) continue
     if (!best || order < bestOrder || (order === bestOrder && name.length < best.name.length)) {
       best = e
       bestOrder = order
@@ -358,9 +376,9 @@ export function anchorOf(entries: readonly SearchEntry[], query: string): Search
   return anchorsOf(entries, query)[0] ?? null
 }
 
-/** The name cut around the first match of `text`, for a highlight. */
+/** The name cut around the match of `text` it was ranked by, for a highlight. */
 export function splitMatch(name: string, text: string): { pre: string; hit: string; post: string } {
-  const at = text ? name.toLowerCase().indexOf(text) : -1
+  const at = text ? bestMatchAt(name.toLowerCase(), text) : -1
   if (at < 0) return { pre: name, hit: '', post: '' }
   return { pre: name.slice(0, at), hit: name.slice(at, at + text.length), post: name.slice(at + text.length) }
 }

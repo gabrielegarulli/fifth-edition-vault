@@ -3,11 +3,12 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { parse } from 'yaml'
 
 import { mergeNoteFolders, type NoteFoldersSettings } from '../../../platform/model/folders'
 import { MemoryVault } from '../../../platform/store/__fixtures__/memoryVault'
 import { packSrdNotes, SRD_FOLDERS } from '../../../../scripts/srd-pack.mjs'
-import { bodyHash, decideSrdWrite, inflateSrdArchive, seedSrdNotes, stampedWrite, type SrdArchive } from './seed'
+import { bodyHash, decideSrdWrite, inflateSrdArchive, seededWrite, seedSrdNotes, stampedWrite, type ShippedProperties, type SrdArchive } from './seed'
 
 /**
  * The seeder (MYDND-185). The stamp is computed here with `node:crypto`, the
@@ -38,6 +39,7 @@ const ARCHIVE: SrdArchive = {
     { folder: 'classes', name: 'Classes.base', text: base('Classes', 'classes') },
     { folder: 'spells', name: 'Spells.base', text: base('Spells', 'spells') },
   ],
+  shipped: {},
 }
 
 const SRD: NoteFoldersSettings = mergeNoteFolders({ rulesRoot: 'SRD 5.2.1' })
@@ -182,9 +184,90 @@ describe('art through an update (MYDND-442)', () => {
   it('reaches the vault through the seeder', async () => {
     const folder = 'bestiary' as const
     const vault = new MemoryVault({ 'SRD 5.2.1/bestiary/ape.md': withArt(19) })
-    const report = await seedSrdNotes(vault, { notes: [{ folder, name: 'ape.md', text: exported('Ape', block(21)) }], bases: [] }, SRD)
+    const report = await seedSrdNotes(vault, { notes: [{ folder, name: 'ape.md', text: exported('Ape', block(21)) }], bases: [], shipped: {} }, SRD)
     expect(report.updated).toBe(1)
     expect(vault.files.get('SRD 5.2.1/bestiary/ape.md')).toBe(withArt(21))
+  })
+})
+
+describe('properties through an update (MYDND-476)', () => {
+  const BODY = '\n# Ice Knife\n'
+  /** A note with these properties, written as the exporter writes them. */
+  const note = (properties: string, body = BODY) => `---\ntitle: Ice Knife\n${properties}export_hash: ${nodeHash(body)}\n---\n${body}`
+  const OLD = note('damage_types: [cold, piercing]\nrange: 60 feet\n')
+  const PACK = note('damage_types: [piercing, cold]\nrange: 60 feet\nupcast_dice: 1d6\n')
+  const SHIPPED: ShippedProperties = {
+    damage_types: { values: [['cold', 'piercing']] },
+    upcast_dice: { values: [], absent: true },
+  }
+  const propertiesOf = (text: string) => parse(text.slice(4, text.indexOf('\n---\n', 4))) as Record<string, unknown>
+
+  it('gives an unedited note the pack’s, byte for byte, when only its properties changed', async () => {
+    expect(await seededWrite(OLD, PACK, SHIPPED)).toEqual({ outcome: 'updated', text: PACK })
+    expect((await seededWrite(PACK, PACK, SHIPPED)).outcome).toBe('unchanged')
+  })
+
+  it('reads a shipped value through Obsidian’s re-quoting', async () => {
+    const requoted = OLD.replace('damage_types: [cold, piercing]', 'damage_types:\n  - "cold"\n  - \'piercing\'')
+    expect(await seededWrite(requoted, PACK, SHIPPED)).toEqual({ outcome: 'updated', text: PACK })
+  })
+
+  it('keeps what the person changed, added or took out, and still updates the rest', async () => {
+    const theirs = OLD.replace('range: 60 feet\n', 'mine: true\n').replace('title: Ice Knife', 'title: Frost Dagger')
+    const { outcome, text } = await seededWrite(theirs, PACK, SHIPPED)
+    expect(outcome).toBe('updated')
+    expect(propertiesOf(text)).toEqual({
+      title: 'Frost Dagger',
+      damage_types: ['piercing', 'cold'],
+      upcast_dice: '1d6',
+      mine: true,
+      export_hash: nodeHash(BODY),
+    })
+    expect((await seededWrite(text, PACK, SHIPPED)).outcome).toBe('unchanged')
+  })
+
+  it('leaves the note alone when every difference is the person’s', async () => {
+    const theirs = PACK.replace('[piercing, cold]', '[force]').replace('upcast_dice: 1d6\n', '')
+    // `upcast_dice` was once absent, so its absence reads as ours; the rest is theirs.
+    const only: ShippedProperties = { damage_types: SHIPPED.damage_types }
+    expect((await seededWrite(theirs, PACK, only)).outcome).toBe('unchanged')
+  })
+
+  it('takes out a property the pack dropped, and keeps one the person had changed', async () => {
+    const dropped: ShippedProperties = { range: { values: ['60 feet'] } }
+    const pack = note('damage_types: [cold, piercing]\n')
+    expect(await seededWrite(OLD, pack, dropped)).toEqual({ outcome: 'updated', text: pack })
+    expect((await seededWrite(OLD.replace('60 feet', '90 feet'), pack, dropped)).outcome).toBe('unchanged')
+  })
+
+  it('keeps the person’s properties when the body is updated too', async () => {
+    const newer = note('damage_types: [piercing, cold]\nrange: 60 feet\n', '\n# Ice Knife\n\nErrata.\n')
+    const { outcome, text } = await seededWrite(OLD.replace('range:', 'tags: [mine]\nrange:'), newer, SHIPPED)
+    expect(outcome).toBe('updated')
+    expect(text).toContain('Errata.')
+    expect(propertiesOf(text)).toMatchObject({ tags: ['mine'], damage_types: ['piercing', 'cold'], export_hash: nodeHash('\n# Ice Knife\n\nErrata.\n') })
+  })
+
+  it('corrects a monster’s property without losing its art from either place', async () => {
+    const block = (art: string) => `\n\`\`\`statblock\nname: Ape\n${art}\`\`\`\n`
+    const ART = 'image: "[[bestiary/images/ape.webp]]"\n'
+    const before = note('cr: "1"\nimage: "bestiary/images/ape.webp"\n', block(ART))
+    const { outcome, text } = await seededWrite(before, note('cr: "1/2"\n', block('')), { cr: { values: ['1'] } })
+    expect(outcome).toBe('updated')
+    expect(text).toBe(note('cr: "1/2"\nimage: "bestiary/images/ape.webp"\n', block(ART)))
+  })
+
+  it('touches no property of a note whose body was edited, or that has no stamp', async () => {
+    expect((await seededWrite(`${OLD}\nMine.\n`, PACK, SHIPPED)).outcome).toBe('preserved')
+    expect((await seededWrite(OLD.replace(/export_hash.*\n/, ''), PACK, SHIPPED)).outcome).toBe('preserved')
+  })
+
+  it('reaches the vault through the seeder, by the note’s folder and name', async () => {
+    const vault = new MemoryVault({ 'SRD 5.2.1/spells/ice-knife.md': OLD })
+    const archive: SrdArchive = { notes: [{ folder: 'spells', name: 'ice-knife.md', text: PACK }], bases: [], shipped: { 'spells/ice-knife.md': SHIPPED } }
+    expect((await seedSrdNotes(vault, archive, SRD)).updated).toBe(1)
+    expect(vault.files.get('SRD 5.2.1/spells/ice-knife.md')).toBe(PACK)
+    expect((await seedSrdNotes(vault, archive, SRD)).unchanged).toBe(1)
   })
 })
 
@@ -219,8 +302,11 @@ describe('the archive', () => {
 
   it('refuses an archive that is not the pack’s shape', async () => {
     const { deflateRawSync } = await import('node:zlib')
-    const bad = deflateRawSync(Buffer.from(JSON.stringify({ notes: [{ folder: 'nope', name: 'a.md', text: '' }], bases: [] }))).toString('base64')
-    await expect(inflateSrdArchive(bad)).rejects.toThrow(/not the shape/)
+    const pack = (archive: unknown) => deflateRawSync(Buffer.from(JSON.stringify(archive))).toString('base64')
+    await expect(inflateSrdArchive(pack({ notes: [{ folder: 'nope', name: 'a.md', text: '' }], bases: [], shipped: {} }))).rejects.toThrow(/not the shape/)
+    await expect(inflateSrdArchive(pack({ notes: [], bases: [] }))).rejects.toThrow(/not the shape/)
+    await expect(inflateSrdArchive(pack({ notes: [], bases: [], shipped: { 'a.md': { cr: {} } } }))).rejects.toThrow(/not the shape/)
+    expect(await inflateSrdArchive(pack({ notes: [], bases: [], shipped: {} }))).toEqual({ notes: [], bases: [], shipped: {} })
   })
 })
 

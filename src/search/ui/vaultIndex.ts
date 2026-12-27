@@ -22,6 +22,12 @@ interface Built<T> {
   index: Promise<T>
 }
 
+/** Whether a changed path is under the folders of one of these catalogs. */
+export function changesCatalogs(compendium: Compendium, keys: readonly CatalogKey[], path: string): boolean {
+  // Called on the catalog, never taken off it: a method held apart loses its `this`.
+  return keys.some(key => compendium[key].watchesPath?.(path) ?? true)
+}
+
 /**
  * Whether a change can alter the index: a path under the folders of a catalog
  * it reads. A roll's `log/` append or a character's edit moves the journal and
@@ -29,13 +35,7 @@ interface Built<T> {
  */
 function touches(compendium: Compendium, keys: readonly CatalogKey[], changes: Changes): boolean {
   if (changes === 'all') return true
-  for (const path of changes) {
-    for (const key of keys) {
-      // Called on the catalog, never taken off it: a method held apart loses its `this`.
-      if (compendium[key].watchesPath?.(path) ?? true) return true
-    }
-  }
-  return false
+  return [...changes].some(path => changesCatalogs(compendium, keys, path))
 }
 
 /**

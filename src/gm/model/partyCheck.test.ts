@@ -10,7 +10,7 @@ import {
   estimateCr,
   hitChance,
   monsterDamage,
-  monsterFromFence,
+  monsterFromFence as readMonster,
   multiattackRoutines,
   parseAction,
   pcDamage,
@@ -24,6 +24,13 @@ import {
  * `*Melee Attack Roll:*`, `*Hit:*`, `*Failure:*`. Nothing here is from a book
  * outside the SRD.
  */
+
+/** A monster that must have hit points, which every block here but the MYDND-473 cases does. */
+const monsterFromFence = (...args: Parameters<typeof readMonster>) => {
+  const m = readMonster(...args)
+  if (!m) throw new Error(`${args[0].name} has no hit points to rate`)
+  return m
+}
 
 const OGRE: StatblockFence = {
   name: 'Ogre',
@@ -65,7 +72,7 @@ const ADULT_RED_DRAGON: StatblockFence = {
   cr: 17,
   stats: [27, 10, 25, 16, 13, 23],
   saves: [{ dexterity: 6 }, { wisdom: 7 }],
-  damage_immunities: 'Fire',
+  immunities: 'Fire',
   actions: [
     {
       name: 'Multiattack',
@@ -317,18 +324,55 @@ describe('monsterFromFence', () => {
     expect(dragon.saves.str).toBe(8)
   })
 
-  it('leaves out a "nonmagical attacks" clause, which depends on the weapon', () => {
-    const m = monsterFromFence({
-      ...OGRE,
-      damage_resistances: 'cold; bludgeoning, piercing, and slashing from nonmagical attacks',
-    })
-    expect(m.resistances).toEqual(['cold'])
+  // The lines are the notes' own, from Lore's bestiary and the 5etools importer.
+  it('reads the three defence keys the notes write, not the `damage_` spellings (MYDND-469)', () => {
+    const m = monsterFromFence({ ...OGRE, resistances: 'Cold, Fire, Lightning', immunities: 'Necrotic, Poison', vulnerabilities: 'Radiant' })
+    expect(m.resistances).toEqual(['cold', 'fire', 'lightning'])
+    expect(m.immunities).toEqual(['necrotic', 'poison'])
+    expect(m.vulnerabilities).toEqual(['radiant'])
+  })
+
+  it.each([
+    ['the importer', 'Cold, Poison; Bludgeoning, Piercing, and Slashing from nonmagical attacks'],
+    ['the Lore exporter', 'Cold, Poison, Bludgeoning, Piercing, Slashing from nonmagical attacks'],
+  ])('leaves out what a "nonmagical attacks" clause is about and keeps the rest, as %s writes it', (_, resistances) => {
+    expect(monsterFromFence({ ...OGRE, resistances }).resistances).toEqual(['cold', 'poison'])
+  })
+
+  it('keeps a weapon type stated plainly beside a clause about another', () => {
+    const m = monsterFromFence({ ...OGRE, resistances: 'Piercing; Bludgeoning and Slashing from nonmagical attacks' })
+    expect(m.resistances).toEqual(['piercing'])
+  })
+
+  it('counts a resistance only silver or adamantine gets past', () => {
+    const m = monsterFromFence({ ...OGRE, resistances: "Bludgeoning, Piercing, Slashing from attacks that aren't adamantine" })
+    expect(m.resistances).toEqual(['bludgeoning', 'piercing', 'slashing'])
+  })
+
+  it('leaves out a vulnerability to one kind of weapon', () => {
+    const m = monsterFromFence({ ...OGRE, vulnerabilities: 'Bludgeoning, Piercing, Slashing from silvered attacks' })
+    expect(m.vulnerabilities).toEqual([])
+  })
+
+  it('a resisted attack lands for half in the fight', () => {
+    const pc = pcFromSheet(FIGHTER)
+    const plain = pcDamage(pc, monsterFromFence(OGRE)).dpr
+    expect(pcDamage(pc, monsterFromFence({ ...OGRE, resistances: 'Bludgeoning, Piercing, Slashing' })).dpr).toBeCloseTo(plain / 2)
   })
 
   it('reads an AC with a note after it, and takes 10 for a formula or none (MYDND-453)', () => {
     expect(monsterFromFence({ ...OGRE, ac: '18 (natural armor)' }).ac).toBe(18)
     expect(monsterFromFence({ ...OGRE, ac: "13 + the spell's level" }).ac).toBe(10)
     expect(monsterFromFence({ ...OGRE, ac: undefined }).ac).toBe(10)
+  })
+
+  it('has no monster for a block without hit points, never one at 1 HP (MYDND-473)', () => {
+    for (const hp of ['50 Finishing Blow', '40 + 10 for each spell level above 4', undefined]) {
+      expect(readMonster({ ...OGRE, hp }), String(hp)).toBeNull()
+    }
+    expect(monsterFromFence({ ...OGRE, hp: '66 (12d8+12)' }).hp).toBe(66)
+    // The encounter's own count is enough.
+    expect(monsterFromFence({ ...OGRE, hp: '50 Finishing Blow' }, 30).hp).toBe(30)
   })
 
   it("uses the encounter's AC over the block's", () => {

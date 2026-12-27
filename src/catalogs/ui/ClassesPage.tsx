@@ -89,12 +89,12 @@ const ALL_SOURCES: ReadonlySet<SubclassGroupId> = new Set(['book', 'legacy', 'of
 export default function ClassesPage() {
   const compendium = useCompendium()
   const link = useRouteLink()
-  const rows = useCatalogRows(() => compendium.classes.list())
-  const subclassRows = useCatalogRows(() => compendium.subclasses.list())
+  const rows = useCatalogRows(() => compendium.classes.list(), compendium.classes)
+  const subclassRows = useCatalogRows(() => compendium.subclasses.list(), compendium.subclasses)
   // Both catalogs' hidden notes, in one banner: the page shows them together.
-  const hiddenClasses = useCatalogRows(() => compendium.classes.hidden())
-  const hiddenSubclasses = useCatalogRows(() => compendium.subclasses.hidden())
-  const { entries: roster } = useRoster()
+  const hiddenClasses = useCatalogRows(() => compendium.classes.hidden(), compendium.classes)
+  const hiddenSubclasses = useCatalogRows(() => compendium.subclasses.hidden(), compendium.subclasses)
+  const { entries: roster, error: rosterError } = useRoster()
 
   const [view, setView] = useState<View>('class')
   const [subId, setSubId] = useState<string | null>(null)
@@ -154,6 +154,8 @@ export default function ClassesPage() {
     <>
       <HiddenNotes hidden={[...hiddenClasses, ...hiddenSubclasses]} noun="class or subclass" />
       {cardDetails.error ? <ReadFailed error={cardDetails.error} canvas /> : null}
+      {/* Whose level to mark is the party's (MYDND-501). */}
+      {rosterError ? <ReadFailed error={rosterError} canvas /> : null}
     </>
   )
   const cardLine = (s: SubclassRow): string | null => {

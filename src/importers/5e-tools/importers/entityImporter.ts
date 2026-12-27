@@ -204,14 +204,17 @@ export abstract class EntityImporter {
    * Updates a note an earlier import wrote, when it is untouched since and
    * the new text differs: one `process`, which writes only over the text it
    * was decided on. A note that changed in between is left as it now is, and
-   * token art the note was given is kept (`stampedWrite`, MYDND-442).
+   * token art the note was given is kept (`stampedWrite`, MYDND-442). A note
+   * whose text is the same is not written, but for a wrong `edition`.
    */
   private async rewrite(path: string, before: string, mapped: string): Promise<Outcome> {
     const { outcome, text } = await stampedWrite(before, mapped)
-    if (outcome === 'unchanged' || outcome === 'preserved') return 'skipped'
+    if (outcome === 'preserved') return 'skipped'
+    const next = outcome === 'unchanged' ? withCorrectedEdition(before, mapped) : text
+    if (next === null) return 'skipped'
     let raced = false
     await this.vault.process(path, current => {
-      if (current === before) return text
+      if (current === before) return next
       raced = true
       return current
     })
@@ -309,6 +312,28 @@ export abstract class EntityImporter {
       if (!this.vault.getFolderByPath(path)) await this.vault.createFolder(path)
     }
   }
+}
+
+/** A `5.0e` edition on a line of its own, however it is quoted: any other value is left. */
+const EDITION_LINE = /^(edition:[ \t]*)(["']?)5\.0e\2(?=[ \t]*\r?$)/m
+
+/**
+ * The note with `edition: 5.0e` corrected to `5.5e` and not one other byte
+ * changed, when the record is a 2024 one (MYDND-477). An importer before this
+ * wrote `5.0e` for most 2024 books, and `stampedWrite` compares bodies, so a
+ * re-import would have left them. Only that way round: it is the mistake that
+ * was made. A `5.0e` someone set by hand looks the same, and is corrected too.
+ *
+ * @param before The note as it is, its body untouched since it was imported.
+ * @param mapped The note this import would write.
+ * @returns The corrected text, or `null` when there is nothing to correct.
+ */
+function withCorrectedEdition(before: string, mapped: string): string | null {
+  if (noteFields(mapped)?.edition !== '5.5e') return null
+  const end = before.search(/\n---[ \t]*\r?(?:\n|$)/)
+  if (end < 0) return null
+  const next = before.slice(0, end + 1).replace(EDITION_LINE, '$1"5.5e"') + before.slice(end + 1)
+  return next === before ? null : next
 }
 
 /**

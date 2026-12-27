@@ -4,6 +4,7 @@
  * No helper in this module performs I/O. The returned structures are consumed
  * by the Markdown builder and are intentionally straightforward to test.
  */
+import type { Edition } from './edition'
 import {
   ABILITY_NAMES,
   slug,
@@ -11,7 +12,7 @@ import {
   titleCase,
 } from './mapperHelpers'
 import { renderEntries } from './entries'
-import { renderTags } from './tags'
+import { renderNestedTags, renderTags } from './tags'
 
 export { slug, titleCase }
 
@@ -26,6 +27,7 @@ export interface BackgroundTrait {
 export interface BackgroundMarkdownData {
   name: string
   source: string
+  edition: Edition
   abilities: string[]
   originFeat: string | null
   skillProficiencies: string[]
@@ -244,7 +246,9 @@ export function traitsFromEntries(entries: unknown): BackgroundTrait[] {
 
 /**
  * Normalizes 5e-tools `startingEquipment` blocks so single-option equipment
- * keyed as `_` is emitted as `A` (matching the plugin's lettered display).
+ * keyed as `_` is emitted as `A` (matching the plugin's lettered display),
+ * and renders the tags in its strings: a `displayName` can hold one, and the
+ * builder shows it and names the inventory row after it (MYDND-489).
  *
  * @param value Raw `startingEquipment` value from a background record.
  * @returns Normalized `startingEquipment` value, or `null` when absent.
@@ -263,5 +267,6 @@ export function normalizeStartingEquipment(value: unknown): unknown {
     }
     return out
   }
-  return Array.isArray(value) ? value.map(normalizeBlock) : normalizeBlock(value)
+  const rendered = renderNestedTags(value)
+  return Array.isArray(rendered) ? rendered.map(normalizeBlock) : normalizeBlock(rendered)
 }

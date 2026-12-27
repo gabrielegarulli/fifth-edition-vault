@@ -10,11 +10,12 @@ import {
   renderCharsheetFence,
   installVaultSheetTemplate,
   rebuildVaultCharacter,
+  registerAtlasCounterFold,
   registerSheetRulesResync,
   saveVaultCharacter,
 } from './characters/host'
 import { renderSheetFence, SHEET_FENCE } from './app/obsidian/sheetFence'
-import { VAULT_SHEET_TEMPLATE_ID, DDB_ID_KEY, createCharacterStores } from './characters'
+import { type AtlasApplied, VAULT_SHEET_TEMPLATE_ID, DDB_ID_KEY, createCharacterStores, storeCatalogsOf } from './characters'
 import type { OnlineHost } from './app/obsidian/onlineHost'
 import { HomebrewTemplates, SrdNotes, SpellItemView } from './catalogs/host'
 import { SPELL_VIEW_TYPE, createVaultCompendium } from './compendium/host'
@@ -166,6 +167,12 @@ export default class MyDndVaultPlugin extends Plugin {
       campaignRules: this.campaignRules,
       characterFolder: this.characterFolder,
       campaignsFolder: () => campaignsFolder(this.settings.folders),
+      noteFolders: this.noteFolders,
+    })
+    // A slot, a use or a hit die spent on Atlas's card reaches the sheet (MYDND-436).
+    registerAtlasCounterFold(this, {
+      campaignRules: this.campaignRules,
+      characterFolder: this.characterFolder,
       noteFolders: this.noteFolders,
     })
     // A renamed campaign takes its log, encounter and saved encounters with it,
@@ -324,12 +331,13 @@ export default class MyDndVaultPlugin extends Plugin {
 
   /**
    * Bring every character note in step with the Atlas settings now (MYDND-190):
-   * `statblock` and the template mirror. Answers how many notes changed.
+   * `statblock` and the template mirror. Answers how many notes changed, and
+   * which kept lists somebody typed (MYDND-475).
    */
-  async applyAtlasSettings(): Promise<number> {
+  async applyAtlasSettings(): Promise<AtlasApplied> {
     const { exposeToAtlas, atlasTemplateId } = this.settings.ddb
     const compendium = createVaultCompendium(this.app, this.noteFolders)
-    const { characters } = createCharacterStores(new ObsidianStateVault(this.app), this.characterFolder, undefined, compendium)
+    const { characters } = createCharacterStores(new ObsidianStateVault(this.app), this.characterFolder, undefined, storeCatalogsOf(compendium))
     return characters.applyAtlasSettings({ exposeToAtlas, atlasTemplateId })
   }
 

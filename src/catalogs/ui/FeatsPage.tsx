@@ -51,8 +51,8 @@ export const DETAIL_BESIDE_WIDTH = 1200
 
 export default function FeatsPage() {
   const compendium = useCompendium()
-  const rows = useCatalogRows(() => compendium.feats.list())
-  const hidden = useCatalogRows(() => compendium.feats.hidden())
+  const rows = useCatalogRows(() => compendium.feats.list(), compendium.feats)
+  const hidden = useCatalogRows(() => compendium.feats.hidden(), compendium.feats)
 
   const raises = useFacetSet('raises')
   // The campaign's books start unticked (MYDND-223), so the options come first.

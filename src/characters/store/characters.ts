@@ -27,7 +27,7 @@ import {
   type KnownForm,
   withKnownForm,
 } from '../../characterModel'
-import { withAtlasMirror } from './atlasMirror'
+import { keptLists, withAtlasMirror } from './atlasMirror'
 import { choicesBeforeReconvert, withPreservedReconvertChoices } from './reconvert'
 import { withSceneEffect, type SceneEffect } from '../../spellEffects'
 import { fromYaml, parseNote, serialiseNote, setFence, toYaml } from '../../platform'
@@ -247,6 +247,14 @@ export function withAtlasSettings(
   return withAtlasMirror(text, settings.exposeToAtlas ? (settings.atlasTemplateId ?? '') : '')
 }
 
+/** What bringing every character in step with the Atlas settings did. */
+export interface AtlasApplied {
+  /** How many notes changed. */
+  changed: number
+  /** The lists that hold somebody's own text, and so were left as they are (MYDND-475). */
+  kept: { path: string; lists: string[] }[]
+}
+
 export interface SaveResult {
   path: string
   /** Collections D&D Beyond no longer reports. Empty on a first import. */
@@ -450,7 +458,7 @@ export interface CharacterStore {
    * `statblock` with it. One write per note; nothing else in a note moves.
    * Answers how many notes changed.
    */
-  applyAtlasSettings(settings: Pick<CharacterNoteSettings, 'exposeToAtlas' | 'atlasTemplateId'>): Promise<number>
+  applyAtlasSettings(settings: Pick<CharacterNoteSettings, 'exposeToAtlas' | 'atlasTemplateId'>): Promise<AtlasApplied>
   /**
    * Write a D&D Beyond conversion in one file write (MYDND-105).
    *
@@ -674,19 +682,19 @@ export function createCharacterStore(
 
   const applyAtlasSettings = async (
     settings: Pick<CharacterNoteSettings, 'exposeToAtlas' | 'atlasTemplateId'>,
-  ): Promise<number> => {
+  ): Promise<AtlasApplied> => {
     const paths = characterNotes().filter(n => n.frontmatter[DDB_ID_KEY] !== undefined).map(n => n.path)
-    let changed = 0
+    const applied: AtlasApplied = { changed: 0, kept: [] }
     for (const path of paths) {
-      let moved = false
-      await vault.write(path, markdown => {
-        const next = withAtlasSettings(markdown, settings)
-        moved = next !== markdown
-        return next
-      })
-      if (moved) changed += 1
+      const before = await vault.read(path)
+      await vault.write(path, markdown => withAtlasSettings(markdown, settings))
+      // Read back, since the mirror's own part is laid on after the transform.
+      const after = (await vault.read(path)) ?? ''
+      if (after !== before) applied.changed += 1
+      const lists = keptLists(after)
+      if (lists.length > 0) applied.kept.push({ path, lists })
     }
-    return changed
+    return applied
   }
 
   const setSceneEffect = async (path: string, key: string, effect: SceneEffect | null): Promise<void> => {

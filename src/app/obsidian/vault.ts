@@ -1,6 +1,7 @@
 import type { App } from 'obsidian'
 
-import { itemDataSource, type SheetRules } from '../../characterModel'
+import type { SheetRules } from '../../characterModel'
+import { storeCatalogsOf } from '../../characters'
 import { createContent, type Content } from '../model/content'
 import { DEFAULT_NOTE_FOLDERS, type NoteFoldersSettings, rulesSource } from '../../platform'
 import { ObsidianVaultSource, obsidianParseYaml, ObsidianStateVault } from '../../platform/host'
@@ -42,9 +43,9 @@ export function createVaultState(
   // The active campaign's rules, read live (MYDND-278, MYDND-344).
   campaignRules?: () => SheetRules,
 ): State {
-  // The item catalogs, so the Atlas mirror names a bag's catalog picks
-  // (MYDND-388) and a vitals write knows what is worn (MYDND-449).
-  const { items, magicItems } = createVaultCompendium(app, folders)
-  const catalogs = { items, magicItems, source: itemDataSource({ items, magicItems }) }
+  // So the Atlas mirror names a bag's catalog picks (MYDND-388) and fills its
+  // spell and feature lists (MYDND-475), and a vitals write knows what is worn
+  // (MYDND-449).
+  const catalogs = storeCatalogsOf(createVaultCompendium(app, folders))
   return createState(new ObsidianStateVault(app), folders, characterFolder, campaignRules, catalogs)
 }

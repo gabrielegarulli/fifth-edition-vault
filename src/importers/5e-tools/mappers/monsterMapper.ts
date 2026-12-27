@@ -1,24 +1,26 @@
 /**
  * Coordinates conversion of a raw 5etools monster record into a mapped note.
  */
+import { editionOf } from '../helpers/edition'
 import type { FiveEToolsRecord, MappedNote } from '../types'
 import { buildMonsterMarkdown, type MonsterMarkdownData } from '../mdBuilders/monsterMarkdownBuilder'
 import {
-  alignmentName,
+  alignmentText,
   armorClass,
   armorClassText,
   challengeRating,
   entriesText,
-  crToXp,
   defenceText,
   gearText,
   headerText,
   hitDice,
   hitPoints,
   hitPointsText,
+  hasNumericScores,
   initiativeString,
   legendaryDescription,
   monsterType,
+  monsterXp,
   numericRows,
   preprocessMonsterTags as normalizeMonsterTags,
   sizeName,
@@ -27,6 +29,7 @@ import {
   walkSpeed,
   movesOf,
   speedText,
+  textTraits,
   type MonsterEntry,
 } from '../helpers/monsterHelpers'
 import { mergeSpellcasting } from '../helpers/monsterSpellcasting'
@@ -43,7 +46,7 @@ export async function mapMonster(record: FiveEToolsRecord): Promise<MappedNote> 
   const cr = challengeRating(record.cr)
   const xpLair = xpLairFromRecord(record.cr)
   const typeData = monsterType(record.type)
-  const traits: MonsterEntry[] = entriesToMonsterEntries(record.trait)
+  const traits: MonsterEntry[] = [...textTraits(record), ...entriesToMonsterEntries(record.trait)]
   const actions: MonsterEntry[] = entriesToMonsterEntries(record.action)
   const bonusActions: MonsterEntry[] = entriesToMonsterEntries(record.bonus)
   const reactions: MonsterEntry[] = entriesToMonsterEntries(record.reaction)
@@ -64,16 +67,16 @@ export async function mapMonster(record: FiveEToolsRecord): Promise<MappedNote> 
   const crTag = `cr${cr.replaceAll('/', '-')}`
   const tags = [
     'monster',
-    ...(typeData.type ? [typeData.type] : []),
-    ...(typeData.subtype ? [typeData.subtype] : []),
+    ...typeData.tags,
     crTag,
     ...[slugTag(source)].filter(Boolean),
   ]
   const data: MonsterMarkdownData = {
     name,
     source,
+    edition: editionOf(record),
     cr,
-    xp: crToXp(record.cr),
+    xp: monsterXp(record.cr),
     xpLair,
     type: typeData.type,
     subtype: typeData.subtype,
@@ -86,11 +89,12 @@ export async function mapMonster(record: FiveEToolsRecord): Promise<MappedNote> 
     speedText: speedText(record.speed),
     moves: movesOf(record.speed),
     hitDice: hitDice(record.hp),
-    initiative: initiativeString(record),
-    alignment: alignmentName(record.alignment),
-    stats: ['str', 'dex', 'con', 'int', 'wis', 'cha'].map(key =>
-      typeof record[key] === 'number' ? record[key] : 10,
-    ),
+    // A Dexterity in text gives no modifier to print.
+    initiative: record.dex === undefined || typeof record.dex === 'number' ? initiativeString(record) : '',
+    alignment: alignmentText(record),
+    stats: hasNumericScores(record)
+      ? ['str', 'dex', 'con', 'int', 'wis', 'cha'].map(key => (typeof record[key] === 'number' ? record[key] : 10))
+      : [],
     saves: numericRows(record.save, true),
     skills: numericRows(record.skill),
     gear: gearText(record.gear),

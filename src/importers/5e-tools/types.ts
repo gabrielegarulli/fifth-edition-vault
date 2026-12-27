@@ -31,6 +31,13 @@ export const DISEASE_MARK = '__disease'
  */
 export const FEATURE_TYPE_LABELS_MARK = '__featureTypeLabels'
 
+/**
+ * Set by the coordinator on every record: the edition its note states, `5.5e`
+ * or `5.0e` (MYDND-477). It rests on the record's file and on `books.json`,
+ * which a mapper does not see.
+ */
+export const EDITION_MARK = '__edition'
+
 export interface ImportCandidate {
   path: string
   category: FiveEToolsCategory

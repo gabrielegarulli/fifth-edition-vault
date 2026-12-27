@@ -27,6 +27,7 @@ export async function buildToolMarkdown(data: ToolMarkdownData): Promise<string>
     buildItemFrontmatter({
       name: data.name,
       source: data.source,
+      edition: data.edition,
       itemType: data.itemType,
       costCp: data.costCp,
       weight: data.weight,

@@ -18,6 +18,7 @@ import {
   readSheetFromNote,
   extractInventoryForWrite,
   extractInventoryFromNote,
+  creatureTypeKey,
   generateItemId,
   hydrateRow,
   writeInventoryToNote,
@@ -195,12 +196,18 @@ const standsAlone = (row: InventoryItem): boolean =>
  *
  * **Quirks defeat stacking**, on either side: two daggers with different flaws
  * are two rows, and `quirkedSellCp` would otherwise price a stack of two by one
- * of their quirk sets.
+ * of their quirk sets. **So does a part's creature type** (MYDND-452).
  */
 function stackFor(items: InventoryItem[], incoming: InventoryItem): InventoryItem | undefined {
   if (standsAlone(incoming)) return undefined
   const plain = items.filter(i => !standsAlone(i))
-  if (incoming.component_id) return plain.find(i => i.component_id === incoming.component_id)
+  if (incoming.component_id) {
+    // A dragon's Heart is not a beast's, and a part of an unknown type joins
+    // neither: merged, it would take a type nobody gave it (MYDND-452).
+    return plain.find(
+      i => i.component_id === incoming.component_id && (i.creature_type ?? null) === (incoming.creature_type ?? null),
+    )
+  }
   if (incoming.essence_id) return plain.find(i => i.essence_id === incoming.essence_id)
   if (!incoming.content_item_id || incoming.magic_item_id) return undefined
   return plain.find(
@@ -239,6 +246,7 @@ function addRow(inv: CharacterInventory, input: AddItemInput, now: string): Inve
     content_item_id: input.content_item_id ?? null,
     magic_item_id: input.magic_item_id ?? null,
     component_id: input.component_id ?? null,
+    ...(creatureTypeKey(input.creature_type) ? { creature_type: creatureTypeKey(input.creature_type) } : {}),
     essence_id: input.essence_id ?? null,
     base_content_item_id: input.base_content_item_id ?? null,
     equipped: false,

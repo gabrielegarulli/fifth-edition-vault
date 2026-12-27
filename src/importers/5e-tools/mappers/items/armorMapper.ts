@@ -4,6 +4,7 @@
  * This module distinguishes shield records (`S`) from body armor records
  * (`LA`, `MA`, `HA`) and delegates rendering to the shared armor builder.
  */
+import { editionOf } from '../../helpers/edition'
 import type { FiveEToolsRecord, MappedNote } from '../../types'
 import { buildArmorMarkdown } from '../../mdBuilders/items/armorMarkdownBuilder'
 import {
@@ -49,6 +50,7 @@ export async function mapShield(record: FiveEToolsRecord): Promise<MappedNote> {
   const data: ArmorMarkdownData = {
     name: armorName(record),
     source: sourceForArmor(record),
+    edition: editionOf(record),
     itemType: 'Shield',
     costCp: costCopper(record),
     weight: armorWeight(record),
@@ -73,6 +75,7 @@ export async function mapArmor(record: FiveEToolsRecord): Promise<MappedNote> {
   const data: ArmorMarkdownData = {
     name: armorName(record),
     source: sourceForArmor(record),
+    edition: editionOf(record),
     itemType: armorTypeName(record.type),
     costCp: costCopper(record),
     weight: armorWeight(record),

@@ -1,6 +1,7 @@
 /**
  * Shared primitives consumed by every entity Markdown builder.
  */
+import type { Edition } from '../helpers/edition'
 import { bodyHash } from '../../../compendium'
 import { serialiseNote, toYaml } from '../../../platform'
 
@@ -9,28 +10,10 @@ export { toYaml }
 export interface EntityFrontmatterInput {
   title: string
   source: string
+  edition: Edition
   extra?: Record<string, unknown>
   tags: string[]
   aliases: string[]
-}
-
-/**
- * The 5etools source codes of the books printed for the 2024 rules. The
- * dnd-rules-engine exporters' list (`SOURCES_55E` in `src/loaders/baseLoader.ts`)
- * holds these and a few third-party books; this holds the official ones.
- */
-const SOURCES_2024: ReadonlySet<string> = new Set(['XPHB', 'XDMG', 'XMM', 'FRHOF', 'EFA', 'LFL', 'ABH'])
-
-/**
- * The note's `edition`, as every other rules note spells it: `5.5e` for a
- * 2024 book, `5.0e` for the rest (MYDND-287). The class and species readers
- * compare it between notes, so a source code there matched nothing.
- *
- * @param source The record's 5etools source code, such as `XPHB`.
- * @returns `5.5e` or `5.0e`.
- */
-export function editionOf(source: string): '5.5e' | '5.0e' {
-  return SOURCES_2024.has(source.trim().toUpperCase()) ? '5.5e' : '5.0e'
 }
 
 /**
@@ -43,7 +26,7 @@ export function buildFrontmatter(options: EntityFrontmatterInput): Record<string
   const frontmatter: Record<string, unknown> = {
     title: options.title,
     source: options.source,
-    edition: editionOf(options.source),
+    edition: options.edition,
   }
   if (options.extra) {
     for (const [key, value] of Object.entries(options.extra)) {

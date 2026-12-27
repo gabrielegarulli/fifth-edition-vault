@@ -1,6 +1,7 @@
 // The GM's Notes page, at /gm/notes: session notes, their excerpts and links.
 
 import { useEffect, useState } from 'react'
+import { Notice } from 'obsidian'
 
 import {
   useElementWidth,
@@ -125,15 +126,19 @@ export default function GmNotesPage() {
   const preview = selected ? known(selected.path) : undefined
   const filtering = query.trim() !== ''
 
-  const add = (): void => {
+  const add = async (): Promise<void> => {
     if (busy) return
     setBusy(true)
-    void create(title.trim() || undefined, highest > 0 ? highest + 1 : null)
-      .then(path => {
-        setTitle('')
-        if (path) openNote(app, path)
-      })
-      .finally(() => setBusy(false))
+    try {
+      const path = await create(title.trim() || undefined, highest > 0 ? highest + 1 : null)
+      // The next title, typed while this one was being written, stays (MYDND-474).
+      setTitle(now => (now === title ? '' : now))
+      if (path) openNote(app, path)
+    } catch (error) {
+      new Notice(reported('W6HT4R', `Could not create the session note: ${reasonOf(error)}`, error))
+    } finally {
+      setBusy(false)
+    }
   }
 
   const months = groupByMonth(shown)
@@ -160,10 +165,10 @@ export default function GmNotesPage() {
         className="bst-input"
         onChange={e => setTitle(e.target.value)}
         onKeyDown={e => {
-          if (e.key === 'Enter') add()
+          if (e.key === 'Enter') void add()
         }}
       />
-      <button type="button" className="bst-plain bst-btn-primary bst-btn-sm" disabled={busy} onClick={add}>
+      <button type="button" className="bst-plain bst-btn-primary bst-btn-sm" disabled={busy} onClick={() => void add()}>
         New session note
       </button>
     </div>

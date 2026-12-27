@@ -51,8 +51,8 @@ export const DETAIL_BESIDE_WIDTH = 1280
 
 export default function MonstersPage() {
   const compendium = useCompendium()
-  const rows = useCatalogRows(() => compendium.monsters.list())
-  const hidden = useCatalogRows(() => compendium.monsters.hidden())
+  const rows = useCatalogRows(() => compendium.monsters.list(), compendium.monsters)
+  const hidden = useCatalogRows(() => compendium.monsters.hidden(), compendium.monsters)
   // The encounter is gm's, reached through the catalogs' slot (MYDND-200).
   const { useMonsterEncounter } = useCatalogs()
 
@@ -69,7 +69,7 @@ export default function MonstersPage() {
     rows,
     // One page: shelves are their own way of keeping the list short.
     pageSize: Number.MAX_SAFE_INTEGER,
-    match: matchAnyField<MonsterRow>([r => r.name, r => r.creatureType]),
+    match: matchAnyField<MonsterRow>([r => r.name, r => r.creatureType, r => r.subtypes]),
     facets: [
       {
         // Any of the pressed modes, not all of them: "what flies or swims".

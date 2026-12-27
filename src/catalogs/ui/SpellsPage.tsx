@@ -56,8 +56,8 @@ export const DETAIL_BESIDE_WIDTH = 1280
 
 export default function SpellsPage() {
   const compendium = useCompendium()
-  const rows = useCatalogRows(() => compendium.spells.list())
-  const hidden = useCatalogRows(() => compendium.spells.hidden())
+  const rows = useCatalogRows(() => compendium.spells.list(), compendium.spells)
+  const hidden = useCatalogRows(() => compendium.spells.hidden(), compendium.spells)
 
   const castAs = useFacetSet('castAs')
   const schools = useFacetSet('schools')

@@ -644,6 +644,27 @@ describe('firing a cast', () => {
     })
   })
 
+  it('lands a condition that needs a critical on the critical alone (MYDND-479)', async () => {
+    const inflicted: string[] = []
+    const goblin = { id: 'g', label: 'Goblin', ac: 15 }
+    const faces = [20, 15]
+    await fireShots({
+      spell: 'Shards',
+      shots: [goblin, { ...goblin, id: 'h', label: 'Hob' }],
+      damage: [],
+      attack: () => Promise.resolve({ total: (faces.shift() ?? 0) + 5, modifier: 5 }),
+      rollDamage: () => Promise.resolve(null),
+      play: () => {},
+      hurt: () => Promise.resolve(null),
+      condition: { conditions: ['restrained'], onCritical: true },
+      inflict: id => {
+        inflicted.push(id)
+        return Promise.resolve([])
+      },
+    })
+    expect(inflicted).toEqual(['g'])
+  })
+
   it('judges each beam against its own target', async () => {
     const { steps, volley } = run(
       [8, 8],

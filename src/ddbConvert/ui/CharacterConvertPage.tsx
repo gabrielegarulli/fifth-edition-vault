@@ -107,14 +107,14 @@ function Convert({ ddbId, notePath }: { ddbId: string; notePath: string | null }
   const [skipped, setSkipped] = useState<ReadonlySet<string>>(new Set())
   const generation = useVaultGeneration()
 
-  const classes = useCatalogRows(() => compendium.classes.list())
-  const subclasses = useCatalogRows(() => compendium.subclasses.list())
-  const species = useCatalogRows(() => compendium.species.list())
-  const backgrounds = useCatalogRows(() => compendium.backgrounds.list())
-  const feats = useCatalogRows(() => compendium.feats.list())
-  const spells = useCatalogRows(() => compendium.spells.list())
-  const items = useCatalogRows(() => compendium.items.list())
-  const magicItems = useCatalogRows(() => compendium.magicItems.list())
+  const classes = useCatalogRows(() => compendium.classes.list(), compendium.classes)
+  const subclasses = useCatalogRows(() => compendium.subclasses.list(), compendium.subclasses)
+  const species = useCatalogRows(() => compendium.species.list(), compendium.species)
+  const backgrounds = useCatalogRows(() => compendium.backgrounds.list(), compendium.backgrounds)
+  const feats = useCatalogRows(() => compendium.feats.list(), compendium.feats)
+  const spells = useCatalogRows(() => compendium.spells.list(), compendium.spells)
+  const items = useCatalogRows(() => compendium.items.list(), compendium.items)
+  const magicItems = useCatalogRows(() => compendium.magicItems.list(), compendium.magicItems)
   const catalog = useMemo<ConversionCatalog>(
     () => ({ classes, subclasses, species, backgrounds, feats, spells, items, magicItems }),
     [classes, subclasses, species, backgrounds, feats, spells, items, magicItems],

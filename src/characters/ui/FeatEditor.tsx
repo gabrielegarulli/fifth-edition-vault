@@ -7,7 +7,7 @@ import { useCompendium } from '../../compendium/host'
 import type { Sheet, VaultCharacterJson } from '../../characterModel'
 import { ReadFailed, useCatalogRows } from '../../platform/host'
 import { useCharacters } from './context'
-import { removableFeats, sheetFeatKey, withFeatAdded, withFeatRemoved } from '../../characterModel'
+import { isSheetKeyOf, removableFeats, withFeatAdded, withFeatRemoved } from '../../characterModel'
 import { featDraft, sheetScores } from '../model/featDraft'
 import { FeatQuestions, useFeatQuestions } from './FeatQuestions'
 
@@ -70,10 +70,11 @@ export function FeatEditor({ json, notePath, sheet }: { json: VaultCharacterJson
     questions.reset()
   }
 
-  async function save(next: VaultCharacterJson): Promise<void> {
+  /** Whether it was saved: a refused save has said why in a notice, and answers `null`. */
+  async function save(next: VaultCharacterJson): Promise<boolean> {
     setBusy(true)
     try {
-      await saveVaultCharacter(next, notePath)
+      return (await saveVaultCharacter(next, notePath)) !== null
     } finally {
       setBusy(false)
     }
@@ -81,20 +82,25 @@ export function FeatEditor({ json, notePath, sheet }: { json: VaultCharacterJson
 
   async function add(): Promise<void> {
     if (!picked) return
-    await save(
+    const saved = await save(
       withFeatAdded(
         json,
         { id: picked.id, name: picked.name, source: picked.source },
         questions.addition(heldIds.includes(picked.id)),
       ),
     )
-    reset()
+    // Refused, the answers stay in the form to try again.
+    if (saved) reset()
   }
 
-  /** True when a feature (an Ability Score Improvement) took the feat, not the sheet. */
+  /**
+   * True when a feature (an Ability Score Improvement) took the feat, not the
+   * sheet. Any of the sheet's own keys, not only the first: a repeatable feat's
+   * second copy is `feat_<id>_2`.
+   */
   const takenAtFeature = (featId: string) =>
     Object.entries((json.featureChoices as Record<string, { featId?: string } | null> | undefined) ?? {}).some(
-      ([key, v]) => v?.featId === featId && key !== sheetFeatKey(featId),
+      ([key, v]) => v?.featId === featId && !isSheetKeyOf(key, featId),
     )
 
   return (
@@ -107,7 +113,7 @@ export function FeatEditor({ json, notePath, sheet }: { json: VaultCharacterJson
               {confirming === (f.key ?? f.id) ? (
                 <>
                   <span className="text-muted">
-                    {takenAtFeature(f.id)
+                    {!f.key && takenAtFeature(f.id)
                       ? 'Remove it? The Ability Score Improvement that took it will be unanswered again.'
                       : 'Remove it?'}
                   </span>
@@ -118,7 +124,9 @@ export function FeatEditor({ json, notePath, sheet }: { json: VaultCharacterJson
                     type="button"
                     className="mod-warning"
                     disabled={busy}
-                    onClick={() => void save(withFeatRemoved(json, f.id, f.key)).then(() => setConfirming(null))}
+                    onClick={() => void save(withFeatRemoved(json, f.id, f.key)).then(saved => {
+                      if (saved) setConfirming(null)
+                    })}
                   >
                     {busy ? 'Saving…' : `Remove ${f.name}`}
                   </button>

@@ -92,11 +92,13 @@ export function PlayStrip({
   // Damage while concentrating asks for a Constitution save (MYDND-46). The
   // prompt is the strip's, not the fence's: it answers the damage just typed,
   // and it goes away with the concentration — a drop to 0 ends it outright.
+  // Damage that was not written asks for nothing: it will be sent again (MYDND-474).
   const hpActions: VitalsState['actions'] = {
     ...actions,
-    damage: (amount: number, critical?: boolean) => {
-      actions.damage(amount, critical)
-      if (concentration) setCheck({ dc: concentrationDc(amount), spell: concentration })
+    damage: async (amount: number, critical?: boolean) => {
+      const written = await actions.damage(amount, critical)
+      if (written && concentration) setCheck({ dc: concentrationDc(amount), spell: concentration })
+      return written
     },
   }
   const conSave = (sheet.saves ?? []).find(s => s.label === 'CON')

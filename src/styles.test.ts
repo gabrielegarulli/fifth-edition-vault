@@ -424,15 +424,18 @@ describe('the Bestiary’s own look (MYDND-64)', () => {
       '.bst-notecard',
       '.bst-datetile',
       '.bst-notes-links',
-      '.bst-hv-flow',
+      // MYDND-480: harvesting, one question at a time.
+      '.bst-hv-rail',
+      '.bst-hv-ask',
+      '.bst-hv-found',
       '.bst-hv-quarry',
-      '.bst-hv-board',
-      '.bst-hv-grid',
-      '.bst-hv-mark--yes',
       '.bst-hv-seat',
+      '.bst-hv-candidate',
+      '.bst-hv-tile--on',
+      '.bst-hv-makes',
+      '.bst-hv-pill--yes',
       '.bst-hv-total',
-      '.bst-hv-loot',
-      '.bst-btn-primary--teal',
+      '.bst-hv-owner',
       '.bst-cr-tabs',
       '.bst-cr-aside',
       '.bst-cr-phase',
@@ -829,6 +832,19 @@ describe('WCAG 2.1 AA (MYDND-165, MYDND-365)', () => {
       }
     })
 
+    // MYDND-480: who does what on /harvesting, as text on every surface and on
+    // its own tint, with the text that sits beside it there. The same 4.5:1
+    // covers the borders and the marks, which need 3:1 (SC 1.4.11).
+    it.each(['--bst-hv-as', '--bst-hv-ca', '--bst-hv-he', '--bst-hv-no'])('keeps %s at 4.5:1 on every surface and on its tint', token => {
+      const tokens = palette(selector)
+      for (const surface of [...SURFACES, `${token}-bg`]) {
+        expect(contrast(tokens[token], tokens[surface]), `${token} on ${surface}`).toBeGreaterThanOrEqual(4.5)
+      }
+      for (const ink of ['--bst-text', '--bst-text-2']) {
+        expect(contrast(tokens[ink], tokens[`${token}-bg`]), `${ink} on ${token}-bg`).toBeGreaterThanOrEqual(4.5)
+      }
+    })
+
     // Declared twice, once as the rarity's colour, so one can move without the other.
     it.each([
       ['--bst-r-none', '--bst-faint'],
@@ -853,6 +869,14 @@ describe('WCAG 2.1 AA (MYDND-165, MYDND-365)', () => {
         expect(contrast(tokens['--bst-control-line'], tokens[surface]), `--bst-control-line on ${surface}`).toBeGreaterThanOrEqual(3)
       }
     })
+  })
+
+  // MYDND-480: `:hover:not(:disabled)` outranks `[aria-pressed]`, so a chosen
+  // answer under the mouse took the tint and kept its light text: 1.2:1.
+  it.each(['bst-hv-option', 'bst-hv-owner', 'bst-hv-stop'])('leaves the chosen .%s its fill under the mouse', name => {
+    const hovers = [...builtStyles().matchAll(new RegExp(`\\.${name}:hover[^{,]*(?:,[^{]*)?\\{`, 'g'))].map(m => m[0])
+    expect(hovers.length).toBeGreaterThan(0)
+    for (const rule of hovers) expect(rule).toMatch(/:not\([^{]*aria-(pressed|current)/)
   })
 
   it('rings every control with an outline, because Obsidian’s ring is a box-shadow `shadow-none` deletes', () => {
@@ -882,7 +906,7 @@ describe('WCAG 2.1 AA (MYDND-165, MYDND-365)', () => {
   // Opacity on a parent is invisible to a check of the text's own colour, and
   // all of these took text under AA. A disabled control is exempt, so this
   // names the rules rather than banning the property.
-  it.each(['bst-tab-count', 'bst-pill-count', 'bst-log-kind-n', 'bst-cr-band-range', 'bst-enc-row--down', 'bst-sh-row--refused', 'bst-hv-total-sub'])(
+  it.each(['bst-tab-count', 'bst-pill-count', 'bst-log-kind-n', 'bst-cr-band-range', 'bst-enc-row--down', 'bst-sh-row--refused', 'bst-hv-small'])(
     'draws .%s at full strength',
     name => {
       const rules = declarations(`.my-dnd-vault .${name}`)

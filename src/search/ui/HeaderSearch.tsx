@@ -38,6 +38,8 @@ export function HeaderSearch({
   const [focused, setFocused] = useState(false)
   // Narrow only: the box is out, covering the bar.
   const [out, setOut] = useState(false)
+  // The control on the page that asked for a query (MYDND-480): Esc goes back to it.
+  const askedBy = useRef<HTMLElement | null>(null)
 
   const done = useCallback(() => {
     setFocused(false)
@@ -53,10 +55,10 @@ export function HeaderSearch({
     },
     onEscape: () => {
       search.clear()
-      if (narrow) {
-        setOut(false)
-        openerRef.current?.focus()
-      }
+      if (narrow) setOut(false)
+      const back = askedBy.current?.isConnected ? askedBy.current : narrow ? openerRef.current : null
+      askedBy.current = null
+      back?.focus()
     },
   })
 
@@ -92,8 +94,13 @@ export function HeaderSearch({
   }, [narrow])
 
   // Ctrl/Cmd+K and the "Search the vault" command (MYDND-311): on a narrow
-  // pane the box comes out first, and focuses itself as it does.
-  useSearchRequest(rootRef, () => {
+  // pane the box comes out first, and focuses itself as it does. A page may
+  // ask with a query of its own (`searchFor`).
+  useSearchRequest(rootRef, query => {
+    if (query) {
+      askedBy.current = (rootRef.current?.ownerDocument.activeElement ?? null) as HTMLElement | null
+      search.setQuery(query)
+    }
     if (narrow && !out) setOut(true)
     else inputRef.current?.focus()
   })
@@ -101,6 +108,7 @@ export function HeaderSearch({
   const onBlur = (e: FocusEvent<HTMLDivElement>) => {
     if (rootRef.current?.contains(e.relatedTarget)) return
     setFocused(false)
+    askedBy.current = null
     if (narrow && !search.query) setOut(false)
   }
 

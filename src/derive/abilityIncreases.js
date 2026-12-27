@@ -40,8 +40,9 @@ export const ABILITY_SCORE_CAP = 20
  */
 export function withIncreases(score, increases = []) {
   const list = (increases ?? []).filter(/** @returns {i is Increase} */ i => Number.isFinite(Number(i?.amount)) && Number(i?.amount) !== 0)
+  // A blank `max` names no cap: `Number('')` is 0, which would swallow the increase.
   /** @param {Increase} i */
-  const capOf = i => (Number.isFinite(Number(i.max)) && i.max != null ? Number(i.max) : ABILITY_SCORE_CAP)
+  const capOf = i => (i.max != null && String(i.max).trim() !== '' && Number.isFinite(Number(i.max)) ? Number(i.max) : ABILITY_SCORE_CAP)
   let out = score
   for (const i of list.filter(i => Number(i.amount) < 0)) out += Number(i.amount)
   for (const i of list.filter(i => Number(i.amount) > 0).sort((a, b) => capOf(a) - capOf(b))) {

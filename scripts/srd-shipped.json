@@ -1,0 +1,81 @@
+{
+  "bestiary/giant-fly.md": {
+    "xp": {"values":[10]}
+  },
+  "bestiary/seahorse.md": {
+    "xp": {"values":[10]}
+  },
+  "bestiary/shrieker-fungus.md": {
+    "xp": {"values":[10]}
+  },
+  "feats/boon-of-fate.md": {
+    "modelled_count": {"values":[1]}
+  },
+  "feats/boon-of-the-night-spirit.md": {
+    "modelled_count": {"values":[1]}
+  },
+  "feats/boon-of-truesight.md": {
+    "modelled_count": {"values":[1]}
+  },
+  "feats/grappler.md": {
+    "modelled_count": {"values":[1]},
+    "prerequisite": {"values":["Level 4+, Strength 13+, Dexterity 13+"]}
+  },
+  "spells/acid-arrow.md": {
+    "upcast_dice": {"values":[],"absent":true}
+  },
+  "spells/arcane-hand.md": {
+    "damage_types": {"values":[["bludgeoning","force"]]}
+  },
+  "spells/commune-with-nature.md": {
+    "duration": {"values":["1 minute"]}
+  },
+  "spells/conjure-elemental.md": {
+    "upcast_dice": {"values":[],"absent":true}
+  },
+  "spells/dream.md": {
+    "range": {"values":["self"]}
+  },
+  "spells/fire-shield.md": {
+    "damage_types": {"values":[["cold","fire"]]}
+  },
+  "spells/flame-strike.md": {
+    "extra_damage_dice": {"values":[],"absent":true},
+    "extra_damage_types": {"values":[],"absent":true},
+    "extra_upcast_dice": {"values":[],"absent":true}
+  },
+  "spells/forbiddance.md": {
+    "damage_types": {"values":[["necrotic","radiant"]]}
+  },
+  "spells/goodberry.md": {
+    "range": {"values":["touch"]}
+  },
+  "spells/ice-knife.md": {
+    "damage_types": {"values":[["cold","piercing"]]}
+  },
+  "spells/ice-storm.md": {
+    "extra_damage_dice": {"values":[],"absent":true},
+    "extra_damage_types": {"values":[],"absent":true},
+    "upcast_dice": {"values":[],"absent":true}
+  },
+  "spells/meteor-swarm.md": {
+    "damage_types": {"values":[["bludgeoning","fire"]]},
+    "extra_damage_dice": {"values":[],"absent":true},
+    "extra_damage_types": {"values":[],"absent":true}
+  },
+  "spells/prismatic-spray.md": {
+    "damage_types": {"values":[["acid","cold","fire","lightning","poison"]]}
+  },
+  "spells/prismatic-wall.md": {
+    "damage_types": {"values":[["acid","cold","fire","force","lightning","poison"]]}
+  },
+  "spells/shillelagh.md": {
+    "damage_dice": {"values":[],"absent":true}
+  },
+  "spells/spirit-guardians.md": {
+    "damage_types": {"values":[["necrotic","radiant"]]}
+  },
+  "spells/storm-of-vengeance.md": {
+    "damage_types": {"values":[["acid","bludgeoning","cold","lightning","thunder"]]}
+  }
+}

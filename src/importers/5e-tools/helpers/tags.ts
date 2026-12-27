@@ -221,3 +221,17 @@ function recharge(value: string): string {
 function signed(value: string): string {
   return /^\d/.test(value) ? `+${value}` : value
 }
+
+/**
+ * A copy of `value` with the tags in every string rendered to plain text,
+ * however deep, and no wiki links: for 5etools' own arrays kept in a fence
+ * (MYDND-472, MYDND-489). A string with no tag is returned as it is.
+ */
+export function renderNestedTags(value: unknown): unknown {
+  if (typeof value === 'string') {
+    return value.includes('{@') ? renderTags(value, { links: false }).replace(/[ \t]+/g, ' ').trim() : value
+  }
+  if (Array.isArray(value)) return value.map(renderNestedTags)
+  if (!value || typeof value !== 'object') return value
+  return Object.fromEntries(Object.entries(value).map(([key, nested]) => [key, renderNestedTags(nested)]))
+}

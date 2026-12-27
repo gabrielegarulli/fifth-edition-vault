@@ -2,23 +2,15 @@
 // character has, with its text, the picks made under it and what each does.
 
 import { useMemo } from 'react'
-import { totalLevelOf } from '@vault/derive/levelUp.js'
-import { speciesTraitsAt } from '@vault/derive/speciesChoices.js'
 
 import { useCompendium } from '../../compendium/host'
-import type { FenceFeature, LineageFence, SubclassRow } from '../../compendium'
 import { byFeatName } from '../../compendium'
 import type { Sheet, VaultCharacterJson } from '../../characterModel'
 import { useDetails, useCatalogRows, Markdown, ReadFailed } from '../../platform/host'
-import { additionalSpellsKey, featureSources, picksAt, featureId, followedChoices } from '../../characterModel'
-import {
-  additionalSpellsPlacement,
-  choiceDetails,
-  choicePicks,
-  featureRows,
-  type PickDetail,
-} from '../../choices'
+import { featureSources } from '../../characterModel'
+import type { PickDetail } from '../../choices'
 import { benefitStatusLabel, featLines, type BenefitLine } from '../model/featLines'
+import { classFeatureItems, keepsSpellbook, speciesTraitItems } from '../model/featureItems'
 import { Block } from './CharacterSheet'
 import { FeatEditor } from './FeatEditor'
 
@@ -112,27 +104,6 @@ function FeatureRow({
   )
 }
 
-/** Every answer one class or subclass note's features hold, followers included. */
-function vaultAnswers(
-  ownerId: string,
-  fence: { features?: FenceFeature[] } | null,
-  json: VaultCharacterJson,
-): Record<string, unknown> {
-  const rows = (fence?.features ?? []).map(f => ({ ...f, id: featureId(ownerId, f) }))
-  return { ...followedChoices(rows, json.featureChoices), ...(json.featureChoices ?? {}) }
-}
-
-/**
- * A species note's traits as a Vault character has them at its level: rewritten
- * by its version, with its homebrew lineage's and its level choices' added,
- * less any it has not reached (MYDND-246) — no Celestial Revelation before 3.
- * A D&D Beyond character has no `json` here and shows the note's own.
- */
-function speciesTraitsFor(fence: LineageFence | null, json: VaultCharacterJson | null) {
-  if (!json) return fence?.traits ?? []
-  return speciesTraitsAt({ data: fence }, json.race ?? null, totalLevelOf(json))
-}
-
 /** One empty list, so the default does not change identity on every render. */
 const NO_FEATS: readonly string[] = []
 
@@ -187,15 +158,6 @@ export function FeatureList({
     sources.feats.map(f => ({ id: f.id, name: f.name, kind: f.kind, fence: featDetails.get(f.id)?.fence })),
   )
 
-  // Whether the class keeps a spellbook: a Savant's picks are written into it,
-  // so its additional-spells question reads them as spells, never cantrips.
-  const spellbookFor = (src: (typeof sources.classes)[number], row: object | undefined): boolean => {
-    const classId =
-      src.kind === 'class' ? src.id : classRows.find(r => r.name === (row as SubclassRow | undefined)?.className)?.id
-    const data = (classId ? classDetails.get(classId)?.fence : null) as { data?: { spellbook?: unknown } } | null | undefined
-    return Boolean(data?.data?.spellbook)
-  }
-
   const nothing = sources.classes.length === 0 && !sources.species && sources.feats.length === 0
   if (nothing && sources.missing.length === 0) return null
 
@@ -208,39 +170,17 @@ export function FeatureList({
         const detail = src.kind === 'class' ? classDetails.get(src.id) : subclassDetails.get(src.id)
         const row =
           src.kind === 'class' ? classRows.find(r => r.id === src.id) : subclassRows.find(r => r.id === src.id)
-        const features = ((detail?.fence as { features?: FenceFeature[] } | null)?.features ?? [])
-          // An option of another feature (an invocation, a fighting style) is
-          // a choice the character made or did not; it is not a feature they have.
-          .filter(f => !f.data?.optionOf && f.level <= src.level)
-          .sort((a, b) => a.level - b.level)
-        // D&D Beyond files a subclass's picks under its class (MYDND-53).
-        const owner = src.kind === 'class' ? src.name : ((row as SubclassRow | undefined)?.className ?? '')
-        // A Vault character's picks are its own answers, keyed as the builder keys
-        // them, with the ones that follow another pick resolved as the bake does
-        // (MYDND-181). Before this the list showed none of them.
-        const fence = detail?.fence as { name?: string; features?: FenceFeature[]; data?: Record<string, unknown> } | null
-        const answers = vault ? vaultAnswers(src.id, fence, vault.json) : null
-        // The rows the bake keys answers by, options included: a pick saved
-        // without its text finds it on its option row (MYDND-279).
-        const allRows = featureRows(src.id, fence?.features)
-        // Spells a pick names, kept under `<owner>:additional-spells` (MYDND-279):
-        // shown on the feature the builder asked them under.
-        const extra = vault
-          ? additionalSpellsPlacement(
-              src.id,
-              fence?.name ?? src.name,
-              fence?.data,
-              allRows,
-              src.level,
-              vault.json.featureChoices?.[additionalSpellsKey(src.id)],
-              spellbookFor(src, row),
-            )
-          : null
-        const extraOn = extra ? features.find(f => f.name === extra.name) : undefined
+        const items = classFeatureItems(src, detail?.fence, {
+          sheet,
+          json: vault?.json ?? null,
+          // D&D Beyond files a subclass's picks under its class (MYDND-53).
+          owner: src.kind === 'class' ? src.name : (subclassRows.find(r => r.id === src.id)?.className ?? ''),
+          spellbook: keepsSpellbook(src, classRows, subclassRows, id => classDetails.get(id)?.fence),
+        })
         return (
           <Block key={`${src.kind}-${src.id}`} title={src.kind === 'class' ? `${src.name} ${src.level}` : src.name}>
             <div className="panel-container bg-background-secondary">
-              {features.length === 0 ? (
+              {items.every(f => f.level === null) ? (
                 <div className="px-2.5 py-1.5 text-faint">
                   {detail !== undefined
                     ? 'No features in the note.'
@@ -248,27 +188,18 @@ export function FeatureList({
                       ? 'The note could not be read.'
                       : 'Reading…'}
                 </div>
-              ) : (
-                features.map((f, i) => {
-                  const answer = answers?.[featureId(src.id, f)]
-                  const picks = answers ? choicePicks(answer) : picksAt(sheet, owner, f.name, f.level)
-                  return (
-                    <FeatureRow
-                      key={`${f.name}-${f.level}-${i}`}
-                      title={f.name}
-                      meta={`level ${f.level}`}
-                      picks={f === extraOn && extra ? [...picks, ...extra.picks] : picks}
-                      details={answers ? choiceDetails(answer, allRows) : []}
-                      markdown={f.description ?? ''}
-                      sourcePath={row?.path ?? ''}
-                    />
-                  )
-                })
-              )}
-              {/* No feature of that name (the builder's `<owner> spells`): a row of its own. */}
-              {extra && !extraOn ? (
-                <FeatureRow title={extra.name} picks={extra.picks} markdown="" sourcePath={row?.path ?? ''} />
               ) : null}
+              {items.map((f, i) => (
+                <FeatureRow
+                  key={`${f.name}-${f.level}-${i}`}
+                  title={f.name}
+                  meta={f.level === null ? undefined : `level ${f.level}`}
+                  picks={f.picks}
+                  details={f.details}
+                  markdown={f.markdown}
+                  sourcePath={row?.path ?? ''}
+                />
+              ))}
             </div>
           </Block>
         )
@@ -277,14 +208,11 @@ export function FeatureList({
       {sources.species ? (
         <Block title={sources.species.name}>
           <div className="panel-container bg-background-secondary">
-            {/* The traits as the chosen version has them: a Red Dragonborn's
-                Breath Weapon deals Fire damage (MYDND-242); and at the
-                character's level, an adult Opteran's Flight (MYDND-246). */}
-            {speciesTraitsFor(speciesDetails.get(sources.species.id)?.fence ?? null, vault?.json ?? null).map((t, i) => (
+            {speciesTraitItems(speciesDetails.get(sources.species.id)?.fence, vault?.json ?? null).map((t, i) => (
               <FeatureRow
                 key={`${t.name}-${i}`}
-                title={t.name ?? 'Trait'}
-                markdown={t.text ?? ''}
+                title={t.name}
+                markdown={t.markdown}
                 sourcePath={sources.species?.path ?? ''}
               />
             ))}

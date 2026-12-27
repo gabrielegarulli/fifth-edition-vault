@@ -81,12 +81,16 @@ cr: "1/4"
 const MOTH_PATH = 'Homebrew/Bestiary/ember-moth.md'
 const MOTH = buildNote(FULL.monster()).text
 
+const TONGUE_PATH = 'Homebrew/Languages/tongue.md'
+const TONGUE = buildNote(FULL.language()).text
+
 const content = (): VaultSource => {
   const files: Record<string, string> = {
     'feats/alert.md': ALERT,
     [HEARTH_PATH]: HEARTH,
     'bestiary/goblin.md': EXPORTED_MONSTER,
     [MOTH_PATH]: MOTH,
+    [TONGUE_PATH]: TONGUE,
   }
   const fm = (text: string) => parse(text.split('---')[1]) as Record<string, unknown>
   return {
@@ -101,6 +105,7 @@ const content = (): VaultSource => {
         ? [
             { path: HEARTH_PATH, slug: 'hearthbound-resolve', frontmatter: fm(HEARTH) },
             { path: MOTH_PATH, slug: 'ember-moth', frontmatter: fm(MOTH) },
+            { path: TONGUE_PATH, slug: 'tongue', frontmatter: fm(TONGUE) },
           ]
         : [],
     homebrewFolder: () => 'Homebrew',
@@ -299,6 +304,13 @@ describe('Edit: a saved homebrew note in its builder (MYDND-272)', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Hearthbound Resolve/ }))
     await screen.findByRole('button', { name: 'Open note' })
     expect(editButton()).toBeNull()
+  })
+
+  it('a homebrew language offers Edit too (MYDND-466)', async () => {
+    mount('/languages')
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${FULL.language().name}`) }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit this language in its builder' }))
+    expect(await screen.findByRole('heading', { name: 'Edit homebrew language' })).toBeTruthy()
   })
 
   it('opens the note as saved, name locked, and Save replaces that one file', async () => {

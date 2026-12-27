@@ -58,14 +58,14 @@ import { useSourcesOff } from '../../campaign/host'
 export function useBuilderSources(draft: BuilderDraft, setDraft: SetDraft) {
   const compendium = useCompendium()
 
-  const species = useCatalogRows(() => compendium.species.list())
-  const classes = useCatalogRows(() => compendium.classes.list())
-  const subclasses = useCatalogRows(() => compendium.subclasses.list())
-  const backgrounds = useCatalogRows(() => compendium.backgrounds.list())
-  const allFeats = useCatalogRows(() => compendium.feats.list())
-  const allOptionalFeatures = useCatalogRows(() => compendium.optionalFeatures.list())
-  const items = useCatalogRows(() => compendium.items.list())
-  const allSpells = useCatalogRows(() => compendium.spells.list())
+  const species = useCatalogRows(() => compendium.species.list(), compendium.species)
+  const classes = useCatalogRows(() => compendium.classes.list(), compendium.classes)
+  const subclasses = useCatalogRows(() => compendium.subclasses.list(), compendium.subclasses)
+  const backgrounds = useCatalogRows(() => compendium.backgrounds.list(), compendium.backgrounds)
+  const allFeats = useCatalogRows(() => compendium.feats.list(), compendium.feats)
+  const allOptionalFeatures = useCatalogRows(() => compendium.optionalFeatures.list(), compendium.optionalFeatures)
+  const items = useCatalogRows(() => compendium.items.list(), compendium.items)
+  const allSpells = useCatalogRows(() => compendium.spells.list(), compendium.spells)
 
   // What the pickers offer leaves out the books the campaign turned off
   // (MYDND-223), except anything the draft already holds: a feat or spell
@@ -82,7 +82,7 @@ export function useBuilderSources(draft: BuilderDraft, setDraft: SetDraft) {
     heldSet ? [...held, ...allOptionalFeatures.filter(o => heldSet.has(o.name)).map(o => o.id)] : held,
   )
   const spells = booksInPlay(allSpells, sourcesOff, held)
-  const familiars = useCatalogRows(() => compendium.monsters.list().filter(m => m.isFamiliar))
+  const familiars = useCatalogRows(() => compendium.monsters.list().filter(m => m.isFamiliar), compendium.monsters)
 
   const speciesRow = species.find(s => s.id === draft.race?.id) ?? null
   const pickedBackground = backgrounds.find(b => b.id === draft.background?.id) ?? null
@@ -195,7 +195,7 @@ export function useBuilderSources(draft: BuilderDraft, setDraft: SetDraft) {
   // Languages (MYDND-332). The pickers offer the vault's notes beside the
   // SRD's tables; every grant is listed once here, so a picker can refuse
   // what the character knows from anywhere else, and say where from.
-  const languageNotes = useCatalogRows(() => languagesByName(compendium.languages.list()))
+  const languageNotes = useCatalogRows(() => languagesByName(compendium.languages.list()), compendium.languages)
   const knownLanguages = languageNotes.map(n => n.name)
   const originFeatDetail = useDetail(compendium.feats, draft.originFeat?.id ?? null)
   const originFeatData: FeatData[] =
@@ -215,6 +215,8 @@ export function useBuilderSources(draft: BuilderDraft, setDraft: SetDraft) {
     }
     const picked = { type: 'familiar', monsterId: monster.id, monsterName: monster.name, improvements: [] }
     setDraft(d => withFeatureChoice(d, featureId, picked))
+    const stillPicked = (d: BuilderDraft) =>
+      (d.featureChoices[featureId] as { monsterId?: string } | null | undefined)?.monsterId === monster.id
     // The familiar entry carries the creature's statblock, which is on its
     // fence — read now, as the web builder fetches the monster row on pick. Its
     // free improvements (MYDND-126) are granted with it: they cost no slot.
@@ -228,9 +230,7 @@ export function useBuilderSources(draft: BuilderDraft, setDraft: SetDraft) {
         defs = improvementDefs(await compendium.monsters.companion(monster!.id))
       } catch (err) {
         new Notice(reported('XDU8KZ', `Could not read ${monster!.name}, so it was not chosen: ${reasonOf(err)}`, err))
-        setDraft(d =>
-          (d.featureChoices[featureId] as { monsterId?: string } | undefined)?.monsterId === monster!.id ? withFamiliarChoiceCleared(d, featureId) : d,
-        )
+        setDraft(d => (stillPicked(d) ? withFamiliarChoiceCleared(d, featureId) : d))
         return
       }
       const choice = { ...picked, improvements: freePicks(defs) }
@@ -240,7 +240,9 @@ export function useBuilderSources(draft: BuilderDraft, setDraft: SetDraft) {
         creature_type: monster!.creatureType,
         data: fence,
       })
-      setDraft(d => withFamiliarUpserted(withFeatureChoice(d, featureId, choice), entry))
+      // Another companion picked (or this one cleared) while the note was read
+      // is the answer now: this one, landing late, must not bring itself back.
+      setDraft(d => (stillPicked(d) ? withFamiliarUpserted(withFeatureChoice(d, featureId, choice), entry) : d))
     }
     void run()
   }
@@ -306,8 +308,11 @@ export function useBuilderSources(draft: BuilderDraft, setDraft: SetDraft) {
       classDetails.loading ||
       subDetails.loading ||
       speciesDetail.loading ||
-      (Boolean(draft.equipment.backgroundOption) && backgroundDetail.loading) ||
+      // Its tools are in its fence, and a save writes them (`persist.ts`).
+      backgroundDetail.loading ||
       featDetails.loading ||
+      heldFeatDetails.loading ||
+      originFeatDetail.loading ||
       // An imported pick saved before its note loads keeps no text and skips
       // its prerequisite: hold Save until the bodies are read (MYDND-331).
       optionalFeatureDetails.loading,

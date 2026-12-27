@@ -36,7 +36,7 @@ bundled into `main.js`, and a release commit adds its own.
 | a GM page (party, encounter, shop, log, notes) | `src/gm/ui/` |
 | a campaign, the log's or a session note's store, or what a campaign's rename moves | `src/campaign/`: `store/campaigns.ts`, `store/activity.ts`, `store/rename.ts`; the watcher `obsidian/renames.ts` |
 | the search on Home and in the bar, or what it finds | `src/search/`: what an entry says `model/entries.ts`, the ranking `model/search.ts`, the keys `ui/useVaultSearch.ts`, what applies a condition `model/appliedBy.ts`, what the rows link (masteries, properties, damage types) `model/ruleLinks.ts`, the features inside classes and species `model/features.ts`, the slot `model/extension.ts` |
-| a route, or what a page is called | `src/platform/model/routes.ts`; the dispatch is `src/app/ui/App.tsx` |
+| a route, or what a page is called | `src/platform/model/routes.ts`; the page it opens `src/app/ui/pages.ts`, the match `src/app/ui/pageKey.ts`, the frame `src/app/ui/App.tsx` |
 | the nav: the rail, the phone's tabs and sheets, the menu | the menu `src/platform/model/menu.ts`; the rail `src/app/ui/NavRail.tsx` and `railState.tsx`; the phone's `src/app/ui/NarrowNav.tsx`; the builder `src/app/ui/settings/MenuSection.tsx`; `styles/nav.css` |
 | a setting | the settings modal, `src/app/ui/settings/SettingsModal.tsx`; `data.json` values in `src/app/model/settings.ts` (what it holds, the merge, the reload) and their setters, the look's store and the device's in `src/app/obsidian/settingsStore.ts`, a campaign's rules in the campaign's note, the look and a page's settings in `src/platform/model/look.ts` (the web build's in `web/look.ts`) |
 | the look: theme, accent, colours, icons, a page's sheet | `src/platform/model/look.ts`, `src/platform/ui/look.tsx` (`LookScope`), `ArtMark.tsx`, `ColourField.tsx`; a page's sheet `src/catalogs/ui/PageSheet.tsx` over `catalogs/model/pageOptions.ts`; `styles/look.css`, `styles/parchment.css` |
@@ -170,7 +170,7 @@ the previews.
 buttons, the effect picker, the pinned reaction prompt (`ReactionPrompt`, MYDND-324),
 and the bridge that aims them at a token or places
 an area template with saves, forced movement and conditions in Atlas VTT
-(`area.ts`, `areaTiming.ts`, `rays.ts`, `save.ts`, `condition.ts`, `smite.ts`, `targets.ts`, `reaction.ts`, `areaBridge.ts`, MYDND-322, MYDND-323, MYDND-324, MYDND-417, MYDND-418, MYDND-419, MYDND-440),
+(`area.ts`, `areaShape.ts`, `areaTiming.ts`, `spellStrike.ts`, `rays.ts`, `save.ts`, `condition.ts`, `smite.ts`, `targets.ts`, `reaction.ts`, `areaBridge.ts`, MYDND-322, MYDND-323, MYDND-324, MYDND-417, MYDND-418, MYDND-419, MYDND-440, MYDND-445, MYDND-447),
 and the cover, Counterspell and passing rules round them (`cover.ts`, `counterspell.ts`, `passing.ts`, MYDND-409);
 `obsidian/scene.ts` is the Atlas seam they share, and `obsidian/onTheMap.ts` holds
 how to take down whatever we put on a map, for when the plugin is turned off or
@@ -221,7 +221,8 @@ optional features and languages, which share one frame (`ShelfCatalog`). Its pro
 `useMonsterEncounter`, which `gm` fills so a monster's stat block can add it to
 the encounter, and `tokenArt`, a monster's token art and the handover to Atlas
 VTT's own token import, which the plugin fills (`obsidian/tokenArt.ts`) and
-the web build does not.
+the web build does not. A third has a provider of its own, `CraftableProvider`:
+Magic items' Craftable filter, drawn only where a domain above fills it.
 
 **`gm`, the GM pages.** Party, encounter, shop, log and session notes, with the
 encounter and shop stores. Hook: `useGmStores()`. `model/partyCheck*.ts` is the
@@ -352,7 +353,8 @@ Three things bite here:
 - **A catalog caches its own rows** (MYDND-374), against the vault's change
   journal, and walks its folders again only when a note under them changed:
   `byId` and `byName` are map lookups anywhere. A list read in a render still
-  goes through `useCatalogRows`, which is what re-renders the page.
+  goes through `useCatalogRows`, which re-renders the page when a note it
+  `watch`es changes; that argument is required, and is usually the catalog.
 - **Frontmatter is not typed the way it looks.** `concentration: yes` is the
   string `"yes"`, and `cr: 1/4` is `"1/4"`, which `Number()` turns into `NaN`.
   Coerce through `platform/model/catalog.ts`'s helpers.

@@ -1,0 +1,668 @@
+/* harvesting.css: /harvesting, one question at a time (MYDND-480). Imported, in order, by index.css. */
+
+/* Three people's colours, each a mark and the tint it sits on. The carver's is
+   the canvas's orange, darker in light so it reads on its tint. */
+.my-dnd-vault .bst {
+  --bst-hv-as: #8fb8ff;
+  --bst-hv-as-bg: #222c3f;
+  --bst-hv-ca: #f0a35e;
+  --bst-hv-ca-bg: #3a2a1d;
+  --bst-hv-he: #5ec8b4;
+  --bst-hv-he-bg: #1f3a35;
+  --bst-hv-no: #f08a9a;
+  --bst-hv-no-bg: #3d2329;
+}
+.my-dnd-vault:is(.theme-light *) .bst {
+  --bst-hv-as: #2f5fb3;
+  --bst-hv-as-bg: #e3ebfa;
+  --bst-hv-ca: #96500f;
+  --bst-hv-ca-bg: #fdebdc;
+  --bst-hv-he: #116a5a;
+  --bst-hv-he-bg: #dff5ef;
+  --bst-hv-no: #a93a50;
+  --bst-hv-no-bg: #fbe6ea;
+}
+.my-dnd-vault .bst-hv-as { --hv-c: var(--bst-hv-as); --hv-bg: var(--bst-hv-as-bg); }
+.my-dnd-vault .bst-hv-ca { --hv-c: var(--bst-hv-ca); --hv-bg: var(--bst-hv-ca-bg); }
+.my-dnd-vault .bst-hv-he { --hv-c: var(--bst-hv-he); --hv-bg: var(--bst-hv-he-bg); }
+
+/* --- the frame ------------------------------------------------------------ */
+
+.my-dnd-vault .bst-hv {
+  flex-direction: row;
+  font-size: 16px;
+  line-height: 1.45;
+}
+.my-dnd-vault .bst-hv--narrow { flex-direction: column; }
+/* Obsidian spaces and marks these for a note. One class deep, so any rule below wins. */
+.my-dnd-vault .bst-hv :where(h1, h2, h3, h4, h5, p, ul, ol, li, dl, dd) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.my-dnd-vault .bst-hv-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.my-dnd-vault .bst-hv-body {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 24px 32px;
+}
+.my-dnd-vault .bst-hv-body > * { flex-shrink: 0; }
+.my-dnd-vault .bst-hv--narrow .bst-hv-body { padding: 20px 16px; }
+
+/* --- shared pieces -------------------------------------------------------- */
+
+.my-dnd-vault .bst-hv-small {
+  color: var(--bst-muted);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.35;
+}
+.my-dnd-vault .bst-hv-strong { font-weight: 600; }
+.my-dnd-vault .bst-hv-grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.my-dnd-vault .bst-hv-grow > .bst-hv-small { display: block; }
+.my-dnd-vault .bst-hv-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.my-dnd-vault .bst-hv-h3 {
+  color: var(--bst-text);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.my-dnd-vault .bst-hv-icon { display: inline-flex; flex: none; }
+.my-dnd-vault .bst-hv-icon svg { width: 18px; height: 18px; }
+.my-dnd-vault .bst-hv-icon--lg svg { width: 26px; height: 26px; }
+.my-dnd-vault .bst-hv-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 0 18px;
+  border-color: var(--bst-control-line);
+  border-radius: 10px;
+  background: var(--bst-raised);
+  font-weight: 600;
+  cursor: pointer;
+}
+.my-dnd-vault .bst-hv-btn:hover:not(:disabled) { background: var(--bst-accent-tint); }
+.my-dnd-vault .bst-hv-btn--main {
+  border-color: var(--bst-accent);
+  background: var(--bst-accent);
+  color: var(--bst-on-accent);
+}
+.my-dnd-vault .bst-hv-btn--main:hover:not(:disabled) {
+  background: var(--bst-accent);
+  filter: brightness(1.08);
+}
+.my-dnd-vault:is(.theme-light *) .bst .bst-hv-btn--main:hover:not(:disabled) { filter: brightness(0.92); }
+.my-dnd-vault .bst-hv :is(button, input):disabled { opacity: 0.45; cursor: default; }
+/* Chosen and held is still the answer: a locked page has to say what was saved. */
+.my-dnd-vault .bst-hv button[aria-pressed='true']:disabled { opacity: 1; }
+.my-dnd-vault .bst-hv-empty {
+  padding: 20px;
+  border: 1px dashed var(--bst-control-line);
+  border-radius: 12px;
+  color: var(--bst-muted);
+}
+.my-dnd-vault .bst-hv-none {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+.my-dnd-vault .bst-hv-warning {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--bst-hv-no-bg);
+  color: var(--bst-hv-no);
+}
+.my-dnd-vault .bst-hv-pill {
+  flex: none;
+  padding: 3px 10px;
+  border-radius: 99px;
+  background: var(--bst-raised);
+  color: var(--bst-text-2);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.my-dnd-vault .bst-hv-pill--yes { background: var(--bst-fits-bg); color: var(--bst-fits-fg); }
+.my-dnd-vault .bst-hv-pill--no { background: var(--bst-hv-no-bg); color: var(--bst-hv-no); }
+.my-dnd-vault .bst-hv-face {
+  width: 38px;
+  height: 38px;
+  border: 3px solid var(--hv-c);
+  background: var(--hv-bg);
+  color: var(--bst-text);
+  font-size: 16px;
+  font-weight: 600;
+}
+.my-dnd-vault .bst-hv-role {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--hv-c);
+  font-weight: 600;
+}
+.my-dnd-vault .bst-hv-paw {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--bst-accent-tint);
+  color: var(--bst-accent-text);
+}
+
+/* --- the rail and the footer ---------------------------------------------- */
+
+.my-dnd-vault .bst-hv-rail {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 280px;
+  padding: 24px;
+  overflow-y: auto;
+  border-right: 1px solid var(--bst-line);
+  background: var(--bst-sunken);
+}
+.my-dnd-vault .bst-hv-rail-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 12px;
+}
+.my-dnd-vault .bst-hv-title {
+  color: var(--bst-text);
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.my-dnd-vault .bst-hv-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.my-dnd-vault .bst-hv-stop {
+  display: flex;
+  gap: 12px;
+  width: 100%;
+  min-height: 68px;
+  padding: 12px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.my-dnd-vault .bst-hv-stop:hover:not(:disabled, [aria-current='step']) { background: var(--bst-raised); }
+.my-dnd-vault .bst-hv-stop[aria-current='step'] { background: var(--bst-accent-tint); }
+.my-dnd-vault .bst-hv-stop[aria-current='step'] .bst-hv-small { color: var(--bst-text-2); }
+.my-dnd-vault .bst-hv-stop-text { min-width: 0; overflow-wrap: anywhere; }
+.my-dnd-vault .bst-hv-stop-text > .bst-hv-small { display: block; }
+.my-dnd-vault .bst-hv-dot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 30px;
+  height: 30px;
+  border: 2px solid var(--bst-control-line);
+  border-radius: 50%;
+  font-size: 15px;
+  font-weight: 600;
+}
+.my-dnd-vault .bst-hv-dot--done {
+  border-color: var(--bst-hv-he);
+  background: var(--bst-fits-bg);
+  color: var(--bst-fits-fg);
+}
+.my-dnd-vault .bst-hv-stop[aria-current='step'] .bst-hv-dot {
+  border-color: var(--bst-accent);
+  background: var(--bst-accent);
+  color: var(--bst-on-accent);
+}
+.my-dnd-vault .bst-hv-past { margin-top: auto; padding: 12px 12px 0; }
+.my-dnd-vault .bst-hv-foot {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 32px;
+  border-top: 1px solid var(--bst-line);
+  background: var(--bst-bg);
+}
+
+.my-dnd-vault .bst-hv--narrow .bst-hv-rail {
+  width: auto;
+  padding: 12px 16px;
+  overflow: visible;
+  border-right: none;
+  border-bottom: 1px solid var(--bst-line);
+}
+.my-dnd-vault .bst-hv--narrow .bst-hv-rail-head { padding: 0; }
+.my-dnd-vault .bst-hv--narrow .bst-hv-title { font-size: 20px; }
+.my-dnd-vault .bst-hv--narrow .bst-hv-past { margin: 0; padding: 0; }
+.my-dnd-vault .bst-hv--narrow .bst-hv-steps { flex-direction: row; }
+.my-dnd-vault .bst-hv--narrow .bst-hv-steps > li { flex: 1 1 0; min-width: 0; }
+.my-dnd-vault .bst-hv--narrow .bst-hv-stop {
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-height: 0;
+  padding: 8px 2px;
+  font-size: 14px;
+  line-height: 1.25;
+  text-align: center;
+}
+.my-dnd-vault .bst-hv--narrow .bst-hv-foot { padding: 12px 16px; }
+.my-dnd-vault .bst-hv--phone .bst-hv-foot { padding: 16px 0 0; }
+/* "Monster" has 57px at 320, the narrowest a pane is held to. */
+.my-dnd-vault .bst-hv--phone .bst-hv-steps { gap: 0; }
+.my-dnd-vault .bst-hv--phone .bst-hv-stop { padding: 6px 0; font-size: 13px; }
+
+/* --- what is being harvested, and by whom --------------------------------- */
+
+.my-dnd-vault .bst-hv-quarry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 18px;
+  padding: 14px 18px;
+  border: 1px solid var(--bst-accent);
+  border-radius: 14px;
+  background: var(--bst-surface);
+}
+.my-dnd-vault .bst-hv-quarry-who { flex-basis: 200px; }
+.my-dnd-vault .bst-hv-quarry-name {
+  display: block;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.my-dnd-vault .bst-hv-quarry-own { display: block; margin-top: 2px; font-size: 14px; }
+.my-dnd-vault .bst-hv-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  line-height: 1.3;
+}
+.my-dnd-vault .bst-hv-crew,
+.my-dnd-vault .bst-hv-three {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.my-dnd-vault .bst-hv-seat {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  padding: 14px;
+  border-color: var(--hv-c);
+  border-radius: 14px;
+  background: var(--hv-bg);
+  cursor: pointer;
+}
+.my-dnd-vault .bst-hv-seat .bst-hv-small { color: var(--bst-text-2); }
+.my-dnd-vault .bst-hv-seat .bst-muted { color: var(--bst-text-2); }
+.my-dnd-vault .bst-hv-seat .bst-hv-role { font-size: 14px; }
+.my-dnd-vault .bst-hv-seat-face .bst-hv-face { width: 56px; height: 56px; font-size: 24px; }
+.my-dnd-vault .bst-hv-seat-name {
+  display: block;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.my-dnd-vault .bst-hv-seat-bonus { flex: none; font-size: 24px; font-weight: 500; }
+.my-dnd-vault .bst-hv-hands {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-top: 6px;
+}
+.my-dnd-vault .bst-hv-hand { display: flex; align-items: center; gap: 7px; }
+.my-dnd-vault .bst-hv-hand-text { display: flex; flex-direction: column; font-size: 14px; line-height: 1.25; }
+.my-dnd-vault .bst-hv-hand-name { font-weight: 500; }
+.my-dnd-vault .bst-hv--narrow .bst-hv-three { grid-template-columns: minmax(0, 1fr); }
+.my-dnd-vault .bst-hv--narrow .bst-hv-seat-face .bst-hv-face { width: 40px; height: 40px; font-size: 17px; }
+.my-dnd-vault .bst-hv--stacked .bst-hv-crew { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+/* Stacked, the crew is a line each, or the step's question starts off the screen. */
+.my-dnd-vault .bst-hv--stacked .bst-hv-seat { gap: 10px; min-height: 48px; padding: 5px 12px; }
+.my-dnd-vault .bst-hv--stacked .bst-hv-seat > .bst-hv-grow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+}
+.my-dnd-vault .bst-hv--stacked .bst-hv-seat > .bst-hv-grow > .bst-hv-small { display: none; }
+.my-dnd-vault .bst-hv--stacked .bst-hv-seat-face .bst-hv-face,
+.my-dnd-vault .bst-hv--stacked .bst-hv-hand .bst-hv-face { width: 32px; height: 32px; border-width: 2px; font-size: 14px; }
+.my-dnd-vault .bst-hv--stacked .bst-hv-seat-name { font-size: 16px; }
+.my-dnd-vault .bst-hv--stacked .bst-hv-seat-bonus { font-size: 20px; }
+.my-dnd-vault .bst-hv--stacked .bst-hv-hands { margin: 0; }
+.my-dnd-vault .bst-hv--stacked .bst-hv-hand-text { flex-direction: row; gap: 6px; }
+.my-dnd-vault .bst-hv--phone .bst-hv-body { gap: 14px; padding-top: 14px; }
+.my-dnd-vault .bst-hv--phone .bst-hv-quarry { gap: 6px 12px; padding: 10px 12px; }
+.my-dnd-vault .bst-hv--phone .bst-hv-quarry > .bst-hv-paw { display: none; }
+.my-dnd-vault .bst-hv--phone .bst-hv-quarry-who { flex-basis: 0; }
+.my-dnd-vault .bst-hv--phone .bst-hv-quarry-name { font-size: 18px; }
+/* The facts under the name, one line where they fit. */
+.my-dnd-vault .bst-hv--phone .bst-hv-facts { order: 1; width: 100%; gap: 0 12px; font-size: 14px; }
+.my-dnd-vault .bst-hv--phone .bst-hv-facts > div { display: flex; gap: 5px; align-items: baseline; }
+
+/* --- a step --------------------------------------------------------------- */
+
+.my-dnd-vault .bst-hv-step { display: flex; flex-direction: column; gap: 18px; }
+.my-dnd-vault .bst-hv-question {
+  color: var(--bst-text);
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.my-dnd-vault .bst-hv--phone .bst-hv-question { font-size: 24px; }
+.my-dnd-vault .bst-hv-lead { max-width: 75ch; margin-top: 6px; color: var(--bst-muted); }
+.my-dnd-vault .bst-hv-lead b { color: var(--bst-text-2); }
+
+/* Step 1: a row per question, then the lookup. */
+.my-dnd-vault .bst-hv-ask {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: 10px 28px;
+  padding: 18px 0;
+  border-top: 1px solid var(--bst-line);
+}
+.my-dnd-vault .bst-hv--phone .bst-hv-ask { grid-template-columns: minmax(0, 1fr); }
+.my-dnd-vault .bst-hv-says {
+  margin-top: 4px;
+  color: var(--bst-muted);
+  font-size: 15px;
+  line-height: 1.4;
+}
+.my-dnd-vault .bst-hv-says--answered { color: var(--bst-text); }
+.my-dnd-vault .bst-hv-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 8px;
+}
+.my-dnd-vault .bst-hv-option {
+  min-height: 44px;
+  padding: 0 16px;
+  border-color: var(--bst-control-line);
+  border-radius: 10px;
+  background: var(--bst-surface);
+  font-weight: 500;
+  cursor: pointer;
+}
+/* Not the chosen one: its text is made for the accent, and would vanish on the tint. */
+.my-dnd-vault .bst-hv-option:hover:not(:disabled, [aria-pressed='true']) { background: var(--bst-accent-tint); }
+.my-dnd-vault .bst-hv-option[aria-pressed='true'] {
+  border-color: var(--bst-accent);
+  background: var(--bst-accent);
+  color: var(--bst-on-accent);
+}
+.my-dnd-vault .bst-hv-seek { display: flex; flex-wrap: wrap; gap: 8px; }
+.my-dnd-vault .bst-hv-find { position: relative; flex: 1 1 280px; min-width: 0; }
+.my-dnd-vault .bst-hv-find > .bst-hv-icon {
+  position: absolute;
+  top: 13px;
+  left: 14px;
+  color: var(--bst-muted);
+  pointer-events: none;
+}
+.my-dnd-vault .bst-hv-find .bst-hv-find-input {
+  width: 100%;
+  height: 44px;
+  padding: 0 14px 0 42px;
+  border-radius: 10px;
+  font-size: 16px;
+}
+.my-dnd-vault .bst-hv-picked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--bst-accent);
+  border-radius: 12px;
+  background: var(--bst-surface);
+}
+.my-dnd-vault .bst-hv-picked-name { display: block; font-size: 18px; font-weight: 600; line-height: 1.3; }
+.my-dnd-vault .bst-hv-found {
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 0 6px 6px;
+  border: 1px solid var(--bst-line);
+  border-radius: 12px;
+  background: var(--bst-surface);
+}
+.my-dnd-vault .bst-hv-found-head {
+  padding: 10px 9px 4px;
+  color: var(--bst-muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+.my-dnd-vault .bst-hv-more { padding: 10px 9px; }
+.my-dnd-vault .bst-hv-hit {
+  display: flex;
+  align-items: center;
+  gap: 4px 14px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 52px;
+  padding: 6px 8px;
+  border-radius: 10px;
+}
+.my-dnd-vault button.bst-hv-hit { cursor: pointer; }
+.my-dnd-vault button.bst-hv-hit:focus-visible { outline-offset: -2px; }
+.my-dnd-vault button.bst-hv-hit:hover:not(:disabled) { background: var(--bst-accent-tint); }
+.my-dnd-vault .bst-hv-hit-name { display: block; font-weight: 600; line-height: 1.3; }
+.my-dnd-vault .bst-hv-hit-own {
+  flex: 0 1 auto;
+  max-width: 50%;
+  color: var(--bst-accent-text);
+  font-size: 14px;
+  line-height: 1.3;
+  text-align: right;
+}
+
+/* Step 2: a column per job. */
+.my-dnd-vault .bst-hv-seats-lead { font-size: 14px; }
+.my-dnd-vault .bst-hv-candidate {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 6px 12px;
+  border-color: var(--bst-control-line);
+  border-radius: 10px;
+  background: var(--bst-surface);
+  cursor: pointer;
+}
+.my-dnd-vault .bst-hv-candidate:hover:not(:disabled) { border-color: var(--hv-c); }
+.my-dnd-vault .bst-hv-candidate[aria-pressed='true'] {
+  border-color: var(--hv-c);
+  background: var(--hv-bg);
+  box-shadow: inset 0 0 0 1px var(--hv-c);
+}
+.my-dnd-vault .bst-hv-candidate[aria-pressed='true'] .bst-hv-small { color: var(--bst-text-2); }
+.my-dnd-vault .bst-hv-ritual {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 30px;
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+/* Step 3: the components, and the harvest they go into. */
+.my-dnd-vault .bst-hv-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 28px;
+}
+.my-dnd-vault .bst-hv--narrow .bst-hv-two { grid-template-columns: minmax(0, 1fr); }
+.my-dnd-vault .bst-hv-group {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+}
+.my-dnd-vault .bst-hv--phone .bst-hv-group { grid-template-columns: minmax(0, 1fr); }
+.my-dnd-vault .bst-hv-group-dc {
+  padding-top: 12px;
+  color: var(--bst-muted);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.my-dnd-vault .bst-hv-tiles { display: flex; flex-wrap: wrap; gap: 8px; }
+.my-dnd-vault .bst-hv-tile {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  border: 1px solid var(--bst-control-line);
+  border-radius: 10px;
+  background: var(--bst-surface);
+}
+.my-dnd-vault .bst-hv-tile--on { border-color: var(--bst-hv-he); background: var(--bst-hv-he-bg); }
+.my-dnd-vault .bst-hv-tile--on .bst-hv-small { color: var(--bst-text-2); }
+.my-dnd-vault .bst-hv-part {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px 4px 4px 12px;
+  border-radius: 9px;
+  font-weight: 500;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.my-dnd-vault .bst-hv-part:last-child { padding-right: 12px; }
+.my-dnd-vault .bst-hv-part:hover:not(:disabled) { background: var(--bst-accent-tint); }
+.my-dnd-vault .bst-hv-makes {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 9px;
+  color: var(--bst-hv-ca);
+  font-size: 14px;
+  cursor: pointer;
+}
+.my-dnd-vault .bst-hv-makes:hover { background: var(--bst-hv-ca-bg); }
+.my-dnd-vault .bst-hv-anvil { display: block; flex: none; width: 18px; height: 18px; }
+.my-dnd-vault .bst-hv-lines { display: flex; flex-direction: column; gap: 8px; }
+.my-dnd-vault .bst-hv-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px solid var(--bst-line);
+  border-radius: 12px;
+  background: var(--bst-surface);
+}
+.my-dnd-vault .bst-hv--phone .bst-hv-line { flex-wrap: wrap; }
+.my-dnd-vault .bst-hv--phone .bst-hv-line > .bst-hv-grow { flex-basis: 150px; }
+.my-dnd-vault .bst-hv-need { color: var(--bst-text); font-weight: 600; }
+.my-dnd-vault .bst-hv-moves { display: flex; flex: none; margin-right: -8px; }
+.my-dnd-vault .bst-hv-move {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  color: var(--bst-text-2);
+  cursor: pointer;
+}
+.my-dnd-vault .bst-hv-move:hover:not(:disabled) { background: var(--bst-accent-tint); }
+.my-dnd-vault .bst-hv-usage {
+  max-height: 360px;
+  overflow-y: auto;
+  padding: 6px 8px 8px;
+  border: 1px solid var(--bst-hv-ca);
+  border-radius: 12px;
+  background: var(--bst-surface);
+}
+.my-dnd-vault .bst-hv-usage-head { display: flex; align-items: center; gap: 8px; padding-left: 9px; }
+
+/* Step 4: a card per roller, and the total. */
+.my-dnd-vault .bst-hv-check {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--hv-c);
+  border-radius: 16px;
+  background: var(--bst-surface);
+}
+.my-dnd-vault .bst-hv-result { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.my-dnd-vault .bst-hv-result-label { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.my-dnd-vault .bst-hv-result-label .bst-hv-num {
+  width: 84px;
+  height: 44px;
+  padding: 0 6px;
+  border-radius: 10px;
+  font-family: var(--bst-mono);
+  font-size: 20px;
+  text-align: center;
+}
+/* A result is typed or rolled, never stepped to. */
+.my-dnd-vault .bst-hv-num { appearance: textfield; -moz-appearance: textfield; }
+.my-dnd-vault .bst-hv-num::-webkit-inner-spin-button,
+.my-dnd-vault .bst-hv-num::-webkit-outer-spin-button { margin: 0; -webkit-appearance: none; }
+.my-dnd-vault .bst-hv-total { display: flex; align-items: center; gap: 10px; }
+.my-dnd-vault .bst-hv-total-v { font-size: 52px; font-weight: 500; line-height: 1; }
+
+/* Step 5: an owner per part. */
+.my-dnd-vault .bst-hv-line--all { background: var(--bst-sunken); }
+.my-dnd-vault .bst-hv-owned { flex-basis: 180px; }
+.my-dnd-vault .bst-hv-owners { display: flex; flex-wrap: wrap; gap: 8px; }
+.my-dnd-vault .bst-hv-owner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 2px solid var(--bst-control-line);
+  border-radius: 50%;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.my-dnd-vault .bst-hv-owner:hover:not(:disabled, [aria-pressed='true']) { background: var(--bst-accent-tint); }
+.my-dnd-vault .bst-hv-owner[aria-pressed='true'] {
+  border-color: var(--bst-accent);
+  background: var(--bst-accent);
+  color: var(--bst-on-accent);
+}
+.my-dnd-vault .bst-hv-save,
+.my-dnd-vault .bst-hv-after { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.my-dnd-vault .bst-hv-done { align-items: flex-start; }
+.my-dnd-vault .bst-hv-done-title { font-size: 20px; }

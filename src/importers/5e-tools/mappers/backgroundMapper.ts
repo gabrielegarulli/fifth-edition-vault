@@ -6,6 +6,7 @@
  * `backgroundMarkdownBuilder`, keeping the public mapper easy to reuse for imports
  * and tests.
  */
+import { editionOf } from '../helpers/edition'
 import type { FiveEToolsRecord, MappedNote } from '../types'
 import { buildBackgroundMarkdown } from '../mdBuilders/backgroundMarkdownBuilder'
 import {
@@ -36,6 +37,7 @@ export async function mapBackground(record: FiveEToolsRecord): Promise<MappedNot
     markdown: await buildBackgroundMarkdown({
       name: record.name,
       source,
+      edition: editionOf(record),
       abilities,
       originFeat,
       skillProficiencies,

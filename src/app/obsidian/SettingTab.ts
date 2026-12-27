@@ -174,9 +174,10 @@ export class MyDndVaultSettingTab extends PluginSettingTab {
           `writes our own template (${VAULT_SHEET_TEMPLATE_ID}) into atlas-vtt/statblock-templates ` +
           "and chooses it: the card then draws this plugin's sheet, and hit points, slots and uses " +
           'spent there are kept. Any other template, such as the "5e (2024) Character Sheet" (its id ' +
-          'is the "id" line of the .atlastemplate file), gets a copy of the sheet in its fields, and ' +
-          'a counter clicked on that card is reset by the next change here. Leave empty for the ' +
-          'plain link.',
+          'is the "id" line of the .atlastemplate file), gets a copy of the sheet in its fields. Slots, ' +
+          'uses, hit dice, death saves and Inspiration spent on that card reach the sheet; hit points ' +
+          'and anything else changed there do not. A spell or feature list you typed yourself is left ' +
+          'alone. Leave empty for the plain link.',
         aliases: ['character sheet', 'card'],
         render: s => {
           s.addText(t =>
@@ -213,8 +214,15 @@ export class MyDndVaultSettingTab extends PluginSettingTab {
             b.setButtonText('Apply').onClick(async () => {
               b.setDisabled(true)
               try {
-                const changed = await plugin.applyAtlasSettings()
-                new Notice(changed === 1 ? '1 character note updated.' : `${changed} character notes updated.`)
+                const { changed, kept } = await plugin.applyAtlasSettings()
+                const updated = changed === 1 ? '1 character note updated.' : `${changed} character notes updated.`
+                new Notice(
+                  kept.length === 0
+                    ? updated
+                    : `${updated} Your own text was kept in:\n${kept.map(k => `${k.path}: ${k.lists.join(', ')}`).join('\n')}\n` +
+                        'To have the plugin fill a field, delete it from the note and press Apply again.',
+                  kept.length === 0 ? undefined : 20000,
+                )
               } catch (err) {
                 new Notice(reported('GUT28Q', `Could not update every character: ${reasonOf(err)}`, err), 20000)
               } finally {

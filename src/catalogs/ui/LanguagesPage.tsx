@@ -21,8 +21,8 @@ import { SourcePicker } from './SourcePicker'
  */
 export default function LanguagesPage() {
   const compendium = useCompendium()
-  const rows = useCatalogRows(() => compendium.languages.list())
-  const hidden = useCatalogRows(() => compendium.languages.hidden())
+  const rows = useCatalogRows(() => compendium.languages.list(), compendium.languages)
+  const hidden = useCatalogRows(() => compendium.languages.hidden(), compendium.languages)
 
   const sourceOptions = countValues(rows, r => r.source)
   const sources = useSourceFacet(sourceOptions)
@@ -85,6 +85,7 @@ export default function LanguagesPage() {
             editionKey(row.edition) === 'none' ? null : EDITION_LABELS[editionKey(row.edition)],
           ].filter((c): c is string => !!c)}
           chipsLabel="Script and speakers"
+          edit={{ kind: 'language', label: 'language' }}
           onClose={onClose}
         />
       )}

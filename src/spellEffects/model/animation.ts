@@ -3,6 +3,7 @@
 import { parseSpellArea, type SpellArea } from './area'
 import { attackCount } from './attack'
 import { compact } from './beam'
+import { parseSpellStrike, strikeCount } from './spellStrike'
 import { countOf, parseSpellTargets, targetsAt } from './targets'
 
 /**
@@ -20,7 +21,8 @@ import { countOf, parseSpellTargets, targetsAt } from './targets'
  *   the caster is an emanation here, because that is how it moves and draws.
  * - **A wall** is prose too, `wall up to 60 feet long`. `parseSpellArea` has no
  *   walls: Atlas has no wall template.
- * - **Beams** are `attackCount`'s table, plus Magic Missile, which never rolls.
+ * - **Beams** are `attackCount`'s table, then the note's own attacks
+ *   (`parseSpellStrike`), plus Magic Missile, which never rolls.
  * - **A chain** is a bolt whose note says it leaps from the first target to
  *   others (`parseSpellTargets`): Chain Lightning.
  * - **The type** is a damage type from the frontmatter, the first one the prose
@@ -173,7 +175,8 @@ export function spellAnimation({ name, note, range, damageTypes, healDice, rank,
   const leaping = parseSpellTargets(note)
   if (leaping?.near?.of === 'first') return { shape: 'chain', ...typed, targets: targetsAt(leaping, level) }
 
-  const beams = MISSILES[key]?.(level) ?? attackCount(name, level, characterLevel)
+  const strike = parseSpellStrike(body)
+  const beams = MISSILES[key]?.(level) ?? attackCount(name, level, characterLevel) ?? (strike ? strikeCount(strike, level, characterLevel) : null)
   if (beams !== null && beams > 1) return { shape: 'several', ...typed, targets: beams }
 
   const wall = wallLength(body)

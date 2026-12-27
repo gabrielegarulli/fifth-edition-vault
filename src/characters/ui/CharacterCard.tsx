@@ -122,6 +122,8 @@ function portraitUrl(app: ReturnType<typeof useObsidian>, entry: RosterEntry): s
 const PORTRAIT_CLASS = {
   md: 'bst-token bst-roster-token',
   card: 'bst-token bst-ccard-portrait',
+  // The harvesting crew (MYDND-480), sized by where it is drawn.
+  crew: 'bst-token bst-hv-face',
 }
 
 export function Portrait({ entry, size }: { entry: RosterEntry; size: keyof typeof PORTRAIT_CLASS }) {

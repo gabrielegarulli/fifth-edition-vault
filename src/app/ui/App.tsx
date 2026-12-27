@@ -1,35 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type ComponentType } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 
-import {
-  BUILDER_EDIT_PREFIX,
-  BUILDER_NEW_PATH,
-  CHARACTER_SHEET_PREFIX,
-  CONVERT_PREFIX,
-  destinationFor,
-  NOTE_BUILDER_PREFIX,
-  NOTE_EDIT_PREFIX,
-} from '../../platform'
-import { CharactersPage, CharacterSheetPage } from '../../characters/host'
-import { CharacterBuilderPage } from '../../builder/host'
-import { CharacterConvertPage } from '../../ddbConvert/host'
-import {
-  BackgroundsPage,
-  ClassesPage,
-  ConditionsPage,
-  OptionalFeaturesPage,
-  LanguagesPage,
-  FeatsPage,
-  ItemsPage,
-  MagicItemsPage,
-  MonstersPage,
-  SpeciesPage,
-  SpellsPage,
-} from '../../catalogs/host'
-import { GmEncounterPage, GmLogPage, GmNotesPage, GmPartyPage, GmShopPage } from '../../gm/host'
-import HomePage from './HomePage'
+import { destinationFor } from '../../platform'
 import { LookScope, SettingsOpenerContext, useElementWidth, useLook, useMenu, useOpenSettings } from '../../platform/host'
-import { SettingsModal } from './settings/SettingsModal'
+import { pageKey } from './pageKey'
+import { NOTE_PAGES, PAGES, SettingsModal } from './pages'
 import { AppBar, type AccountHost } from './AppBar'
 import { BlazeBackground } from './BlazeBackground'
 import { TabBar } from './NarrowNav'
@@ -42,8 +17,8 @@ import { useNoteBuilder } from './context'
  *
  * `apps/vault/src/App.jsx` dispatches on a cascade of `pathname === '…'` checks
  * rather than `<Routes>`/`<Route>`, and that is still what happens here — the
- * cascade is now a lookup in `PAGES`, which is the same decision with the
- * comparisons factored out. It reads a pathname and does not care that there is
+ * cascade is now `pageKey`'s, over the tables in `pages.ts`, which is the same
+ * decision with the comparisons factored out. It reads a pathname and does not care that there is
  * no URL behind it; `MemoryRouter` (see `view.tsx`) supplies the history.
  *
  * The layout: the bar across the top, then a row of the nav rail (MYDND-337)
@@ -58,29 +33,12 @@ import { useNoteBuilder } from './context'
  * catalog's rail and its shelves, say, each on its own. Nothing
  * positions against the window either way, which is the invariant that matters.
  */
-const PAGES: Record<string, ComponentType> = {
-  '/': HomePage,
-  '/spells': SpellsPage,
-  '/feats': FeatsPage,
-  '/items': ItemsPage,
-  '/magic-items': MagicItemsPage,
-  '/monsters': MonstersPage,
-  '/classes': ClassesPage,
-  '/species': SpeciesPage,
-  '/backgrounds': BackgroundsPage,
-  '/conditions': ConditionsPage,
-  '/optional-features': OptionalFeaturesPage,
-  '/languages': LanguagesPage,
-  '/characters': CharactersPage,
-  [BUILDER_NEW_PATH]: CharacterBuilderPage,
+const ALL_PAGES: Partial<Record<string, ComponentType>> = {
+  ...PAGES,
+  ...NOTE_PAGES,
+  noteBuilder: NoteBuilderRoute,
   // Settings is a modal over the pane since MYDND-357; the route opens it.
   '/settings': SettingsRoute,
-  '/gm/party': GmPartyPage,
-  '/gm/encounter': GmEncounterPage,
-  '/gm/shop': GmShopPage,
-  '/gm/log': GmLogPage,
-  '/gm/notes': GmNotesPage,
-  ...({}),
 }
 
 /**
@@ -123,25 +81,7 @@ export function App({ navInHeader = false, account }: { navInHeader?: boolean; a
   useEffect(() => setBand(band), [band, setBand])
   // The bar's search has its results open (MYDND-334): the page dims under them.
   const [searching, setSearching] = useState(false)
-  // The exact-match table first, then the one parameterised route. A character
-  // sheet is addressed by its note's *path* — characters are identified by
-  // frontmatter and may live anywhere, so there is no folder to make a slug
-  // unique against. The page reads the pathname itself; see its own note on why
-  // not `useParams`.
-  // The builder's edit route and the conversion review share the sheet's
-  // prefix, so they are matched first. Both editions have the review: it takes
-  // a saved file where it cannot fetch (MYDND-257).
-  const Page =
-    PAGES[pathname] ??
-    (pathname.startsWith(BUILDER_EDIT_PREFIX)
-      ? CharacterBuilderPage
-      : pathname.startsWith(CONVERT_PREFIX)
-        ? CharacterConvertPage
-        : pathname.startsWith(CHARACTER_SHEET_PREFIX)
-        ? CharacterSheetPage
-        : pathname.startsWith(NOTE_BUILDER_PREFIX) || pathname.startsWith(NOTE_EDIT_PREFIX)
-        ? NoteBuilderRoute
-        : undefined)
+  const Page = ALL_PAGES[pageKey(pathname, ALL_PAGES)]
 
   return (
     <SettingsOpenerContext.Provider value={openSettings}>

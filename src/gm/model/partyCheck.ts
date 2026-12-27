@@ -60,7 +60,8 @@ export { verdictFor, type Verdict } from './partyCheckVerdict'
  * - **Conditional damage** ("plus 2 (1d4) Slashing damage if the attack roll had
  *   Advantage") is left out, as is damage the prose does not put in brackets.
  * - **Resistance to nonmagical weapons** (a 2014 clause) is not applied: whether
- *   a character's weapon is magic is not on the sheet.
+ *   a character's weapon is magic is not on the sheet. Nor is a vulnerability to
+ *   one kind of weapon. A line's other types are.
  * - **Counts and conditions in a Multiattack's prose.** "Makes as many Bite
  *   attacks as it has heads" (Hydra) is read as one Bite, so the fight is
  *   underrated; "if it has a Shortsword drawn" (Veteran) is counted as always

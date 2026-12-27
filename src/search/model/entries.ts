@@ -135,7 +135,7 @@ export function compendiumEntries(rows: CompendiumRows): SearchEntry[] {
   return [
     ...rows.spells.map(r => entry('spell', r, 'spells', '/spells', spellLine(r), [...r.classes, r.school, ...r.subschools, ...r.affinities, ...tagTerms(r.tags, 'spell')])),
     ...rows.monsters.map(r =>
-      entry('monster', r, 'monsters', '/monsters', line(r.cr !== null && `CR ${crLabel(r.cr)}`, [r.size, r.creatureType].filter(Boolean).join(' ')), [r.creatureType, ...r.tags]),
+      entry('monster', r, 'monsters', '/monsters', line(r.cr !== null && `CR ${crLabel(r.cr)}`, [r.size, r.creatureType].filter(Boolean).join(' ')), [r.creatureType, ...r.subtypes, ...r.tags]),
     ),
     ...rows.magicItems.map(r =>
       entry('magicItem', r, 'magicItems', '/magic-items', line(cap(r.itemType), r.rarity, r.requiresAttunement && 'attunement'), [
@@ -233,7 +233,7 @@ export function characterEntries(roster: readonly RosterEntry[]): SearchEntry[] 
     kind: 'character' as const,
     name: c.name,
     sub: c.sheet ? line(`Level ${c.sheet.level}`, c.sheet.race, c.sheet.classes) : 'No sheet yet',
-    terms: c.sheet ? line(...c.sheet.subclasses, c.sheet.background) : '',
+    terms: c.sheet ? line(...(c.sheet.subclasses ?? []), c.sheet.background) : '',
     route: sheetPath(c.path),
     notePath: c.path,
   }))

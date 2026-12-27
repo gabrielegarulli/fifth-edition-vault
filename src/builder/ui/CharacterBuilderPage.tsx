@@ -1,7 +1,7 @@
 // The Character Builder page: the draft, the step tabs, and saving the result
 // as a Vault character.
 
-import { useEffect, useId, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { Notice } from 'obsidian'
 import { speciesFeatGrant, speciesFeatKeys } from '@vault/derive/speciesChoices.js'
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -49,6 +49,8 @@ import { BuilderHeader, type TabInfo, type TabState } from './BuilderHeader'
 
 /** The id the preview is projected under. Never written — Create mints a real one. */
 const PREVIEW_ID = 'local:preview'
+/** The name the preview is baked under, whatever is typed. Never shown. */
+const UNNAMED = 'preview'
 
 /**
  * The Character Builder (MYDND-24) — the web app's `CharacterBuilder.jsx`,
@@ -619,10 +621,15 @@ function ClassSummary({
  * object is rebuilt on every render, so depending on it would re-bake, set
  * state, re-render and re-bake forever. Null until the current draft's bake
  * has landed.
+ *
+ * **Not on the name or the details** (MYDND-465), which decide no number: a
+ * bake reads the class, species and feat notes again, and typing a backstory
+ * ran one per letter. The name is laid over the sheet that comes back.
  */
 function useLivePreview(json: VaultCharacterJson): Preview | null {
   const compendium = useCompendium()
-  const key = JSON.stringify(json)
+  const key = JSON.stringify({ ...json, name: UNNAMED, characterDetails: undefined })
+  const { name } = json
   const [preview, setPreview] = useState<Preview | null>(null)
 
   useEffect(() => {
@@ -641,5 +648,8 @@ function useLivePreview(json: VaultCharacterJson): Preview | null {
     }
   }, [key, compendium])
 
-  return preview?.key === key ? preview : null
+  return useMemo(() => {
+    if (preview?.key !== key) return null
+    return preview.built ? { ...preview, built: { ...preview.built, sheet: { ...preview.built.sheet, name } } } : preview
+  }, [preview, key, name])
 }
