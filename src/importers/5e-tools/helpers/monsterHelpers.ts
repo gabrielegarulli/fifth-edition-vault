@@ -115,6 +115,17 @@ export function monsterXp(cr: unknown): number {
   return isRecord(cr) && typeof cr.xp === 'number' ? cr.xp : crToXp(cr)
 }
 
+/**
+ * The XP a record gives in its lair, or undefined when it names none. 5etools
+ * printed the number (`cr.xpLair`) until December 2026 and gives the lair's
+ * challenge rating (`cr.lair`) since; a file may hold either (MYDND-504).
+ */
+export function lairXp(cr: unknown): number | undefined {
+  if (!isRecord(cr)) return undefined
+  if (typeof cr.xpLair === 'number') return cr.xpLair
+  return typeof cr.lair === 'string' || typeof cr.lair === 'number' ? XP_BY_CR[String(cr.lair).trim()] : undefined
+}
+
 /** Returns the 5e proficiency bonus for a challenge rating. */
 export function proficiencyBonus(cr: unknown): number {
   const rating = challengeRating(cr)

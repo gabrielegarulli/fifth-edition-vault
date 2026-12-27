@@ -18,6 +18,7 @@ import {
   hitPointsText,
   hasNumericScores,
   initiativeString,
+  lairXp,
   legendaryDescription,
   monsterType,
   monsterXp,
@@ -44,7 +45,6 @@ export async function mapMonster(record: FiveEToolsRecord): Promise<MappedNote> 
   const name = record.name
   const source = sourceForMonster(record)
   const cr = challengeRating(record.cr)
-  const xpLair = xpLairFromRecord(record.cr)
   const typeData = monsterType(record.type)
   const traits: MonsterEntry[] = [...textTraits(record), ...entriesToMonsterEntries(record.trait)]
   const actions: MonsterEntry[] = entriesToMonsterEntries(record.action)
@@ -77,7 +77,7 @@ export async function mapMonster(record: FiveEToolsRecord): Promise<MappedNote> 
     edition: editionOf(record),
     cr,
     xp: monsterXp(record.cr),
-    xpLair,
+    xpLair: lairXp(record.cr),
     type: typeData.type,
     subtype: typeData.subtype,
     size: sizeName(record.size),
@@ -140,18 +140,6 @@ function entriesToMonsterEntries(value: unknown): MonsterEntry[] {
           : ''
       return [{ name: normalizeMonsterTags(entry.name), desc }]
     })
-}
-
-/**
- * Extracts lair XP from an object-form challenge-rating field.
- *
- * @param cr Raw 5etools CR value.
- * @returns Lair XP or undefined.
- */
-function xpLairFromRecord(cr: unknown): number | undefined {
-  if (!cr || typeof cr !== 'object') return undefined
-  const xp = (cr as Record<string, unknown>).xpLair
-  return typeof xp === 'number' ? xp : undefined
 }
 
 /**

@@ -193,6 +193,16 @@ describe('what a statblock cannot hold as a number, and spells said once (MYDND-
 })
 
 describe('monster mapper', () => {
+  it('reads the XP in a lair from the number, or from the lair\'s challenge rating', async () => {
+    const lairLine = async (cr: unknown) => /^xp_lair: .*$/m.exec((await mapMonster({ ...lich, cr })).markdown)?.[0]
+
+    expect(await lairLine({ cr: '21', lair: '22' })).toBe('xp_lair: 41000')
+    expect(await lairLine({ cr: '21', lair: '22', xpLair: 40000 })).toBe('xp_lair: 40000')
+    for (const cr of ['21', { cr: '21' }, { cr: '21', lair: '' }, { cr: '21', lair: 'special' }]) {
+      expect(await lairLine(cr)).toBeUndefined()
+    }
+  })
+
   it('renders Lich frontmatter and core statblock fields', async () => {
     const markdown = (await mapMonster(lich)).markdown
 
