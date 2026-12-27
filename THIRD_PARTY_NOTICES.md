@@ -104,7 +104,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## react-router 7.18.4 (MIT)
+## react-router 7.18.8 (MIT)
 
 ```text
 MIT License
@@ -132,7 +132,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## react-router-dom 7.18.4 (MIT)
+## react-router-dom 7.18.8 (MIT)
 
 ```text
 MIT License
@@ -186,7 +186,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## set-cookie-parser 2.7.2 (MIT)
+## set-cookie-parser 2.7.3 (MIT)
 
 ```text
 The MIT License (MIT)
