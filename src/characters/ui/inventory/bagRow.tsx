@@ -273,7 +273,10 @@ export function BagRow({
 
 function labelOf(item: InventoryItem, rowById: Map<string, HydratedRow>): string {
   const row = rowById.get(item.id)
-  return rowLabel(item, row?.magic_item?.name ?? row?.content_item?.name ?? null)
+  const name = rowLabel(item, row?.magic_item?.name ?? row?.content_item?.name ?? null)
+  // Two creatures' Hearts are two rows (MYDND-452), so each says whose it is,
+  // on screen and in its buttons' names.
+  return item.creature_type ? `${name} (${item.creature_type})` : name
 }
 
 function magicItemOf(

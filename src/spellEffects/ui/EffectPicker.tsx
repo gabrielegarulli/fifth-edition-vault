@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, useContext, useId, useState, type ReactNode } from 'react'
 import { Notice } from 'obsidian'
 
 import { useObsidian, usePopup } from '../../platform/host'
@@ -84,6 +84,9 @@ export function EffectPicker({ kind, name }: { kind: EffectKind; name: string })
   const [busy, setBusy] = useState(false)
   const [browsing, setBrowsing] = useState(false)
   const library = useClipLibrary()
+  // Not from the name: a spell on two rows, or `Fire!` and `Fire?`, would share
+  // one, and a label would then name the other row's field.
+  const id = useId()
   if (!save || !canAim(app)) return null
   // A clip already chosen stays visible, and removable, with no library to browse.
   const clips = library !== null || Boolean(draft.clip)
@@ -108,7 +111,6 @@ export function EffectPicker({ kind, name }: { kind: EffectKind; name: string })
     toggle()
   }
 
-  const id = `effect-${key.replace(/[^a-z0-9]+/gi, '-')}`
   return (
     <span ref={rootRef} className="relative inline-flex items-center">
       <button

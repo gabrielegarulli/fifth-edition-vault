@@ -19,6 +19,7 @@ import {
   spendHitDie,
   takeDamage,
   castSpell,
+  castWithoutConcentration,
   clearDefense,
   concentrationDc,
   endConcentration,
@@ -492,6 +493,26 @@ describe('toggles', () => {
     expect(setConcentration(conc, '   ').concentration).toBeNull()
     expect(setConcentration(conc, null).concentration).toBeNull()
     expect(setConcentration(start, null)).toBe(start)
+  })
+
+  // MYDND-501.
+  it('starts no concentration while Incapacitated or at 0 hit points, and still pays for the cast', () => {
+    const cost = { slot: { rank: 3, max: 2 }, concentration: 'Haste' }
+    for (const condition of ['Incapacitated', 'paralyzed', 'Petrified', 'stunned', 'Unconscious']) {
+      const under = fresh({ conditions: [condition] })
+      expect(setConcentration(under, 'Haste')).toBe(under)
+      expect(castSpell(under, cost)).toMatchObject({ spellSlotsUsed: { '3': 1 }, concentration: null })
+      expect(castWithoutConcentration(under, cost, 40)).toBe(true)
+      expect(castWithoutConcentration(under, { slot: cost.slot }, 40)).toBe(false)
+    }
+    const down = fresh({ damage: 40 })
+    expect(setConcentration(down, 'Haste', 40)).toBe(down)
+    expect(castSpell(down, cost, 40).concentration).toBeNull()
+    // Without a maximum nothing can tell it is at 0, as with damage.
+    expect(castSpell(down, cost, null).concentration).toBe('Haste')
+    expect(castSpell(fresh({ damage: 39, conditions: ['prone'] }), cost, 40).concentration).toBe('Haste')
+    // Ending it is never refused, whatever a hand-edited note holds.
+    expect(setConcentration(fresh({ conditions: ['stunned'], concentration: 'Fly' }), null).concentration).toBeNull()
   })
 
   it('round-trips concentration through the fence', () => {

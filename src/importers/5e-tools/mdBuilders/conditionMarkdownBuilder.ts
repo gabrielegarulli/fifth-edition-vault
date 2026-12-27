@@ -22,6 +22,7 @@ export async function buildConditionMarkdown(data: ConditionMarkdownData): Promi
     buildFrontmatter({
       title: data.name,
       source: data.source,
+      edition: data.edition,
       extra: {
         type: data.kind,
         ...(data.page !== null ? { page: data.page } : {}),

@@ -1,6 +1,7 @@
 /**
  * Coordinates conversion of one raw 5etools class record into a mapped note.
  */
+import { editionOf } from '../helpers/edition'
 import type { FiveEToolsRecord, MappedNote } from '../types'
 import { buildClassMarkdown } from '../mdBuilders/classMarkdownBuilder'
 import {
@@ -53,6 +54,7 @@ export async function mapClass(
     markdown: await buildClassMarkdown({
       name: record.name,
       source,
+      edition: editionOf(record),
       hitDie,
       primaryAbility,
       savingThrows,

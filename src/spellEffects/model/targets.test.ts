@@ -57,6 +57,47 @@ describe('who else a spell may be cast at (MYDND-419)', () => {
   })
 })
 
+describe('up to so many creatures that each save (MYDND-445)', () => {
+  const CHOSEN = 'You blast the intellect of up to ten creatures of your choice that you can see within range.'
+  const SAVES = 'Each target must make an Intelligence saving throw. On a failed save, a target is [[stunned]].'
+
+  it.each([
+    ['ten', `${CHOSEN}\n\n${SAVES}`, 10],
+    ['three', 'You confuse up to three creatures of your choice.\n\nEach target makes an Intelligence saving throw.', 3],
+    ['ten above some hit points', 'Choose up to ten creatures within range. Targets with more than 50 Hit Points make a Constitution saving throw.', 10],
+  ])('asks for %s', (_, note, count) => {
+    expect(parseSpellTargets(note)).toEqual({ count, above: null, near: null })
+  })
+
+  it('adds one for each slot level the note adds, and keeps them together where it says so', () => {
+    const more = 'You can target one additional creature for each spell slot level above 6.'
+    const upcast = parseSpellTargets(`${CHOSEN} The creatures must be within 30 feet of each other. ${SAVES}\n\n${more}`)
+    expect(upcast).toEqual({ count: 10, above: 6, near: { feet: 30, of: 'all' } })
+    expect(targetsAt(upcast!, 8)).toBe(12)
+  })
+
+  it.each([
+    ['willing creatures', `You link up to eight willing creatures within range. ${SAVES}`],
+    ['creatures that make no save', 'Choose up to three creatures within range. Each target has Advantage on saving throws.'],
+    ['a save one creature makes later', 'You link up to eight creatures. A linked creature can force another to make a Wisdom saving throw.'],
+  ])('asks for one of %s', (_, note) => {
+    expect(parseSpellTargets(note)).toBeNull()
+  })
+
+  it('gives the cast its targets', () => {
+    expect(spellCastSpec(`${CHOSEN}\n\n${SAVES}`, 'Any Name')).toMatchObject({ save: 'INT', conditions: ['stunned'], targets: { count: 10 } })
+  })
+})
+
+describe('as many targets as the caster says (MYDND-447)', () => {
+  it('asks for everyone on the map where whoever can see it saves', () => {
+    const seen = parseSpellTargets('When the illusion appears, any enemy that can see it makes a Wisdom saving throw.')
+    expect(seen).toEqual({ count: 'any', above: null, near: null })
+    expect(targetsAt(seen!, 8, 6)).toBe(6)
+    expect(parseSpellTargets('A creature that can see it has Advantage on saving throws.')).toBeNull()
+  })
+})
+
 describe('who cannot be the next target (MYDND-419)', () => {
   // On a line, in feet.
   const at: Record<string, number> = { a: 0, b: 30, c: 60, d: -30 }

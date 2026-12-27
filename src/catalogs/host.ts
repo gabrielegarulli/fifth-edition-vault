@@ -11,6 +11,7 @@ export { BackgroundDetail, default as BackgroundsPage } from './ui/BackgroundsPa
 export { default as ClassesPage } from './ui/ClassesPage'
 export { default as ConditionsPage } from './ui/ConditionsPage'
 export { CatalogsProvider, type MonsterEncounter } from './ui/context'
+export { CraftableProvider } from './ui/craftable'
 export { FeatDetail } from './ui/FeatDetail'
 export { default as FeatsPage } from './ui/FeatsPage'
 export { ItemCatalogDetail } from './ui/ItemCatalogDetail'

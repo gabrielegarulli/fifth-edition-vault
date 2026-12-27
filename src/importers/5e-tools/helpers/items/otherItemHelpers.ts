@@ -4,6 +4,7 @@
  * This module is independent of Obsidian and vault APIs so fallback metadata
  * normalization remains deterministic and unit-testable.
  */
+import type { Edition } from '../edition'
 import {
   cleanItemTags,
   itemCostCopper,
@@ -24,6 +25,7 @@ export interface OtherItemMarkdownData {
   name: string
   /** Canonical display source. */
   source: string
+  edition: Edition
   /** Human-readable fallback item type. */
   itemType: string
   /** Cost in copper pieces. */

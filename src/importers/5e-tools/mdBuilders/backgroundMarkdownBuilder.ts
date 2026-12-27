@@ -31,6 +31,7 @@ export async function buildBackgroundMarkdown(data: BackgroundMarkdownData): Pro
     buildFrontmatter({
       title: data.name,
       source: data.source,
+      edition: data.edition,
       extra,
       tags,
       aliases: [data.name],

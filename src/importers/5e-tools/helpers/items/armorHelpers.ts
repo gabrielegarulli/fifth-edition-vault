@@ -4,6 +4,7 @@
  * The functions in this module have no vault or Obsidian dependencies and
  * provide the deterministic values consumed by armor Markdown rendering.
  */
+import type { Edition } from '../edition'
 import {
   firstNumber,
   itemCostCopper,
@@ -120,6 +121,7 @@ export interface ArmorMarkdownData {
   name: string
   /** Canonical source label. */
   source: string
+  edition: Edition
   /** Human-readable item type. */
   itemType: string
   /** Cost in copper pieces. */

@@ -9,6 +9,7 @@
  * the `vault-optional-feature` fence, structured, so a later reader (the
  * builder's pickers, MYDND-331) need not parse the prose line.
  */
+import { editionOf, type Edition } from './edition'
 import { FEATURE_TYPE_LABELS_MARK, type FiveEToolsRecord } from '../types'
 import { renderEntries } from './entries'
 import { firstNumber, isRecord, stringValue } from './mapperHelpers'
@@ -78,6 +79,7 @@ export interface OptionalFeatureConsumes {
 export interface OptionalFeatureMarkdownData {
   name: string
   source: string
+  edition: Edition
   page: number | null
   featureTypes: string[]
   /** The codes' labels joined, "Eldritch Invocation", or "Optional feature" with none. */
@@ -270,6 +272,7 @@ export function optionalFeatureData(record: FiveEToolsRecord, source: string): O
   return {
     name: record.name,
     source,
+    edition: editionOf(record),
     page: firstNumber(record.page),
     featureTypes,
     kind: featureTypes.map(code => featureTypeLabel(code, own)).join(' · ') || 'Optional feature',

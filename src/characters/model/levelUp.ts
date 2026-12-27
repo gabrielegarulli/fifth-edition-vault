@@ -3,7 +3,7 @@
 
 import { subclassCasting } from '@vault/derive/builderSpellCaps.js'
 import type { SourcedLanguageGrant } from '@vault/derive/languages.js'
-import { atLevelCap, levelUpJson, totalLevelOf, withClassAdvanced } from '@vault/derive/levelUp.js'
+import { atLevelCap, featsFromChoices, levelUpJson, totalLevelOf, withClassAdvanced } from '@vault/derive/levelUp.js'
 import {
   levelChoicesDue,
   speciesTraitsAt,
@@ -282,6 +282,32 @@ export function pendingChoices(json: VaultCharacterJson, gained: readonly LevelF
 }
 
 /** What the panel's pickers answered: the draft's keys a picker writes. */
+/**
+ * The feats the answers' invocations name. Each Lessons of the First Ones names
+ * a different feat, so one named twice is one copy; the same feat taken at an
+ * improvement is another (MYDND-397).
+ */
+const taughtBy = (answers: Parameters<typeof invocationFeats>[0]) =>
+  invocationFeats(answers).filter((f, i, all) => all.findIndex(g => g.id === f.id) === i)
+
+/**
+ * The json without the feats its invocations named and `taught` does not: a
+ * Lessons of the First Ones swapped away, or to another feat, takes its own with
+ * it. One copy of each, and only a copy the improvements do not account for: a
+ * note from before MYDND-395 may never have been given the invocation's.
+ */
+function withoutUntaught(json: VaultCharacterJson, taught: ReadonlyArray<{ id: string }>): VaultCharacterJson {
+  const featureChoices = json.featureChoices ?? {}
+  const gone = taughtBy({ featureChoices }).filter(f => !taught.some(t => t.id === f.id))
+  if (gone.length === 0) return json
+  const feats = [...(json.feats ?? [])]
+  for (const { id } of gone) {
+    const chosen = featsFromChoices(featureChoices).filter(f => f.id === id).length
+    if (feats.filter(f => f.id === id).length > chosen) feats.splice(feats.findLastIndex(f => f.id === id), 1)
+  }
+  return { ...json, feats }
+}
+
 export type LevelAnswers = Pick<BuilderDraft, 'featureChoices' | 'masteredWeapons' | 'familiars' | 'languagePicks'>
 
 /**
@@ -302,7 +328,8 @@ export type LevelAnswers = Pick<BuilderDraft, 'featureChoices' | 'masteredWeapon
  * `languagePicks` (Deft Explorer's two languages), and the Origin feat an
  * invocation names (Lessons of the First Ones), added to `feats` per copy
  * (`withFeatCopies`) so the bake reads it. Without them the panel took the answer and the note
- * never got it.
+ * never got it. A feat such an invocation no longer names is taken out again
+ * (`withoutUntaught`, MYDND-501), the one thing here that is not a union.
  *
  * **A casting subclass picked here brings its ability** (MYDND-279), as
  * `toVaultJson`'s `resolveClasses` does at the builder: an Eldritch Knight's
@@ -339,10 +366,8 @@ export function levelUpVaultJson(
       ...(!own && ability ? { spellcastingAbility: ability } : {}),
     }
   })
-  // Each Lessons of the First Ones names a different feat, so one named twice is
-  // one copy; the same feat taken at an improvement is another (MYDND-397).
-  const taughtFeats = answers ? invocationFeats(answers).filter((f, i, all) => all.findIndex(g => g.id === f.id) === i) : []
-  const out = levelUpJson(json, {
+  const taughtFeats = answers ? taughtBy(answers) : []
+  const out = levelUpJson(answers ? withoutUntaught(json, taughtFeats) : json, {
     classes: advanced,
     featureChoices: answers?.featureChoices ?? json.featureChoices ?? {},
     taughtFeats,

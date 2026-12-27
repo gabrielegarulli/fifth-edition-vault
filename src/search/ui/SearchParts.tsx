@@ -3,10 +3,11 @@
 // out the same pieces, each its own way.
 
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
+import { Notice } from 'obsidian'
 
 import { type CatalogKey, ruleSection } from '../../compendium'
 import { useCompendium } from '../../compendium/host'
-import { stripPreamble } from '../../platform'
+import { reasonOf, reported, stripPreamble } from '../../platform'
 import { Icon, Markdown, openNote, useObsidian } from '../../platform/host'
 import { FEATURE_KINDS, featureText } from '../model/features'
 import { KIND_LABELS, noteToOpen, splitMatch, type Relation, type SearchEntry } from '../model/search'
@@ -361,8 +362,15 @@ export function SearchPreview({ entry, onClose, onAct }: { entry: SearchEntry; o
   const link = `[[${entry.name}]]`
   const note = entry.notePath && !noteToOpen(entry) ? entry.notePath : entry.noteIfAny && app.vault.getFileByPath(entry.noteIfAny) ? entry.noteIfAny : null
 
-  const copy = () => {
-    void navigator.clipboard?.writeText(link).then(() => setCopied(true))
+  // `async`, so a page with no clipboard at all fails here as a refused one does.
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(link)
+      setCopied(true)
+    } catch (error) {
+      setCopied(false)
+      new Notice(reported('C6PYN4', `Could not copy ${link}: ${reasonOf(error)}`, error))
+    }
   }
 
   return (
@@ -399,7 +407,7 @@ export function SearchPreview({ entry, onClose, onAct }: { entry: SearchEntry; o
         ) : null}
         {/* A part of a note has none of its own to link: `[[Vex]]` goes nowhere. */}
         {entry.notePath && !entry.catalog?.part ? (
-          <button type="button" onClick={copy} className="vs-btn vs-secondary">
+          <button type="button" onClick={() => void copy()} className="vs-btn vs-secondary">
             {copied ? 'Copied' : `Copy ${link}`}
           </button>
         ) : null}

@@ -6,7 +6,10 @@
 import { useEffect, useRef, type RefObject } from 'react'
 
 const EVENT = 'my-dnd-vault:search'
-/** Set until a box takes the ask: a tab opened by the command has no box yet. */
+/**
+ * Set until a box takes the ask: a tab opened by the command has no box yet.
+ * Its value is the query to put in the box, empty to keep what is there.
+ */
 const PENDING = 'data-search-requested'
 
 /** Ask the search box under `root`, now or as soon as one mounts, to take focus. */
@@ -16,12 +19,29 @@ export function requestSearch(root: HTMLElement): void {
 }
 
 /**
- * Answer the ask: `reach` runs when it arrives, or on mount if it came first.
+ * Ask this pane's search box to look `query` up, from a control on a page
+ * (MYDND-480: what a harvested part makes). `false` when no box is there to
+ * take it, as in the web build, whose bar has none: the page then answers the
+ * question itself, and the ask is not left for the next box to find.
+ */
+export function searchFor(from: Element, query: string): boolean {
+  const pane = from.closest('.my-dnd-vault')
+  if (!pane) return false
+  pane.setAttribute(PENDING, query)
+  pane.dispatchEvent(new CustomEvent(EVENT))
+  const taken = !pane.hasAttribute(PENDING)
+  pane.removeAttribute(PENDING)
+  return taken
+}
+
+/**
+ * Answer the ask: `reach` runs when it arrives, or on mount if it came first,
+ * with the query it carries ('' for none).
  * `rootRef` is any element inside the pane; the ask is heard on its
  * `.my-dnd-vault` ancestor. Only one box is mounted at a time (Home's, or the
  * bar's), so the first to answer clears it.
  */
-export function useSearchRequest(rootRef: RefObject<HTMLElement | null>, reach: () => void): void {
+export function useSearchRequest(rootRef: RefObject<HTMLElement | null>, reach: (query: string) => void): void {
   const reachRef = useRef(reach)
   useEffect(() => {
     reachRef.current = reach
@@ -30,9 +50,10 @@ export function useSearchRequest(rootRef: RefObject<HTMLElement | null>, reach: 
     const pane = rootRef.current?.closest('.my-dnd-vault')
     if (!pane) return
     const take = () => {
-      if (!pane.hasAttribute(PENDING)) return
+      const query = pane.getAttribute(PENDING)
+      if (query === null) return
       pane.removeAttribute(PENDING)
-      reachRef.current()
+      reachRef.current(query)
     }
     pane.addEventListener(EVENT, take)
     take()

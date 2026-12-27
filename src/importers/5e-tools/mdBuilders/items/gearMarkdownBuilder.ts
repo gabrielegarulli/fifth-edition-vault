@@ -23,6 +23,7 @@ export async function buildGearMarkdown(data: GearMarkdownData): Promise<string>
     buildItemFrontmatter({
       name: data.name,
       source: data.source,
+      edition: data.edition,
       itemType: data.itemType,
       costCp: data.costCp,
       weight: data.weight,

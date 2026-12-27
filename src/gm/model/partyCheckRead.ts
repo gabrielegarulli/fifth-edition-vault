@@ -1,7 +1,7 @@
 // The Party check's reading half: a character off their sheet, a monster off
 // its statblock fence, and the numbers in a stat block's prose.
 
-import { cantripTier, flattenSaves, statblockAc, type StatblockFence } from '../../compendium'
+import { cantripTier, flattenSaves, statblockAc, statblockHp, type StatblockFence } from '../../compendium'
 import type { Sheet } from '../../characterModel'
 import { healKit, type HealKit } from './partyCheckHeal'
 
@@ -375,26 +375,45 @@ export function pcFromSheet(sheet: Sheet, hp?: number | null, ac?: number | null
   }
 }
 
-/** The damage types named in a defences line: `Fire; Bludgeoning, Piercing` → `['fire', …]`. */
-function defenceTypes(value: unknown): string[] {
-  const text = (Array.isArray(value) ? value.join(', ') : String(value ?? '')).toLowerCase()
-  // A 2014 "from nonmagical attacks" clause depends on the weapon, which the sheet does not say.
-  const plain = text
-    .split(';')
-    .filter(part => !/nonmagical|non-magical/.test(part))
-    .join(' ')
-  return DAMAGE_TYPES.filter(t => new RegExp(`\\b${t}\\b`).test(plain))
+/** The types an attack clause (`from nonmagical attacks`) is about. */
+const WEAPON_TYPES = ['bludgeoning', 'piercing', 'slashing']
+
+/** A 2014 "from nonmagical attacks" clause. Silver and adamantine still count: most weapons are neither. */
+const NONMAGICAL = /non-?magical/
+/** A vulnerability to one kind of weapon: "from silvered attacks", "from weapons wielded by …". */
+const FROM_A_WEAPON = /\bfrom\b/
+
+/**
+ * The damage types named in a defences line: `Fire; Bludgeoning, Piercing` → `['bludgeoning', …]`.
+ *
+ * A clause `depends` matches turns on the weapon, which the sheet does not say,
+ * so its weapon types are left out. **Only those**: the Lore exporter joins every
+ * defence with a comma, so `Cold, Bludgeoning, Piercing, Slashing from nonmagical
+ * attacks` is one part with a plain Cold in it (MYDND-469). The importer puts
+ * a `;` between them, and both read the same.
+ */
+function defenceTypes(value: unknown, depends: RegExp): string[] {
+  const parts = (Array.isArray(value) ? value.join(', ') : String(value ?? '')).toLowerCase().split(';')
+  return DAMAGE_TYPES.filter(t =>
+    parts.some(part => new RegExp(`\\b${t}\\b`).test(part) && !(WEAPON_TYPES.includes(t) && depends.test(part))),
+  )
 }
 
 const entries = (v: unknown): Array<{ name?: unknown; desc?: unknown }> =>
   Array.isArray(v) ? v.filter((e): e is { name?: unknown; desc?: unknown } => !!e && typeof e === 'object') : []
 
-/** A monster from its `statblock` fence. `hp` and `ac` override it, for the encounter's own count. */
+/**
+ * A monster from its `statblock` fence. `hp` and `ac` override it, for the
+ * encounter's own count. **Null when neither gives hit points** (`statblockHp`):
+ * any number put there would rate a kaiju as if one blow felled it (MYDND-473).
+ */
 export function monsterFromFence(
   fence: StatblockFence,
   hp?: number | null,
   ac?: number | null,
-): CheckMonster {
+): CheckMonster | null {
+  const hitPoints = hp ?? statblockHp(fence.hp)
+  if (hitPoints === null) return null
   const stats = Array.isArray(fence.stats) && fence.stats.length === 6 ? fence.stats.map(Number) : [10, 10, 10, 10, 10, 10]
   const saves = Object.fromEntries(ABILITIES.map((a, i) => [a, abilityMod(stats[i])])) as Record<Ability, number>
   for (const [k, v] of Object.entries(flattenSaves(fence.saves))) {
@@ -427,12 +446,12 @@ export function monsterFromFence(
   return {
     name: String(fence.name ?? 'Monster'),
     ac: ac ?? statblockAc(fence.ac) ?? 10,
-    hp: Math.max(1, hp ?? (Number(fence.hp) || 1)),
+    hp: Math.max(1, hitPoints),
     listedCr,
     saves,
-    resistances: defenceTypes(fence.damage_resistances),
-    immunities: defenceTypes(fence.damage_immunities),
-    vulnerabilities: defenceTypes(fence.damage_vulnerabilities),
+    resistances: defenceTypes(fence.resistances, NONMAGICAL),
+    immunities: defenceTypes(fence.immunities, NONMAGICAL),
+    vulnerabilities: defenceTypes(fence.vulnerabilities, FROM_A_WEAPON),
     actions: [...entries(fence.actions), ...entries(fence.bonus_actions)].map(parseAction),
     legendary,
     legendaryUses: legendary.length === 0 ? 0 : uses ? (NUMBER_WORDS[uses[1].toLowerCase()] ?? Number(uses[1])) : 3,

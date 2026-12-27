@@ -95,7 +95,114 @@ describe('initiative (MYDND-404)', () => {
   })
 })
 
+describe('type, subtypes, alignment prefix and XP (MYDND-471)', () => {
+  const read = async (over: Record<string, unknown>) => {
+    const { markdown } = await mapMonster({ ...lich, cr: '5', ...over })
+    return { fm: parseNote(markdown).frontmatter, fence: statblockOf(markdown) }
+  }
+
+  it.each([
+    ['one', ['wizard'], 'wizard', ['wizard']],
+    ['every plain one', ['human', 'paladin'], 'human, paladin', ['human', 'paladin']],
+    ['a printed prefix', ['ranger', { tag: 'genasi', prefix: 'Water' }], 'ranger, Water genasi', ['ranger', 'genasi', 'water-genasi']],
+    ['a hidden prefix, kept as a tag', [{ tag: 'elf', prefix: 'Drow', prefixHidden: true }], 'elf', ['elf', 'drow-elf']],
+    ['an object with no prefix', [{ tag: 'elf' }], 'elf', ['elf']],
+    ['one of two words, tagged without the space', ['any race'], 'any race', ['any-race']],
+  ])('writes %s', async (_what, tags, subtype, noteTags) => {
+    const { fm, fence } = await read({ type: { type: 'humanoid', tags } })
+    expect(fm.type).toBe('humanoid')
+    expect(fm.subtype).toBe(subtype)
+    expect(fence.subtype).toBe(subtype)
+    expect(fm.tags).toEqual(['monster', 'humanoid', ...noteTags, 'cr5', 'xmm'])
+  })
+
+  it('writes no subtype where the record has none', async () => {
+    const { fm, fence } = await read({ type: 'beast' })
+    expect(fm).not.toHaveProperty('subtype')
+    expect(fence).not.toHaveProperty('subtype')
+    expect(fm.tags).toEqual(['monster', 'beast', 'cr5', 'xmm'])
+  })
+
+  it('writes a choice of types, tagged with each (Empyrean)', async () => {
+    const { fm, fence } = await read({ type: { type: { choose: ['celestial', 'fiend'] }, tags: ['titan'] } })
+    expect(fm.type).toBe('celestial or fiend')
+    expect(fence.type).toBe('celestial or fiend')
+    expect(fm.tags).toEqual(['monster', 'celestial', 'fiend', 'titan', 'cr5', 'xmm'])
+  })
+
+  it.each([
+    ['typically ', ['N', 'E'], 'Typically Neutral Evil'],
+    ['Typically ', ['N', 'E'], 'Typically Neutral Evil'],
+    [undefined, ['N', 'E'], 'Neutral Evil'],
+    ['typically ', undefined, undefined],
+  ])('opens the alignment with the prefix %j', async (alignmentPrefix, alignment, expected) => {
+    expect((await read({ alignmentPrefix, alignment })).fence.alignment).toBe(expected)
+  })
+
+  it.each([
+    ['its own', { cr: '5', xp: 450 }, 450],
+    ['its own zero (Frog)', { cr: '0', xp: 0 }, 0],
+    ['the standard award', { cr: '5' }, 1800],
+    ['the standard award of a bare rating', '5', 1800],
+  ])('writes %s XP', async (_what, cr, xp) => {
+    expect((await read({ cr })).fm.xp).toBe(xp)
+  })
+})
+
+describe('what a statblock cannot hold as a number, and spells said once (MYDND-487)', () => {
+  const fenceOf = async (over: Record<string, unknown>) => statblockOf((await mapMonster({ ...lich, trait: [], ...over })).markdown)
+  const shield = '{@spell Shield|XPHB}'
+  const casting = async (block: Record<string, unknown>) => {
+    const fence = await fenceOf({ action: [], spellcasting: [{ name: 'Ward', ...block }] })
+    return (fence.actions as { desc: string }[])[0].desc
+  }
+
+  it.each([
+    ['at will', { will: [shield], hidden: ['will'] }],
+    ['by the day', { daily: { '1e': [shield] }, hidden: ['daily'] }],
+    ['by slots', { spells: { 1: { slots: 2, spells: [shield] } }, hidden: ['spells'] }],
+  ])('says a spell once when the introduction names it: %s', async (_what, lists) => {
+    expect(await casting({ headerEntries: [`It casts ${shield}.`], ...lists })).toBe('It casts [[spells/shield|Shield]].')
+  })
+
+  it('takes "any cleric spell" as naming a list (Quenthel Baenre)', async () => {
+    const headerEntries = ['She can cast any {@filter cleric spell|spells|class=cleric} at will.']
+    expect(await casting({ headerEntries, will: ['aid', 'bless'], hidden: ['will'] })).toBe('She can cast any cleric spell at will.')
+  })
+
+  it('keeps a hidden list the introduction does not name', async () => {
+    expect(await casting({ headerEntries: ['It casts a spell.'], will: [shield], hidden: ['will'] })).toContain('- **At Will:** [[spells/shield|Shield]]')
+    const spells = { 1: { slots: 2, spells: [shield] } }
+    expect(await casting({ headerEntries: ['It casts a spell.'], spells, hidden: ['spells'] })).toContain('- **Level 1 (2 slots):** [[spells/shield|Shield]]')
+  })
+
+  it('says scores written as text in a trait, with no made-up numbers (Bear Form)', async () => {
+    const same = { special: 'Your Strength and Dexterity scores equal your Wisdom score.' }
+    const fence = await fenceOf({ str: same, dex: same, con: 14, int: undefined, wis: undefined, cha: undefined })
+    expect(fence.traits).toEqual([{ name: 'Ability Scores', desc: 'Constitution 14. Your Strength and Dexterity scores equal your Wisdom score.' }])
+    expect(fence).not.toHaveProperty('stats')
+    expect(fence).not.toHaveProperty('initiative')
+  })
+
+  it('says a skill written as text in a trait, beside the numbers (Witch Owl)', async () => {
+    const fence = await fenceOf({ skill: { stealth: '+3', special: '({@skillCheck stealth 5} while flying)' } })
+    expect(fence.traits).toEqual([{ name: 'Skills', desc: 'Stealth +5 while flying' }])
+    expect(fence.skillsaves).toEqual([{ stealth: 3 }])
+    expect(fence.stats).toEqual([11, 16, 16, 21, 14, 16])
+  })
+})
+
 describe('monster mapper', () => {
+  it('reads the XP in a lair from the number, or from the lair\'s challenge rating', async () => {
+    const lairLine = async (cr: unknown) => /^xp_lair: .*$/m.exec((await mapMonster({ ...lich, cr })).markdown)?.[0]
+
+    expect(await lairLine({ cr: '21', lair: '22' })).toBe('xp_lair: 41000')
+    expect(await lairLine({ cr: '21', lair: '22', xpLair: 40000 })).toBe('xp_lair: 40000')
+    for (const cr of ['21', { cr: '21' }, { cr: '21', lair: '' }, { cr: '21', lair: 'special' }]) {
+      expect(await lairLine(cr)).toBeUndefined()
+    }
+  })
+
   it('renders Lich frontmatter and core statblock fields', async () => {
     const markdown = (await mapMonster(lich)).markdown
 

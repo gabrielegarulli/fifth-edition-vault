@@ -176,11 +176,13 @@ export type VaultWatch = { watchesPath?: (path: string) => boolean } | ((path: s
  * would go stale — so it must close over the catalog and nothing else. Every
  * caller passes `() => content.spells.list()`.
  *
- * Pass the catalog (or a path predicate) as `watch` so unrelated edits — such
- * as a character's `vault-vitals` write during Cast — do not re-render the
- * page at all.
+ * `watch` is the catalog (or a path predicate), so unrelated edits — such as a
+ * character's `vault-vitals` write during Cast — do not re-render the page at
+ * all. **It is required since MYDND-465**: 73 callers had left it out, and each
+ * redrew its page on every change in the vault. `null` follows every change
+ * outside `log/`, for a caller that means it.
  */
-export function useCatalogRows<R>(read: () => R[], watch?: VaultWatch): R[] {
+export function useCatalogRows<R>(read: () => R[], watch: VaultWatch): R[] {
   const match =
     typeof watch === 'function'
       ? watch

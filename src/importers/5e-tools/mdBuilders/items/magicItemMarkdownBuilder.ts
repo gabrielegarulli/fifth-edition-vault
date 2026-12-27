@@ -30,6 +30,7 @@ export async function buildMagicItemMarkdown(data: MagicItemMarkdownData): Promi
     buildItemFrontmatter({
       name: data.name,
       source: data.source,
+      edition: data.edition,
       itemType: data.itemType,
       weight: data.weight,
       extra: {

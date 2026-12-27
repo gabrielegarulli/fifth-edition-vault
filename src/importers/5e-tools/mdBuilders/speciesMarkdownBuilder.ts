@@ -36,6 +36,7 @@ export async function buildSpeciesMarkdown(data: SpeciesBuilderInput): Promise<s
     buildFrontmatter({
       title: data.name,
       source: data.source,
+      edition: data.edition,
       extra,
       tags,
       aliases: [data.name],

@@ -10,7 +10,7 @@ import { useVaultGeneration } from '../../platform/host'
 import { APPLIED_KINDS, LINKING_KINDS, indexAppliedBy, type AppliedBy } from '../model/appliedBy'
 import { compendiumEntries, compendiumRows } from '../model/entries'
 import type { SearchEntry } from '../model/search'
-import { vaultIndex } from './vaultIndex'
+import { changesCatalogs, vaultIndex } from './vaultIndex'
 
 /** How many notes are read at once: enough to be quick, few enough not to stall the pane. */
 const BATCH = 64
@@ -40,7 +40,7 @@ export const appliedByIndex = vaultIndex<Index>(CATALOG_KEYS, buildIndex, () => 
 export function useAppliedByIndex(wanted: boolean): Index | undefined {
   const compendium = useCompendium()
   // What re-runs the effect when the vault changes; the cache is keyed apart.
-  const generation = useVaultGeneration()
+  const generation = useVaultGeneration({ match: path => wanted && changesCatalogs(compendium, CATALOG_KEYS, path) })
   const [found, setFound] = useState<{ generation: number; index: Index } | null>(null)
 
   useEffect(() => {

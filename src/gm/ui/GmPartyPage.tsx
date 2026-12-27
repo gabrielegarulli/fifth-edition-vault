@@ -16,12 +16,9 @@ import {
   restRecovery,
   shortRestPlan,
   addXp,
-  heal,
   longRest,
   setExhaustion,
-  setTemp,
   shortRest,
-  takeDamage,
   type Vitals,
 } from '../../characterModel'
 import {
@@ -36,6 +33,7 @@ import {
 import { catalogRowPath, nameKey, reasonOf, reported } from '../../platform'
 import { PARTY_WIDE_WIDTH } from '../model/partyLayout'
 import { readPartyVitals, useEncounter, without, type PartyVitals } from './hooks/useGm'
+import { EMPTY_BOX, HpControls, type Apply, type HpBox, type HpBoxProps } from './PartyHpControls'
 import { ExhaustionStepper, useRoster, useCharacters, PartyInitiativeButton } from '../../characters/host'
 import { sheetPath } from '../../platform'
 import { Rollable, RollLog } from '../../dice/host'
@@ -78,13 +76,16 @@ export default function GmPartyPage() {
   const link = useRouteLink()
   const { vitals: vitalsStore } = useCharacters()
   const { entries, loading, error } = useRoster()
-  const generation = useVaultGeneration()
+  const generation = useVaultGeneration({ match: path => entries.some(e => e.path === path) })
   const [vitals, setVitals] = useState<({ key: string } & PartyVitals) | null>(null)
   const [busy, setBusy] = useState(false)
+  // Held here, by note path, because the wide and the narrow board mount
+  // different rows: a resize would drop a half-typed amount (MYDND-474).
+  const [boxes, setBoxes] = useState<Record<string, HpBox>>({})
   const [paneRef, width] = useElementWidth<HTMLDivElement>()
   const narrow = width > 0 && width < WIDE_WIDTH
   const compendium = useCompendium()
-  const conditionRows = useCatalogRows(() => compendium.conditions.list())
+  const conditionRows = useCatalogRows(() => compendium.conditions.list(), compendium.conditions)
   // The same name → note answer as the sheet's chips, 2024 first (MYDND-321).
   const conditionNotes = useMemo(() => conditionsByName(conditionRows), [conditionRows])
 
@@ -131,6 +132,11 @@ export default function GmPartyPage() {
       setBusy(false)
     }
   }
+
+  const boxOf = (path: string): HpBoxProps => ({
+    box: boxes[path] ?? EMPTY_BOX,
+    onBox: change => setBoxes(prev => ({ ...prev, [path]: change(prev[path] ?? EMPTY_BOX) })),
+  })
 
   const rows = players.map(entry => ({
     entry,
@@ -188,7 +194,7 @@ export default function GmPartyPage() {
             <>
               {rows.map(({ entry, projected, unread }) =>
                 narrow ? (
-                  <NarrowRow key={entry.path} entry={entry} projected={projected} unread={unread} busy={busy} apply={apply} />
+                  <NarrowRow key={entry.path} entry={entry} projected={projected} unread={unread} busy={busy} apply={apply} hpBox={boxOf(entry.path)} />
                 ) : (
                   <PartyRow
                     key={entry.path}
@@ -198,6 +204,7 @@ export default function GmPartyPage() {
                     ready={ready}
                     busy={busy}
                     apply={apply}
+                    hpBox={boxOf(entry.path)}
                     conditionNotes={conditionNotes}
                   />
                 ),
@@ -228,8 +235,6 @@ export default function GmPartyPage() {
   )
 }
 
-type Apply = (targets: RosterEntry[], transform: (v: Vitals, s: RosterEntry['sheet']) => Vitals, done?: string) => Promise<boolean>
-
 /** The HP bar's tone — the roster's: teal at full, orange hurt, rose at half or below. */
 const toneOf = (current: number, max: number | null): 'full' | 'hurt' | 'low' =>
   max === null || max <= 0 ? 'full' : current / max <= 0.5 ? 'low' : current < max ? 'hurt' : 'full'
@@ -242,72 +247,6 @@ function HpBar({ entry, projected }: { entry: RosterEntry; projected: ProjectedV
     <span role="img" aria-label={`${entry.name}: ${current} of ${max ?? '?'} hit points${temp > 0 ? `, ${temp} temporary` : ''}`} className="bst-hp-bar bst-hp-bar--tall">
       <span className={`bst-hp-fill bst-hp-fill--${tone}`} style={{ width: `${(current / total) * 100}%` }} />
       {temp > 0 && <span className="bst-hp-fill bst-hp-fill--temp" style={{ width: `${(temp / total) * 100}%` }} />}
-    </span>
-  )
-}
-
-function HpControls({
-  entry,
-  busy,
-  apply,
-  dying = false,
-  compact = false,
-}: {
-  entry: RosterEntry
-  busy: boolean
-  apply: Apply
-  /** At 0 and not dead: a Crit box appears, two death-save failures not one (MYDND-396). */
-  dying?: boolean
-  compact?: boolean
-}) {
-  const [amount, setAmount] = useState('')
-  const [critical, setCritical] = useState(false)
-  const n = parseInt(amount, 10)
-  const ok = Number.isFinite(n) && n > 0 && !busy
-  const run = async (transform: (v: Vitals, s: RosterEntry['sheet']) => Vitals): Promise<void> => {
-    if (!ok || !(await apply([entry], transform))) return
-    // Cleared once it is written, so a refused hit can be sent again; the next
-    // number, typed meanwhile, stays (MYDND-462).
-    setAmount(now => (now === amount ? '' : now))
-    setCritical(false)
-  }
-  const crit = dying && critical
-  return (
-    <span className="bst-hpctl">
-      <input
-        type="number"
-        min={0}
-        inputMode="numeric"
-        placeholder="amount"
-        aria-label={`Amount for ${entry.name}`}
-        value={amount}
-        onChange={e => setAmount(e.target.value)}
-        className="bst-input bst-hpctl-input"
-      />
-      <button type="button" disabled={!ok} className="bst-plain bst-hpctl-btn bst-hpctl-btn--dmg" onClick={() => void run((v, s) => takeDamage(v, s?.hp?.max ?? null, n, { critical: crit }))}>
-        {compact ? 'Dmg' : 'Damage'}
-      </button>
-      {dying && (
-        <label className="bst-check">
-          <input
-            type="checkbox"
-            className="bst-checkbox"
-            checked={critical}
-            disabled={busy}
-            aria-label={`Critical hit on ${entry.name}`}
-            onChange={e => setCritical(e.target.checked)}
-          />
-          <span>Crit</span>
-        </label>
-      )}
-      <button type="button" disabled={!ok} className="bst-plain bst-hpctl-btn bst-hpctl-btn--heal" onClick={() => void run((v, s) => heal(v, s?.hp?.max ?? null, n))}>
-        Heal
-      </button>
-      {!compact && (
-        <button type="button" disabled={!ok} className="bst-plain bst-hpctl-btn" onClick={() => void run(v => setTemp(v, n))}>
-          Temp
-        </button>
-      )}
     </span>
   )
 }
@@ -364,6 +303,7 @@ function PartyRow({
   ready,
   busy,
   apply,
+  hpBox,
   conditionNotes,
 }: {
   entry: RosterEntry
@@ -373,6 +313,7 @@ function PartyRow({
   ready: boolean
   busy: boolean
   apply: Apply
+  hpBox: HpBoxProps
   conditionNotes: ReadonlyMap<string, ConditionRow>
 }) {
   const app = useObsidian()
@@ -407,7 +348,7 @@ function PartyRow({
               </span>
             </span>
             <HpBar entry={entry} projected={projected} />
-            <HpControls entry={entry} busy={busy} apply={apply} dying={projected.down && !projected.dead} />
+            <HpControls entry={entry} busy={busy} apply={apply} hpBox={hpBox} dying={projected.down && !projected.dead} />
           </div>
 
           <dl className="bst-ptiles">
@@ -470,7 +411,7 @@ function PartyRow({
   )
 }
 
-function NarrowRow({ entry, projected, unread, busy, apply }: { entry: RosterEntry; projected: ProjectedVitals | null; unread: string | null; busy: boolean; apply: Apply }) {
+function NarrowRow({ entry, projected, unread, busy, apply, hpBox }: { entry: RosterEntry; projected: ProjectedVitals | null; unread: string | null; busy: boolean; apply: Apply; hpBox: HpBoxProps }) {
   const link = useRouteLink()
   const sheet = entry.sheet!
   const tone = projected ? toneOf(projected.hp.current, projected.hp.max) : 'full'
@@ -488,7 +429,7 @@ function NarrowRow({ entry, projected, unread, busy, apply }: { entry: RosterEnt
       {projected ? (
         <>
           <HpBar entry={entry} projected={projected} />
-          <HpControls entry={entry} busy={busy} apply={apply} dying={projected.down && !projected.dead} compact />
+          <HpControls entry={entry} busy={busy} apply={apply} hpBox={hpBox} dying={projected.down && !projected.dead} compact />
           <span className="bst-pchips">
             <ExhaustionStepper
               canvas
@@ -534,7 +475,7 @@ function Budget({
 }) {
   const link = useRouteLink()
   const compendium = useCompendium()
-  const monsters = useCatalogRows(() => compendium.monsters.list())
+  const monsters = useCatalogRows(() => compendium.monsters.list(), compendium.monsters)
   const { encounter, error } = useEncounter()
   const b = budgets(levels)
   const groups = encounter ? encounterGroups(encounter.combatants, monsters) : []

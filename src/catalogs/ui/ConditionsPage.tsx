@@ -38,10 +38,10 @@ const DISEASE_ID = 'disease:'
  */
 export default function ConditionsPage() {
   const compendium = useCompendium()
-  const conditions = useCatalogRows(() => compendium.conditions.list())
-  const diseases = useCatalogRows(() => compendium.diseases.list())
-  const conditionsHidden = useCatalogRows(() => compendium.conditions.hidden())
-  const diseasesHidden = useCatalogRows(() => compendium.diseases.hidden())
+  const conditions = useCatalogRows(() => compendium.conditions.list(), compendium.conditions)
+  const diseases = useCatalogRows(() => compendium.diseases.list(), compendium.diseases)
+  const conditionsHidden = useCatalogRows(() => compendium.conditions.hidden(), compendium.conditions)
+  const diseasesHidden = useCatalogRows(() => compendium.diseases.hidden(), compendium.diseases)
   const rows = useMemo<PageRow[]>(
     () => [
       ...conditions.map(r => ({ ...r, kind: 'condition' as const })),

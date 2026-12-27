@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { parseSpellArea } from './area'
 import { laterLine, laterSave, placesNothing } from './areaTiming'
-import { parseSpellConditions } from './condition'
+import { parseSpellConditions, spellCastSpec } from './condition'
 
 /** Web's own words, and one that says when it is asked in each way the notes do. */
 const WEB =
@@ -42,7 +42,7 @@ describe('when an area asks for its save (MYDND-418)', () => {
   })
 
   it('says what is still to come', () => {
-    expect(laterLine({ on: 'turn', save: 'DEX' }, 14, '2d4')).toBe('Its DC 14 DEX save comes later, as creatures enter or take their turns there, and its 2d4 damage when the note says.')
+    expect(laterLine({ on: 'turn', save: 'DEX' }, 14, '2d4')).toBe('Its DC 14 DEX save comes later, as creatures enter or turns pass there, and its 2d4 damage when the note says.')
     expect(laterLine({ on: 'trigger', save: null }, null, null)).toBe('Its save comes later, once it is triggered.')
   })
 })
@@ -158,5 +158,64 @@ describe('an area whose damage is not the cast\'s (MYDND-440)', () => {
     expect(laterLine({ on: 'hit', save: null, unasked: true }, 14, null)).toBe('Its damage comes later, as extra on the hits it helps.')
     expect(laterLine({ on: 'end', save: 'DEX' }, 15, '12d6')).toBe('Its DC 15 DEX save comes later, when the spell ends, and its 12d6 damage when the note says.')
     expect(laterLine({ on: 'action', save: 'DEX' }, 15, '3d6')).toBe('Its DC 15 DEX save comes later, with the action it gives, and its 3d6 damage when the note says.')
+  })
+})
+
+describe('an area with a wording of its own (MYDND-447)', () => {
+  // Invented notes, in the books' words.
+  const SAVE = 'takes 4d8 Force damage on a failed save, or half as much damage on a successful one.'
+
+  it.each([
+    ['attacks or casts', `Swords hang in a 20-foot-radius Sphere. Whenever a creature within the Sphere makes an attack or casts a spell, you can force it to make a Dexterity saving throw. It ${SAVE}`, 'DEX'],
+    ['lies', 'Lights fill a 20-foot-radius sphere. A creature that speaks a lie while there must make a Charisma saving throw. On a failed save, it takes 3d6 psychic damage.', 'CHA'],
+  ])('waits for a creature there that %s', (_, note, save) => {
+    expect(parseSpellArea(note)).toMatchObject({ save: null, halfOnSave: false, later: { on: 'deed', save } })
+  })
+
+  it('calls no dice damage where the note deals none', () => {
+    const tangle = 'You tangle a 20-foot-radius sphere. Whenever a creature attempts to cast a spell there, it makes an ability check. On a failure, roll a d10.\n\nThe caster regains 2d10 hit points.'
+    const later = parseSpellArea(tangle)?.later
+    expect(later).toEqual({ on: 'deed', save: null, unasked: true, harmless: true })
+    expect(later && laterLine(later, 14, '2d10')).toBe('What it does comes later, when a creature there does what the note says.')
+    expect(laterSave('Whenever a creature casts a spell there, it takes 2d4 Fire damage.', null)).toEqual({ on: 'deed', save: null, unasked: true })
+  })
+
+  it('waits for the turns of the caster, and imposes nothing yet', () => {
+    const grove =
+      'Trees wake in a 60-foot cube.\n\n**Trees.** At the start of each of your turns, each enemy near a tree must succeed on a Dexterity saving throw or take 4d6 slashing damage.\n\n**Roots.** At the end of each of your turns, one creature must succeed on a Strength saving throw or become [[restrained]].'
+    expect(parseSpellArea(grove)).toMatchObject({ kind: 'Cube', save: null, conditions: [], later: { on: 'turn', save: null } })
+  })
+
+  it('hides a trap, and shows a thing that waits for a command', () => {
+    const pit = laterSave('This spell creates a hidden pit trap. When a creature moves onto the lid, it makes a Dexterity saving throw or falls.', 'DEX')
+    const claw = laterSave('A claw fills a 10-foot square. You can command the claw to perform one of the following tasks:\n\n**Seize.** The target must succeed on a Strength saving throw or be [[restrained]].', 'STR')
+    expect([pit, claw]).toEqual([{ on: 'trigger', save: 'DEX' }, { on: 'command', save: 'STR' }])
+    expect([pit, claw].map(later => later && placesNothing(later))).toEqual([true, false])
+  })
+
+  it('asks its save now and deals its damage on the turns after', () => {
+    const brew = 'Acid flies in a line 30 feet long and 5 feet wide. Each creature in the line must succeed on a Dexterity saving throw or be covered in acid.'
+    expect(parseSpellArea(`${brew} A covered creature takes 2d4 acid damage at start of each of its turns.`)).toMatchObject({ save: 'DEX', damageLater: true })
+    // Dice before that are the cast's own.
+    expect(parseSpellArea(`${brew} It takes 4d4 acid damage. A covered creature takes 2d4 acid damage at the start of each of its turns.`)?.damageLater).toBeUndefined()
+  })
+
+  it('deals nothing on the first save where the dice are a second one\'s', () => {
+    const mud = 'Rock in a 40-foot cube becomes mud. Any creature there must make a Strength saving throw or is [[restrained]].'
+    const falls = `If the mud falls, any creature under it must make a Dexterity saving throw. It ${SAVE}`
+    expect(parseSpellArea(`${mud} ${falls}`)).toMatchObject({ save: 'STR', halfOnSave: false, conditions: ['restrained'], damageLater: true })
+    expect(parseSpellArea(`${mud} ${falls.replace('Dexterity', 'Strength')}`)?.damageLater).toBeUndefined()
+  })
+
+  it('has no area where the only one is that second save\'s, and asks who sees the thing', () => {
+    const shade =
+      'You create a shade. When it appears, any enemy that can see it makes a Wisdom saving throw. On a failed save, the creature has the [[Frightened]] condition.\n\nAs a Bonus Action, it breathes in a 60-foot Cone. Each creature in the Cone makes an Intelligence saving throw, taking 6d6 Cold damage on a failed save or half as much damage on a successful one.'
+    expect(parseSpellArea(shade)).toBeNull()
+    expect(spellCastSpec(shade, 'Any Name')).toMatchObject({ save: 'WIS', conditions: ['frightened'], damage: 'later', targets: { count: 'any' } })
+  })
+
+  it('leaves the damage of a second save on the cast where it has no shape of its own', () => {
+    const leap = 'Each creature within 10 feet must make a Strength saving throw or be knocked [[prone]]. Each creature where you land must make a Dexterity saving throw, taking 5d10 thunder damage on a failure.'
+    expect(spellCastSpec(leap, 'Any Name')?.damage).toBeUndefined()
   })
 })

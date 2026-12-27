@@ -3,7 +3,7 @@
 
 import { isLevelUpReady } from '@vault/derive/xpTable.js'
 import { Notice } from 'obsidian'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 
 import { itemComplete, draftFromJson, languageGrantComplete, type BuilderDraft } from '../../choices'
 import { subclassesOf, type ClassFence, type SubclassFence } from '../../compendium'
@@ -242,13 +242,15 @@ function LevelUpForm({ notePath, json, onClose }: { notePath: string; json: Vaul
   // the same call the save makes, so the gain shown is the gain written. Keyed
   // on the serialised json: the object is rebuilt on every render.
   const key = JSON.stringify(next)
+  // The character as it is does not change with an answer, so it is baked once (MYDND-465).
+  const asItIs = useMemo(() => buildVaultSheet(json, compendium, 'local:preview'), [json, compendium])
   const [built, setBuilt] = useState<Built | null>(null)
   useEffect(() => {
     let cancelled = false
     async function run() {
       try {
         const [before, after] = await Promise.all([
-          buildVaultSheet(json, compendium, 'local:preview'),
+          asItIs,
           buildVaultSheet(JSON.parse(key) as VaultCharacterJson, compendium, 'local:preview'),
         ])
         if (!cancelled) setBuilt({ key, before: before.sheet.hp.max, after: after.sheet.hp.max, error: null })
@@ -260,7 +262,7 @@ function LevelUpForm({ notePath, json, onClose }: { notePath: string; json: Vaul
     return () => {
       cancelled = true
     }
-  }, [key, json, compendium])
+  }, [key, asItIs, compendium])
   const preview = built?.key === key ? built : null
 
   /** Save the level; `spells` then opens the builder's Spells step on the saved note. */

@@ -13,7 +13,7 @@ import {
   type PresetCombatant,
 } from '../../store/encounterPresets'
 import { reasonOf, reported, touchesFolder } from '../../../platform'
-import { emptyEncounter } from '../../store/encounter'
+import { emptyEncounter, ENCOUNTERS_FOLDER } from '../../store/encounter'
 import { logRefusal } from '../../model/logRefusal'
 import { useCharacters } from '../../../characters/host'
 import { useGmStores } from '../context'
@@ -135,7 +135,8 @@ export interface GmEncounterState {
 export function useEncounter(): GmEncounterState {
   const { activeCampaignId } = useCampaignHost()
   const { encounters } = useGmStores()
-  const generation = useVaultGeneration()
+  // The encounter's own note, not every change in the vault (MYDND-465).
+  const generation = useVaultGeneration({ match: path => touchesFolder(ENCOUNTERS_FOLDER, path) })
   const [loaded, setLoaded] = useState<{ campaign: string; value: EncounterState | null; error: string | null } | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -337,7 +338,8 @@ export interface EncounterVitalsState {
  */
 export function useEncounterVitals(entries: readonly RosterEntry[]): EncounterVitalsState {
   const { vitals: vitalsStore } = useCharacters()
-  const generation = useVaultGeneration()
+  // Only these characters' notes hold their vitals (MYDND-465).
+  const generation = useVaultGeneration({ match: path => entries.some(e => e.path === path) })
   const [loaded, setLoaded] = useState<({ key: string } & PartyVitals) | null>(null)
   const [busy, setBusy] = useState(false)
 

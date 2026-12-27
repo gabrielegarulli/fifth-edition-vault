@@ -26,8 +26,8 @@ import { SourcePicker } from './SourcePicker'
  */
 export default function SpeciesPage() {
   const compendium = useCompendium()
-  const rows = useCatalogRows(() => compendium.species.list())
-  const hidden = useCatalogRows(() => compendium.species.hidden())
+  const rows = useCatalogRows(() => compendium.species.list(), compendium.species)
+  const hidden = useCatalogRows(() => compendium.species.hidden(), compendium.species)
 
   const sourceOptions = countValues(rows, r => r.source)
   const sources = useSourceFacet(sourceOptions)
@@ -109,7 +109,7 @@ const lineageOf = (rows: readonly SpeciesRow[], r: SpeciesRow): string | null =>
 /** One species, opened. Also the species builder's preview (MYDND-308), so the two cannot drift. */
 export function SpeciesDetail({ row, onClose }: { row: SpeciesRow; onClose: () => void }) {
   const compendium = useCompendium()
-  const rows = useCatalogRows(() => compendium.species.list())
+  const rows = useCatalogRows(() => compendium.species.list(), compendium.species)
   return (
     <LoreDetail
       catalog={compendium.species}

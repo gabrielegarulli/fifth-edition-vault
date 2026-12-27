@@ -42,7 +42,8 @@ export interface AreaAiming {
  *
  * A save that comes on a creature's turn is not asked here (`area.later`,
  * MYDND-418): the area is placed, a condition it simply gives lands, and the
- * summary says what is still to come.
+ * summary says what is still to come. An area may also ask its save now and
+ * deal its damage later (`area.damageLater`, MYDND-447): no dice are rolled.
  */
 export async function executeAreaCast({
   name,
@@ -81,6 +82,7 @@ export async function executeAreaCast({
     if (!keep) clear()
     const rolls = option.roll?.kind === 'damage' ? option.roll : null
     const owed = area.later ? laterLine(area.later, saveDc, rolls ? rollText(rolls) : null) : null
+    const waits = area.damageLater && rolls ? `Its ${rollText(rolls)} damage comes when the note says, not with this save.` : null
     if (owed && activeConditions.length === 0) {
       new Notice(`${name}: nothing lands yet. ${owed}`)
       return
@@ -97,7 +99,7 @@ export async function executeAreaCast({
       })),
     )
 
-    const damage = rolls && !area.later ? { formula: rolls.formula, type: rolls.damageType, ...(rolls.extra ? { extra: rolls.extra } : {}) } : null
+    const damage = rolls && !area.later && !area.damageLater ? { formula: rolls.formula, type: rolls.damageType, ...(rolls.extra ? { extra: rolls.extra } : {}) } : null
     const pushFeet = pushing ? area.pushFeet : null
 
     const shared: Pick<Parameters<typeof resolveAreaCast>[0], 'spell' | 'dc' | 'damage' | 'targets' | 'rollDamage' | 'rollSave' | 'hurt' | 'inflict'> = {
@@ -132,7 +134,7 @@ export async function executeAreaCast({
       conditions: area.save || area.unsaved ? activeConditions : [],
     })
 
-    new Notice([areaCastSummary(name, result), owed].filter(Boolean).join(' '))
+    new Notice([areaCastSummary(name, result), owed, waits].filter(Boolean).join(' '))
   } catch (error) {
     clear()
     throw error

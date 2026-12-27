@@ -28,6 +28,7 @@ export async function buildSubclassMarkdown(data: SubclassMarkdownData): Promise
     buildFrontmatter({
       title: data.name,
       source: data.source,
+      edition: data.edition,
       extra: {
         class: data.className,
         type: 'subclass',

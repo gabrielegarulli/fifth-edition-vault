@@ -4,6 +4,7 @@
  * These helpers intentionally have no Obsidian or vault dependencies so
  * weapon mapping remains deterministic and directly unit-testable.
  */
+import type { Edition } from '../edition'
 import {
   itemExportHash,
   itemSlug,
@@ -57,6 +58,7 @@ export interface WeaponMarkdownData {
   name: string
   /** 5etools source label, normalized for SRD records. */
   source: string
+  edition: Edition
   /** Human-readable weapon type, such as `Melee Weapon`. */
   itemType: string
   /** Simple or martial weapon category. */

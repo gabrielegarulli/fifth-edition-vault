@@ -23,8 +23,8 @@ import { SourcePicker } from './SourcePicker'
  */
 export default function OptionalFeaturesPage() {
   const compendium = useCompendium()
-  const rows = useCatalogRows(() => compendium.optionalFeatures.list())
-  const hidden = useCatalogRows(() => compendium.optionalFeatures.hidden())
+  const rows = useCatalogRows(() => compendium.optionalFeatures.list(), compendium.optionalFeatures)
+  const hidden = useCatalogRows(() => compendium.optionalFeatures.hidden(), compendium.optionalFeatures)
 
   const sourceOptions = countValues(rows, r => r.source)
   const sources = useSourceFacet(sourceOptions)

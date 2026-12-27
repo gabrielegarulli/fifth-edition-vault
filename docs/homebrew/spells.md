@@ -87,7 +87,7 @@ What the extra keys add:
 | `casting_time`, `range`, `components`, `duration` | shown on the spell's card, as written |
 | `concentration`, `ritual` | `true` or `false`; the Spells page filters on both |
 | `damage_types` | lower-case damage types; the Spells page filters on them. The first is the type of `damage_dice` |
-| `damage_dice` | what Cast rolls, such as `"1d6"` or `"8d6"` |
+| `damage_dice` | what Cast rolls, such as `"1d6"` or `"8d6"`; where a success takes other dice than a failure, the failure's |
 | `upcast_dice` | what each slot level above the spell's own adds to `damage_dice` |
 | `upcast_every` | how many slot levels each `upcast_dice` takes: `2` for "for every two slot levels above". Leave it out, or `1`, for every level |
 | `extra_damage_dice` | a second kind of damage landing with the first, such as Flame Strike's Radiant `"5d6"`; Cast rolls it on its own |

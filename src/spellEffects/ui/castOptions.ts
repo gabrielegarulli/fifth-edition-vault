@@ -5,7 +5,7 @@ import type { SpellRow } from '../../compendium'
 import { rollText, spellRoll, type CastCost, type PactSlots, type SpellRoll } from '../../characterModel'
 import type { SpellConditionSpec } from '../model/condition'
 import type { CoverChoice } from '../model/cover'
-import { whyNotTarget } from '../model/targets'
+import { whyNotTarget, type SpellTargets } from '../model/targets'
 import type { ReadyAim } from '../obsidian/bridge'
 
 export interface CastOption {
@@ -47,9 +47,19 @@ export interface Aiming {
 /** How many tokens this cast asks for, at most. */
 export const wantedPicks = ({ several, attacks }: Aiming): number => several ?? attacks ?? 1
 
-/** Why a token cannot be this cast's next target, or null. An attack may take the same one again; a save may not. */
-export const refusalOf = ({ several, condition, picks, aim }: Aiming, id: string): string | null =>
-  several !== null && condition?.targets ? whyNotTarget(condition.targets, picks, id, (to, feet, from) => aim.within(to, feet, from)) : null
+/** Whether each token may be chosen once: a save's targets, and the attacks of a note that says *each target* (MYDND-479). */
+export const ownTargets = ({ several, attacks, condition }: Aiming): SpellTargets | null =>
+  (several !== null ? condition?.targets : attacks !== null ? condition?.attack?.targets : null) ?? null
+
+/** Why a token cannot be this cast's next target, or null. Most attacks may take the same one again; a save may not. */
+export const refusalOf = (aiming: Aiming, id: string): string | null => {
+  const targets = ownTargets(aiming)
+  return targets ? whyNotTarget(targets, aiming.picks, id, (to, feet, from) => aiming.aim.within(to, feet, from)) : null
+}
+
+/** Whether the player may cast at the tokens chosen so far: a save's targets, or attacks the note counts as "up to". */
+export const mayStop = ({ several, attacks, condition, picks }: Aiming): boolean =>
+  picks.length > 0 && (several !== null || (attacks !== null && condition?.attack?.upTo === true))
 
 /** Whether there is nobody left to ask for: every target is chosen, or no other token can be one. */
 export const isAimed = (aiming: Aiming): boolean =>

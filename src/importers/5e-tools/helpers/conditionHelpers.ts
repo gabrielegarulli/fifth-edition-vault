@@ -7,6 +7,7 @@
  * heading and the rendered entries, with no fence, as the conditions reader
  * expects (`compendium/model/conditions.ts`).
  */
+import { editionOf, type Edition } from './edition'
 import { DISEASE_MARK, type FiveEToolsRecord } from '../types'
 import { renderEntries } from './entries'
 import { firstNumber, stringValue } from './mapperHelpers'
@@ -18,6 +19,7 @@ export interface ConditionMarkdownData {
   kind: ConditionKind
   name: string
   source: string
+  edition: Edition
   page: number | null
   /** A disease's `type`, as 5etools prints it: "Magical Contagion". */
   diseaseType: string | null
@@ -59,6 +61,7 @@ export function conditionData(record: FiveEToolsRecord, source: string): Conditi
     kind,
     name: record.name,
     source,
+    edition: editionOf(record),
     page: firstNumber(record.page),
     diseaseType: kind === 'disease' ? stringValue(record.type) : null,
     text: conditionText(record.entries),

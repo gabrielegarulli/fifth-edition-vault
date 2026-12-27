@@ -178,10 +178,10 @@ function Builder({ kind, prefill, edit }: { kind: BuilderKind; prefill: string; 
   const [saved, setSaved] = useState<string | null>(null)
   const [discarding, setDiscarding] = useState(false)
 
-  const rows = useCatalogRows(() => compendium[BUILDER_CATALOG[kind]].list() as unknown as NamedRow[])
-  const classes = useCatalogRows(() => compendium.classes.list())
-  const spells = useCatalogRows(() => compendium.spells.list())
-  const originFeats = useCatalogRows(() => compendium.feats.ofKind('origin'))
+  const rows = useCatalogRows(() => compendium[BUILDER_CATALOG[kind]].list() as unknown as NamedRow[], compendium[BUILDER_CATALOG[kind]])
+  const classes = useCatalogRows(() => compendium.classes.list(), compendium.classes)
+  const spells = useCatalogRows(() => compendium.spells.list(), compendium.spells)
+  const originFeats = useCatalogRows(() => compendium.feats.ofKind('origin'), compendium.feats)
   const suggestions = useMemo(
     () => ({
       classes: [...new Set(classes.map(c => c.name))].sort(),

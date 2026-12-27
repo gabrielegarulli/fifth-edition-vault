@@ -73,7 +73,7 @@ const ALIGNMENT_NAMES: Readonly<Record<string, string>> = {
   G: 'Good',
   E: 'Evil',
   U: 'Unaligned',
-  A: 'Any',
+  A: 'Any Alignment',
 }
 
 const ABILITY_NAMES: Readonly<Record<string, string>> = {
@@ -108,6 +108,22 @@ export function challengeRating(value: unknown): string {
 /** Resolves a creature's standard XP award for a challenge rating. */
 export function crToXp(cr: unknown): number {
   return XP_BY_CR[challengeRating(cr)] ?? 0
+}
+
+/** The XP a record prints for itself (`cr: { cr: "0", xp: 0 }`), else the standard award. */
+export function monsterXp(cr: unknown): number {
+  return isRecord(cr) && typeof cr.xp === 'number' ? cr.xp : crToXp(cr)
+}
+
+/**
+ * The XP a record gives in its lair, or undefined when it names none. 5etools
+ * printed the number (`cr.xpLair`) until December 2026 and gives the lair's
+ * challenge rating (`cr.lair`) since; a file may hold either (MYDND-504).
+ */
+export function lairXp(cr: unknown): number | undefined {
+  if (!isRecord(cr)) return undefined
+  if (typeof cr.xpLair === 'number') return cr.xpLair
+  return typeof cr.lair === 'string' || typeof cr.lair === 'number' ? XP_BY_CR[String(cr.lair).trim()] : undefined
 }
 
 /** Returns the 5e proficiency bonus for a challenge rating. */
@@ -175,6 +191,18 @@ export function alignmentName(value: unknown): string {
   return names.length === 2 && names[0] === 'Neutral' && names[1] === 'Neutral' ? 'Neutral' : names.join(' ')
 }
 
+/**
+ * The alignment line, opening with the record's `alignmentPrefix`: `Typically
+ * Neutral Evil`. The data spells the prefix `typically ` and `Typically `; both
+ * are written alike.
+ */
+export function alignmentText(record: Record<string, unknown>): string {
+  const name = alignmentName(record.alignment)
+  const prefix = renderTags(stringValue(record.alignmentPrefix) ?? '').trim()
+  if (!name || !prefix) return name
+  return `${prefix[0].toUpperCase()}${prefix.slice(1)} ${name}`
+}
+
 /** One `{ alignment, chance, note }` or `{ special }`. */
 function alignmentChoice(choice: Record<string, unknown>): string {
   const special = stringValue(choice.special)
@@ -209,15 +237,52 @@ function alignmentGroup(codes: string[]): string {
 /** Resolves the source label for a monster record. */
 export const sourceForMonster = sourceForRecord
 
-/** Converts a 5etools type field to type and subtype text. */
-export function monsterType(value: unknown): { type: string; subtype: string } {
-  if (typeof value === 'string') return { type: value, subtype: '' }
-  if (!value || typeof value !== 'object') return { type: '', subtype: '' }
-  const type = value as Record<string, unknown>
-  const name = typeof type.type === 'string' ? type.type : ''
-  const tags = Array.isArray(type.tags) ? type.tags.filter((tag): tag is string => typeof tag === 'string') : []
-  return { type: name, subtype: tags[0] ?? '' }
+/** A monster's type as its note says it. */
+export interface MonsterType {
+  /** `humanoid`, or `celestial or fiend` for a choice. */
+  type: string
+  /** Every subtype as printed, comma-joined (`human, wizard`), as the Lore export writes it. */
+  subtype: string
+  /** One tag per type and subtype, each a valid Obsidian tag. */
+  tags: string[]
 }
+
+/**
+ * Reads a 5etools `type` by its `Parser.monTypeToFullObj` (MYDND-471). A tag
+ * may carry a prefix: `{ tag: "genasi", prefix: "Water" }` is printed "Water
+ * genasi", and with `prefixHidden` the book prints the tag alone. Either way
+ * the note is tagged with both, `genasi` and `water-genasi`, so a prefix the
+ * line leaves out can still be found.
+ */
+export function monsterType(value: unknown): MonsterType {
+  if (typeof value === 'string') return { type: value, subtype: '', tags: typeTags([value]) }
+  if (!isRecord(value)) return { type: '', subtype: '', tags: [] }
+  const types = isRecord(value.type) ? strings(value.type.choose) : strings([value.type])
+  const subtypes = (Array.isArray(value.tags) ? (value.tags as unknown[]) : []).flatMap(subtypeOf)
+  return {
+    type: types.join(' or '),
+    subtype: subtypes.map(subtype => subtype.shown).join(', '),
+    tags: typeTags([...types, ...subtypes.flatMap(subtype => subtype.names)]),
+  }
+}
+
+/** One entry of `type.tags`: the text the book prints, and every name it goes by. */
+function subtypeOf(tag: unknown): { shown: string; names: string[] }[] {
+  if (typeof tag === 'string') return tag.trim() ? [{ shown: tag.trim(), names: [tag] }] : []
+  if (!isRecord(tag)) return []
+  const name = stringValue(tag.tag)
+  if (!name) return []
+  const prefix = stringValue(tag.prefix)
+  if (!prefix) return [{ shown: name, names: [name] }]
+  const full = `${prefix} ${name}`
+  return [{ shown: tag.prefixHidden === true ? name : full, names: [name, full] }]
+}
+
+/** Obsidian reads no tag with a space in it, so `any race` is `any-race`. */
+const typeTags = (names: string[]): string[] => [...new Set(names.map(slugTag).filter(Boolean))]
+
+const strings = (value: unknown): string[] =>
+  Array.isArray(value) ? (value as unknown[]).filter((item): item is string => typeof item === 'string') : []
 
 /** Extracts the first numeric armor class. */
 export function armorClass(value: unknown): number | '' {
@@ -351,6 +416,39 @@ export function numericRows(value: unknown, abilities = false): Array<Record<str
     })
 }
 
+/** Whether every ability score is a number, or left out, which reads as 10. */
+export function hasNumericScores(record: Record<string, unknown>): boolean {
+  return Object.keys(ABILITY_NAMES).every(key => record[key] === undefined || typeof record[key] === 'number')
+}
+
+/**
+ * Ability scores and skills a book writes as text, as traits (MYDND-487): a
+ * statblock's `stats` and `skillsaves` hold numbers, so a druid's Bear Form
+ * read 10 in every score and the Witch Owl lost "+5 while flying". With one
+ * score in text there is no `stats` line, so the scores that are numbers are
+ * said here too.
+ */
+export function textTraits(record: Record<string, unknown>): MonsterEntry[] {
+  const out: MonsterEntry[] = []
+  if (!hasNumericScores(record)) {
+    const keys = Object.keys(ABILITY_NAMES)
+    const numbers = keys.flatMap(key => (typeof record[key] === 'number' ? [`${titleCase(ABILITY_NAMES[key])} ${record[key]}`] : []))
+    const texts = keys.flatMap(key => {
+      const score = record[key]
+      return (isRecord(score) && stringValue(score.special)) || []
+    })
+    const desc = [numbers.length ? `${numbers.join(', ')}.` : '', ...new Set(texts)].filter(Boolean).join(' ')
+    if (desc) out.push({ name: 'Ability Scores', desc: preprocessMonsterTags(desc) })
+  }
+  const special = isRecord(record.skill) ? stringValue(record.skill.special) : null
+  if (special) {
+    const checks = special.replace(/{@skillCheck (\w+) (\d+)}/g, (_match, skill: string, bonus: string) => `${skill.replace(/_/g, ' ')} +${bonus}`)
+    const text = preprocessMonsterTags(checks).replace(/^\((.*)\)$/, '$1')
+    out.push({ name: 'Skills', desc: `${text.charAt(0).toUpperCase()}${text.slice(1)}` })
+  }
+  return out
+}
+
 /** The array an object-form defence keeps its types in. */
 const DEFENCE_KEYS = ['resist', 'immune', 'vulnerable', 'conditionImmune'] as const
 
@@ -442,12 +540,13 @@ export function entriesText(value: unknown): string {
 /**
  * The line above the legendary actions. It always opens with the number of
  * uses, which the Party check reads (`Legendary Action Uses: 2`); a
- * creature's own `legendaryHeader` then replaces the standard sentences.
+ * creature's own `legendaryHeader` then replaces the standard sentences, and
+ * one that opens with the uses itself loses them, or the line says them twice.
  */
 export function legendaryDescription(record: Record<string, unknown>): string {
   const uses = typeof record.legendaryActions === 'number' && record.legendaryActions > 0 ? record.legendaryActions : 3
   const lair = typeof record.legendaryActionsLair === 'number' ? ` (${record.legendaryActionsLair} in Lair)` : ''
-  const rules = headerText(record.legendaryHeader)
+  const rules = headerText(record.legendaryHeader).replace(/^Legendary Action Uses:\s*\d+\s*(?:\([^)]*\))?\.?\s*/i, '')
     || "Immediately after another creature's turn, the creature can expend a use to take one of the following actions. The creature regains all expended uses at the start of each of its turns."
   return `<span class="legendary-uses">Legendary Action Uses: ${uses}${lair}. ${rules}</span>`
 }

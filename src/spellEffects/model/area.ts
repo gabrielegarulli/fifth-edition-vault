@@ -1,11 +1,13 @@
 // Area-of-effect spell parsing, Atlas template geometry, and token containment (MYDND-322).
 
-import { laterSave, placesNothing, type LaterSave } from './areaTiming'
+import { shapeIn } from './areaShape'
+import { damageWaits, isSecondSaves, laterSave, placesNothing, type LaterSave } from './areaTiming'
 import { distanceFeet, standsOnMap, tokenName, type Bolt, type BoltLook, type Point, type RawToken, type SceneScale, type SceneTarget } from './beam'
 import { halvesOnSave, isPhantasm, parseSpellConditions } from './condition'
 import { onFloor, widthOf } from './push'
 import { parseSpellRays, type SpellRay } from './rays'
 import { effectKey, type FxLook, type SceneEffect, type SceneLook } from './sceneEffect'
+import { parseSpellStrike } from './spellStrike'
 
 /** What an area draws: a look (or `none`, the template alone), its colour, and a clip to fill it. */
 export interface AreaLook {
@@ -74,6 +76,8 @@ export interface SpellArea {
   unsaved?: true
   /** Its save and its damage are not the cast's: `save`, `halfOnSave` and `pushFeet` then say nothing (Web, MYDND-418; Spike Growth, MYDND-440). */
   later?: LaterSave
+  /** The cast asks its save and rolls no damage: the dice come on a later turn, or with a second save (MYDND-447). */
+  damageLater?: true
   /** Each target rolls for its own ray (Prismatic Spray, MYDND-418). */
   rays?: SpellRay[]
 }
@@ -109,12 +113,6 @@ const SAVE_MAP: Record<string, SaveAbility> = {
 
 const stripFrontmatter = (note: string): string => note.replace(/^---[\s\S]*?---\r?\n?/, '')
 
-/** Whether the note's prose says the area starts at the caster. */
-const originatesFromCaster = (body: string, range?: string | null): boolean =>
-  /\boriginating from you\b|\bemanat(?:es?|ing) from you\b|\bshoots? forth from you\b|\bblasts? out from you\b|\bcentered on you\b|\bcentred on you\b|\bfrom you in a direction\b/i.test(
-    body,
-  ) || /^self\b/i.test((range ?? '').trim())
-
 /**
  * Parses a spell's area template, saving throw and area push from its note body.
  * Returns null for single-target or non-area spells.
@@ -126,19 +124,24 @@ const originatesFromCaster = (body: string, range?: string | null): boolean =>
  * creature's turn, or once a glyph is triggered, is `later`, and everything that
  * hangs on it is left out; a condition the area simply gives stays (`unsaved`).
  * So is damage that waits with no save (Spike Growth, MYDND-440).
+ *
+ * A shape the note names is not always the cast's (MYDND-447): one named after
+ * a spell attack is round whoever it hits (`parseSpellStrike`), and one named
+ * after the save the cast asks is where a second save's damage lands.
  */
 export function parseSpellArea(note: string, range?: string | null): SpellArea | null {
   const body = stripFrontmatter(note)
   // The Cube is how big the illusion may be, in one creature's mind, and holds nobody (MYDND-440).
-  if (isPhantasm(body)) return null
-  const parsed = matchShape(body, range)
-  if (!parsed) return null
+  if (isPhantasm(body) || parseSpellStrike(body)) return null
+  const named = shapeIn(body, range)
+  if (!named || isSecondSaves(body, named.index)) return null
 
   const saveMatch = /\b(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)\s+saving\s+throw\b/i.exec(body)
-  const named = saveMatch ? (SAVE_MAP[saveMatch[1].toLowerCase()] ?? null) : null
-  const later = laterSave(body, named)
-  const save = later ? null : named
-  const halfOnSave = !later && halvesOnSave(body)
+  const ability = saveMatch ? (SAVE_MAP[saveMatch[1].toLowerCase()] ?? null) : null
+  const later = laterSave(body, ability)
+  const save = later ? null : ability
+  const waits = save !== null && damageWaits(body)
+  const halfOnSave = !later && !waits && halvesOnSave(body)
 
   const prosePush = later ? null : /\bpushed\s+(\d+)\s+feet\s+away\b/i.exec(body)
   const pushFeet = prosePush ? Number(prosePush[1]) : null
@@ -149,7 +152,7 @@ export function parseSpellArea(note: string, range?: string | null): SpellArea |
   const imposed = later && (!unsaved || placesNothing(later)) ? null : condSpec
 
   return {
-    ...parsed,
+    ...named.shape,
     save,
     halfOnSave,
     pushFeet,
@@ -159,63 +162,10 @@ export function parseSpellArea(note: string, range?: string | null): SpellArea |
     ...(imposed?.choices && !rays ? { conditionChoices: imposed.choices } : {}),
     ...(imposed && unsaved ? { unsaved } : {}),
     ...(later ? { later } : {}),
+    ...(waits ? { damageLater: true as const } : {}),
     ...(rays ? { rays } : {}),
-    ...(parsed.kind === 'Emanation' && /\b(?:stationary|immobile)\b/i.test(body) ? { stationary: true as const } : {}),
+    ...(named.shape.kind === 'Emanation' && /\b(?:stationary|immobile)\b/i.test(body) ? { stationary: true as const } : {}),
   }
-}
-
-type ShapeMatch = Pick<SpellArea, 'shape' | 'kind' | 'sizeFeet' | 'widthFeet' | 'origin'>
-
-function matchShape(body: string, range?: string | null): ShapeMatch | null {
-  // 1. Line: "100-foot-long, 5-foot-wide Line", "90-foot long, 20-foot wide Line",
-  //    "5-foot-wide, 100-foot-long line", or "A line ... 30 feet long and 5 feet wide".
-  const lineLongWide =
-    /\b(\d+)-foot[- ]long(?:,\s*|\s+and\s+)(\d+)-foot[- ]wide\s+line\b/i.exec(body) ??
-    /\bline\b[^.\n]{0,40}?\b(\d+)\s+feet\s+long\s+and\s+(\d+)\s+feet\s+wide\b/i.exec(body)
-  if (lineLongWide) {
-    const sizeFeet = Number(lineLongWide[1])
-    const widthFeet = Number(lineLongWide[2])
-    if (sizeFeet > 0 && widthFeet > 0) {
-      const fromPoint = /\ba point you choose within range\b/i.test(body) && !originatesFromCaster(body, range)
-      return { shape: 'line', kind: 'Line', sizeFeet, widthFeet, origin: fromPoint ? 'point' : 'caster' }
-    }
-  }
-  const lineWideLong = /\b(\d+)-foot[- ]wide(?:,\s*|\s+and\s+)(\d+)-foot[- ]long\s+line\b/i.exec(body)
-  if (lineWideLong) {
-    const widthFeet = Number(lineWideLong[1])
-    const sizeFeet = Number(lineWideLong[2])
-    if (sizeFeet > 0 && widthFeet > 0) {
-      const fromPoint = /\ba point you choose within range\b/i.test(body) && !originatesFromCaster(body, range)
-      return { shape: 'line', kind: 'Line', sizeFeet, widthFeet, origin: fromPoint ? 'point' : 'caster' }
-    }
-  }
-
-  // 2. Sphere / Cylinder / Emanation / Cone / Cube / Square:
-  //    "20-foot-radius Sphere", "20-foot-radius, 40-foot-high Cylinder",
-  //    "10-foot Emanation", "15-foot Cone", "15-foot Cube", "20-foot square".
-  const simple =
-    /\b(\d+)-foot(?:[- ]radius)?(?:,\s*\d+-foot-(?:high|tall))?\s+(Sphere|Cylinder|Emanation|Cone|Cube|Square)\b/i.exec(
-      body,
-    )
-  if (!simple) return null
-
-  const sizeFeet = Number(simple[1])
-  if (!(sizeFeet > 0)) return null
-  const rawKind = simple[2].toLowerCase()
-
-  if (rawKind === 'emanation') {
-    return { shape: 'circle', kind: 'Emanation', sizeFeet, origin: 'emanation' }
-  }
-  if (rawKind === 'cone') {
-    return { shape: 'cone', kind: 'Cone', sizeFeet, origin: 'caster' }
-  }
-  if (rawKind === 'cube' || rawKind === 'square') {
-    const fromSelf = originatesFromCaster(body, range)
-    return { shape: 'square', kind: rawKind === 'square' ? 'Square' : 'Cube', sizeFeet, origin: fromSelf ? 'caster' : 'point' }
-  }
-  const kind = rawKind === 'cylinder' ? 'Cylinder' : 'Sphere'
-  const centeredOnSelf = /\bcentered on you\b|\bcentred on you\b|\bemanating from you\b/i.test(body)
-  return { shape: 'circle', kind, sizeFeet, origin: centeredOnSelf ? 'emanation' : 'point' }
 }
 
 /** Human-readable template label: `20 ft Sphere`, `15 ft Cone`, `100 × 5 ft Line`. */

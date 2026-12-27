@@ -1,11 +1,22 @@
 import { useEffect, useState } from 'react'
 
-import type { RosterEntry } from '../../../characterModel'
+import type { Roster, RosterEntry } from '../../../characterModel'
 import { useCompendium } from '../../../compendium/host'
 import { useCharacters } from '../context'
 import { normaliseFolder, reasonOf, reported, touchesFolder } from '../../../platform'
 import { useCatalogRows, useVaultGeneration } from '../../../platform/host'
 import { useOptionalCampaignHost } from '../../../campaign/host'
+
+/**
+ * Whether a change at `path` can change a character's entry: what the roster
+ * says it reads, and the campaigns' notes, whose rules the sheet is laid out
+ * by. A roster that cannot say (a test's stand-in) follows every change.
+ */
+function changesRoster(roster: Roster, campaign: ReturnType<typeof useOptionalCampaignHost>, path: string): boolean {
+  if (roster.watchesPath?.(path) ?? true) return true
+  const campaigns = campaign?.campaigns.folder() ?? ''
+  return normaliseFolder(campaigns) !== '' && touchesFolder(campaigns, path)
+}
 
 /**
  * The party — every character note in the vault, with its sheet read.
@@ -23,52 +34,66 @@ import { useOptionalCampaignHost } from '../../../campaign/host'
  * and the path that gets forgotten leaves a spinner up forever. "The response
  * in hand is for an older vault" and "still loading" are one statement here.
  *
- * Re-reads on every vault change, which is the signal for an import, a re-sync
- * and a hand-edit alike — and is already coalesced over 250ms, so a re-sync of
- * six characters does not re-read six times.
+ * Re-reads when a note an entry is built from changes (`changesRoster`), which
+ * is the signal for an import, a re-sync and a hand-edit alike — and is already
+ * coalesced over 250ms, so a re-sync of six characters does not re-read six
+ * times. It followed every change in the vault until MYDND-465: 21 characters
+ * are 76 file reads, on every page that lists them, for a note none of them uses.
+ *
+ * **And when the campaign is switched**: the choice is in `data.json`, so no
+ * note changes, and the sheets are laid out by the new campaign's rules.
  *
  * A note that cannot be read is an entry with an `error`, so the rest of the
  * party still loads. `error` here is the roster itself failing, and `loading`
  * stays true with it, as `useDetail`'s does (MYDND-459).
+ *
+ * **`enabled` false reads nothing**: the vault search is on every page and asks
+ * only once a query is typed.
  */
+/** One array, so a roster with nothing read is not a new list each render. */
+const NO_ENTRIES: RosterEntry[] = []
+
 export interface RosterState {
   entries: RosterEntry[]
   loading: boolean
   error: string | null
 }
 
-export function useRoster(): RosterState {
+export function useRoster(enabled = true): RosterState {
   const { roster } = useCharacters()
-  const generation = useVaultGeneration()
-  const [loaded, setLoaded] = useState<{ key: number; value: RosterEntry[]; error: string | null } | null>(null)
+  const campaign = useOptionalCampaignHost()
+  const generation = useVaultGeneration({ match: path => enabled && changesRoster(roster, campaign, path) })
+  const key = `${campaign?.activeCampaignId ?? ''}:${generation}`
+  const [loaded, setLoaded] = useState<{ key: string; value: RosterEntry[]; error: string | null } | null>(null)
 
   useEffect(() => {
+    if (!enabled) return
     let cancelled = false
     // A local async function rather than an async effect: an effect must return
     // its cleanup, and an async one returns a promise React cannot call.
     async function run() {
       try {
         const value = await roster.entries()
-        if (!cancelled) setLoaded({ key: generation, value, error: null })
+        if (!cancelled) setLoaded({ key, value, error: null })
       } catch (err) {
         if (cancelled) return
         const error = reported('SX23HU', `Could not read the characters: ${reasonOf(err)}`, err)
-        setLoaded(prev => ({ key: generation, value: prev?.value ?? [], error }))
+        setLoaded(prev => ({ key, value: prev?.value ?? [], error }))
       }
     }
     void run()
     return () => {
       cancelled = true
     }
-  }, [roster, generation])
+  }, [enabled, roster, key])
 
-  const answered = loaded?.key === generation
+  const answered = loaded?.key === key
   const error = answered ? loaded.error : null
   return {
     // The previous generation's roster is kept on screen while the next one
     // loads. Blanking it would flash the whole party away on every keystroke in
     // an unrelated note.
-    entries: loaded?.value ?? [],
+    entries: loaded?.value ?? NO_ENTRIES,
     loading: !answered || error !== null,
     error,
   }
@@ -137,5 +162,5 @@ export function useCharacterEntry(notePath: string | null): CharacterEntryState 
 /** Synchronous frontmatter-only party list (`{ path, name }`) for recipient pickers. */
 export function useRosterList(): { path: string; name: string; ddbId: string; synced: string | null }[] {
   const { roster } = useCharacters()
-  return useCatalogRows(() => roster.list())
+  return useCatalogRows(() => roster.list(), roster)
 }

@@ -4,6 +4,7 @@
  * Parsing stays in `weaponHelpers` and rendering stays in
  * `weaponMarkdownBuilder`, keeping this mapper useful for both imports and tests.
  */
+import { editionOf } from '../../helpers/edition'
 import type { FiveEToolsRecord, MappedNote } from '../../types'
 import { buildWeaponMarkdown } from '../../mdBuilders/items/weaponMarkdownBuilder'
 import {
@@ -32,6 +33,7 @@ export async function mapWeapon(record: FiveEToolsRecord): Promise<MappedNote> {
   const data: WeaponMarkdownData = {
     name: record.name,
     source,
+    edition: editionOf(record),
     itemType,
     weaponCategory,
     costCp: weaponNumber(record.value),

@@ -110,6 +110,7 @@ export {
 export {
   ABILITY_LABELS,
   copperLabel,
+  crLabel,
   featKindLabel,
   humanise,
   rarityColorVar,
@@ -150,6 +151,7 @@ export {
   parseCr,
   statblockAc,
   type StatblockFence,
+  statblockHp,
 } from './model/monsters'
 export {
   CR_DPR_RANGES,

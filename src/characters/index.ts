@@ -5,11 +5,12 @@
 export { featDraft, sheetScores } from './model/featDraft'
 export { VAULT_SHEET_TEMPLATE_ID, type MirrorCatalogs } from './store/atlasMirror'
 export {
+  type AtlasApplied,
   type CharacterNoteSettings,
   type CharacterStore,
   DDB_ID_KEY,
   DDB_SOURCE_KEY,
   sanitiseFileName,
 } from './store/characters'
-export { createCharacterStores, type StoreCatalogs } from './store/characterStores'
+export { createCharacterStores, type StoreCatalogs, storeCatalogsOf } from './store/characterStores'
 export type { InventoryStore } from './store/inventory'

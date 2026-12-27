@@ -7,6 +7,7 @@ import {
   crGlyph,
   encounterGroups,
   flagsOf,
+  fullKindLine,
   kindLine,
   movePips,
   partyLabel,
@@ -23,6 +24,7 @@ const row = (name: string, cr: number | null, extra: Partial<MonsterRow> = {}): 
   source: 'XMM',
   cr,
   creatureType: 'beast',
+  subtypes: [],
   size: 'Medium',
   edition: '5.5e',
   image: null,
@@ -79,6 +81,8 @@ describe('the card', () => {
   it('says size and type, lower-casing the type', () => {
     expect(kindLine({ size: 'Large', creatureType: 'Monstrosity' })).toBe('Large monstrosity')
     expect(kindLine({ size: null, creatureType: null })).toBe('Creature')
+    expect(fullKindLine({ size: 'Medium', creatureType: 'humanoid', subtypes: ['human', 'wizard'] })).toBe('Medium humanoid (human, wizard)')
+    expect(fullKindLine({ size: 'Medium', creatureType: 'humanoid', subtypes: [] })).toBe('Medium humanoid')
   })
 
   it('leaves out of the stat line what the note does not say', () => {

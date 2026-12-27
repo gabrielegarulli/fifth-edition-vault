@@ -35,6 +35,30 @@ const handWritten = note([
   '    name: "Lamp"',
 ])
 
+describe('a part’s creature type (MYDND-452)', () => {
+  const bag = note([
+    'items:',
+    '  - {id: a, quantity: 1, component_id: "Eye", creature_type: " Dragon "}',
+    '  - {id: b, quantity: 1, component_id: "Flesh", creature_type: ""}',
+    '  - {id: c, quantity: 1, name: "Rope"}',
+  ])
+
+  it('reads trimmed and lower case, and is no key at all on a row without one', () => {
+    const [eye, flesh, rope] = extractInventoryFromNote(bag).items
+    expect(eye.creature_type).toBe('dragon')
+    expect('creature_type' in flesh).toBe(false)
+    expect('creature_type' in rope).toBe(false)
+  })
+
+  it('outlives a write to another row', async () => {
+    const vault = new MemoryVault({ [PATH]: bag })
+    await createInventory(vault).updateItem(PATH, 'c', { quantity: 5 })
+    const text = vault.files.get(PATH)!
+    expect(extractInventoryFromNote(text).items[0].creature_type).toBe('dragon')
+    expect(text.match(/creature_type/g)).toHaveLength(1)
+  })
+})
+
 describe('a row with no id', () => {
   it('reads as the same id every time, from its place and its name', () => {
     const first = extractInventoryFromNote(handWritten).items.map(i => i.id)

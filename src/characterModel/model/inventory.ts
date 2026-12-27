@@ -35,6 +35,12 @@ export interface InventoryItem {
   content_item_id?: string | null
   magic_item_id?: string | null
   component_id?: string | null
+  /**
+   * The creature type a harvested part came off, lower case (MYDND-452): a
+   * dragon's Heart is not a beast's. Absent on a row harvested before it was
+   * saved, and on everything that is not a part.
+   */
+  creature_type?: string | null
   essence_id?: string | null
   base_content_item_id?: string | null
   equipped?: boolean
@@ -95,6 +101,8 @@ export interface CharacterInventory {
 
 export interface AddItemInput {
   component_id?: string | null
+  /** A part's creature type; parts of two types do not stack (MYDND-452). */
+  creature_type?: string | null
   essence_id?: string | null
   content_item_id?: string | null
   magic_item_id?: string | null
@@ -272,6 +280,10 @@ const coin = (v: unknown): number => Math.max(0, num(v) ?? 0)
 
 const COINS = ['pp', 'gp', 'sp', 'cp'] as const
 
+/** A part's creature type as a row holds it: trimmed, lower case; blank or unreadable is none. */
+export const creatureTypeKey = (value: unknown): string | null =>
+  typeof value === 'string' ? value.trim().toLowerCase() || null : null
+
 /** Quirks off a row, keeping only what has a slug. */
 function parseQuirks(value: unknown): Quirk[] | undefined {
   if (!Array.isArray(value)) return undefined
@@ -341,6 +353,8 @@ export function parseInventory(text: string | null | undefined): CharacterInvent
         content_item_id: it.content_item_id != null ? String(it.content_item_id) : null,
         magic_item_id: it.magic_item_id != null ? String(it.magic_item_id) : null,
         component_id: it.component_id != null ? String(it.component_id) : null,
+        // Only on a part that has one, so no other row gains a key (MYDND-452).
+        ...(creatureTypeKey(it.creature_type) ? { creature_type: creatureTypeKey(it.creature_type) } : {}),
         essence_id: it.essence_id != null ? String(it.essence_id) : null,
         base_content_item_id: it.base_content_item_id != null ? String(it.base_content_item_id) : null,
         // `bool`, not `Boolean` (MYDND-375): a hand-typed `"false"` or `no` is a

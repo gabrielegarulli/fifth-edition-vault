@@ -8,6 +8,7 @@
  * optional `entries`. The 2024 book has no prose for most of them, so a
  * note is often its heading and the facts list and nothing else.
  */
+import { editionOf, type Edition } from './edition'
 import type { FiveEToolsRecord } from '../types'
 import { renderEntries } from './entries'
 import { firstNumber, stringValue } from './mapperHelpers'
@@ -20,6 +21,7 @@ const TYPES: readonly LanguageType[] = ['standard', 'rare', 'secret', 'exotic']
 export interface LanguageMarkdownData {
   name: string
   source: string
+  edition: Edition
   page: number | null
   /** The table it is on; null when the record has no `type`, as most pre-2024 ones. */
   languageType: LanguageType | null
@@ -56,6 +58,7 @@ export function languageData(record: FiveEToolsRecord, source: string): Language
   return {
     name: record.name,
     source,
+    edition: editionOf(record),
     page: firstNumber(record.page),
     languageType: languageTypeOf(record.type),
     // 5etools writes "—" for a language with no script (Thieves' Cant).

@@ -16,6 +16,9 @@
 //   2. `srd-content/SRD 5.2.1` and `SRD 5.2.1` in this repo (the exported plugin
 //      repository, MYDND-186)
 //   3. `../fifth-edition-vault/SRD 5.2.1`, the public repository beside this one
+//
+// Beside the notes goes `srd-shipped.json`, the property values earlier releases
+// shipped, so an update can tell its own old value from a person's (MYDND-476).
 import fs from 'node:fs'
 import path from 'node:path'
 import zlib from 'node:zlib'
@@ -37,6 +40,9 @@ export const SRD_FOLDERS = [
   // MYDND-340: the public `SRD 5.2.1` gained `languages/` with 0.4.0 (MYDND-332's follow-up).
   'languages',
 ]
+
+/** What earlier releases shipped, property by property: the maintainer's `npm run srd:history` writes it. */
+export const SRD_HISTORY_FILE = path.resolve(import.meta.dirname, 'srd-shipped.json')
 
 const VIRTUAL_ID = 'virtual:srd-notes'
 const RESOLVED_ID = `\0${VIRTUAL_ID}`
@@ -89,7 +95,7 @@ export function readSrdNotes(dir) {
 
 /** The pack as the virtual module carries it: counts, and the archive as base64. */
 export function packSrdNotes(dir) {
-  const pack = readSrdNotes(dir)
+  const pack = { ...readSrdNotes(dir), shipped: JSON.parse(fs.readFileSync(SRD_HISTORY_FILE, 'utf8')) }
   const json = JSON.stringify(pack)
   const data = zlib.deflateRawSync(Buffer.from(json, 'utf8'), { level: 9 }).toString('base64')
   return { notes: pack.notes.length, bases: pack.bases.length, data }

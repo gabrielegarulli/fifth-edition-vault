@@ -226,6 +226,40 @@ describe('resolving an area cast (MYDND-322)', () => {
   })
 })
 
+describe('damage that only a success takes (MYDND-445)', () => {
+  const sing = async (d20: number, saveMod: number | null = 0) => {
+    const events: string[] = []
+    const result = await resolveAreaCast({
+      spell: 'Lure Song',
+      area: { save: 'WIS', halfOnSave: false, damage: 'success' },
+      dc: 14,
+      damage: { formula: '2d8', type: 'psychic' },
+      targets: [{ id: 'g', label: 'Goblin', saveMod }],
+      rollDamage: async () => ({ total: 9 }),
+      rollSave: async () => ({ total: d20 }),
+      hurt: perPart(async (_, amount) => {
+        events.push(`hurt ${amount}`)
+        return { dealt: amount, defence: null, current: 20 - amount, max: 20 }
+      }),
+      conditions: ['charmed'],
+      inflict: async () => {
+        events.push('inflict')
+        return [{ condition: 'charmed', status: 'applied', atlasId: 'dnd5e-charmed', vitalsSynced: false }]
+      },
+    })
+    return { events, said: areaCastSummary('Lure Song', result) }
+  }
+
+  it('hurts the one that saved, and charms the one that failed', async () => {
+    expect(await sing(18)).toEqual({ events: ['hurt 9'], said: 'Lure Song (9 psychic, DC 14 WIS): Goblin saved (18) → 11/20 HP.' })
+    expect(await sing(5)).toEqual({ events: ['inflict'], said: 'Lure Song (9 psychic, DC 14 WIS): Goblin failed (5) → Charmed.' })
+  })
+
+  it('does nothing to a target whose save cannot be rolled', async () => {
+    expect((await sing(18, null)).events).toEqual([])
+  })
+})
+
 describe('damage that does not wait on the save (MYDND-415)', () => {
   const smite = (
     d20: number,

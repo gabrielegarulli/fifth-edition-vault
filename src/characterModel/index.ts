@@ -47,6 +47,7 @@ export {
 export {
   type AddItemInput,
   type CharacterInventory,
+  creatureTypeKey,
   type EquipInput,
   extractInventoryForWrite,
   extractInventoryFromNote,
@@ -82,7 +83,7 @@ export { companionView, parseSpeed, tamerLevelOf } from './model/sheet/companion
 export { withDisadvantage } from './model/sheet/disadvantage'
 export { armourTypeOf, type EquippedRow, type ItemBenefitOpts, itemDataFromFence, itemDataSource, preloadCatalogs } from './model/sheet/equipment'
 export type { SheetRules, WornFeatureNumbers, WornFeatureResolver, WornFeatureSource } from './model/sheet/wornFeatures'
-export { featureSources, picksAt } from './model/sheet/features'
+export { type FeatureSources, featureSources, picksAt } from './model/sheet/features'
 export { beastForms, formFromStatblock, statblockFlies, wildShapeRules } from './model/sheet/wildShape'
 export {
   subclassCompanions,
@@ -127,7 +128,9 @@ export {
   additionalSpellsOf,
 } from './model/vaultCharacter/additionalSpells'
 export { featureId, followedChoices } from './model/vaultCharacter/bake'
-export { type FeatAddition, removableFeats, sheetFeatKey, withFeatAdded, withFeatRemoved } from './model/vaultCharacter/feats'
+export { spellDamageBonuses } from './model/vaultCharacter/spellDamage'
+export { subclassSpellRiders } from './model/vaultCharacter/subclassFeatures'
+export { type FeatAddition, removableFeats, isSheetKeyOf, sheetFeatKey, withFeatAdded, withFeatRemoved } from './model/vaultCharacter/feats'
 export {
   persistedVaultCharacter,
   readVaultCharacterFromNote,
@@ -199,6 +202,8 @@ export {
   spendUse,
   type StoredDefense,
   takeDamage,
+  cannotConcentrate,
+  castWithoutConcentration,
   endsConcentration,
   toggleCondition,
   toggleEffect,

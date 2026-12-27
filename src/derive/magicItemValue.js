@@ -76,7 +76,7 @@ const CP_PER_GP = 100
 /**
  * An `inventory` row with its `content_item` / `magic_item` embeds.
  *
- * @typedef {{ content_item?: { cost_cp?: number | string | null } | null, magic_item?: ValuedItem | null }} ValuedRow
+ * @typedef {{ content_item?: { cost_cp?: number | string | null, item_type?: string | null } | null, magic_item?: ValuedItem | null }} ValuedRow
  */
 
 /**
@@ -275,12 +275,17 @@ export function inventoryValueCp(row, percent = CAMPAIGN_VALUE_PERCENT_DEFAULT, 
   return row.magic_item ? magicItemValueCp(row.magic_item, percent, ladder) : null
 }
 
+// Gems, art objects, trade goods and trade bars, as the item notes type them.
+const KEEPS_ITS_VALUE = /^(treasure|trade (good|bar)s?)\b/i
+
 /**
  * What a shop pays for one of an inventory row, in copper.
  *
- * The ladder decides it for a magic item: on either, a shop pays half of what
- * it asks. A mundane row pays its catalog price whichever ladder is chosen, as
- * the shop did before there were two.
+ * Half of what it asks, whatever the row holds. The ladder says what that is
+ * for a magic item. A mundane row is half its catalog price on either ladder,
+ * rounded up as `quirkedSellCp` rounds, **except treasure and trade goods**: the
+ * 2024 rules have those keep their full value. It paid full price for a used
+ * sword until MYDND-501.
  *
  * @param {ValuedRow | null | undefined} row
  * @param {number} [percent]
@@ -290,7 +295,9 @@ export function inventoryValueCp(row, percent = CAMPAIGN_VALUE_PERCENT_DEFAULT, 
 export function inventorySellCp(row, percent = CAMPAIGN_VALUE_PERCENT_DEFAULT, ladder = MAGIC_ITEM_LADDER_DEFAULT) {
   const value = inventoryValueCp(row, percent, ladder)
   if (value === null) return null
-  const mundane = row?.content_item?.cost_cp
-  if (mundane != null && Number.isFinite(Number(mundane))) return value
+  const mundane = row?.content_item
+  if (mundane?.cost_cp != null && Number.isFinite(Number(mundane.cost_cp))) {
+    return KEEPS_ITS_VALUE.test((mundane.item_type ?? '').trim()) ? value : Math.ceil(value / 2)
+  }
   return shopPays(value, ladder)
 }

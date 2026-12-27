@@ -84,8 +84,17 @@ const NOTES: Record<string, string> = {
     'The target takes an extra 2d8 Radiant damage from the attack. The damage increases by 1d8 if the target is a Fiend or an Undead.',
   'spells/rolling-smite.md':
     'The target takes an extra 2d6 Thunder damage from the attack. Additionally, if the target is a creature, it must succeed on a Strength saving throw or be pushed 10 feet away from you and have the [[Prone]] condition.',
+  'spells/daze.md':
+    'The target makes a Constitution saving throw. On a failed save, the creature takes 2d6 Force damage and has the [[Stunned]] condition until the end of its next turn. On a successful save, the creature takes the damage only.',
+  'spells/lure-song.md':
+    "It makes a Wisdom saving throw. On a failed save, the creature is [[charmed]] until the start of your next turn. When the creature enters a space within 5 feet of you, it falls [[prone]]. On a successful save, the creature instead takes 2d8 Psychic damage.\n\nIf a creature [[charmed]] by this spell becomes [[deafened]], the spell's effects end on it.",
   'spells/phantasmal-force.md':
     'The target makes an Intelligence saving throw. On a failed save, you create a phantasmal object that is no larger than a 10-foot Cube and that is perceivable only to the target for the duration. On each of your turns, such a phantasm can deal 2d8 Psychic damage to the target.',
+  // Invented, in the words of the curses whose sides deal their own dice.
+  'spells/forgetting.md':
+    'This spell curses a creature. The target must make a Constitution saving throw.\n\n**Successful Saving Throw.** On a successful save, the target takes 3d10 Force damage, has the [[Incapacitated]] condition until the end of its next turn, and is unaware of it.\n\n**Initial Effect.** On a failed save, the target takes 6d10 Force damage, has the [[Stunned]] condition until the end of its next turn, and is cursed.',
+  'spells/soul-doll.md':
+    'A Humanoid you touch makes a Constitution saving throw. On a failed save, a fragment of its soul is bound to a doll. For the duration, you can use a Magic action to do one of the following.\n\n**Harm.** You prod the doll and deal 2d8 damage to the target.\n\n**Restrain.** The target has the [[Restrained]] condition until the end of your next turn.',
   'spells/geas.md':
     'The target must succeed on a Wisdom saving throw or have the [[Charmed]] condition for the duration.\n\nWhile [[Charmed]], the creature takes 5d10 Psychic damage if it acts in a manner directly counter to your command.',
   'spells/conjure-elemental.md':
@@ -781,6 +790,26 @@ describe('Single-target saves with no condition, and a pull of any size (MYDND-3
       expect(atlas.tokens.foe.resources).toEqual({ hp: { current: 40, max: 40 } })
     })
 
+    it.each([
+      ['Daze', '2d6', 'force', 19, 'saved (19)', 30, []],
+      ['Daze', '2d6', 'force', 5, 'failed (5)', 30, ['dnd5e-stunned']],
+      ['Lure Song', '2d8', 'psychic', 19, 'saved (18)', 30, []],
+      ['Lure Song', '2d8', 'psychic', 5, 'failed (4)', 40, ['dnd5e-charmed']],
+    ])('%s (%s %s) on a %i: %s, left at %i, with no critical to offer (MYDND-445)', async (name, formula, damageType, d20, said, left, conditions) => {
+      const dice = scriptedDice([
+        { die: formula.slice(1), values: [4, 6] },
+        { die: 'd20', values: [d20] },
+      ])
+      const { atlas } = cast(name, '60 feet', { kind: 'damage', formula, damageType }, dice, GOBLIN)
+      const menu = await screen.findByRole('group', { name: `Cast ${name} at` })
+      expect(within(menu).queryByRole('button', { name: /Critical/ })).toBeNull()
+      expect(within(menu).getByRole('button', { name: /^Apply/ }).textContent).not.toMatch(/Prone|Deafened/)
+      await choose(name)
+      await waitFor(() => expect(Notice.shown.some(m => m.includes(said))).toBe(true))
+      expect(atlas.tokens.foe.resources).toEqual({ hp: { current: left, max: 40 } })
+      expect(conditionsOf(atlas)).toEqual(conditions)
+    })
+
     it('Phantasmal Force asks one target for its save, places no Cube and deals nothing yet (MYDND-440)', async () => {
       const PHANTASM = { kind: 'damage', formula: '2d8', damageType: 'psychic' } as const
       const { atlas, formulas } = cast('Phantasmal Force', '60 feet', PHANTASM, scriptedDice([{ die: 'd20', values: [5] }]), GOBLIN)
@@ -788,6 +817,54 @@ describe('Single-target saves with no condition, and a pull of any size (MYDND-3
       await waitFor(() => expect(Notice.shown.some(m => /^Phantasmal Force \(DC 14 INT\): Foe failed .* Its 2d8 damage comes later\.$/.test(m))).toBe(true))
       expect(formulas).toHaveLength(1)
       expect(atlas.tokens.foe.resources).toEqual({ hp: { current: 40, max: 40 } })
+    })
+
+    describe('a save whose two sides deal their own dice (MYDND-478)', () => {
+      const FORCE = { kind: 'damage', formula: '6d10+2', damageType: 'force' } as const
+      const D20 = (value: number) => ({ die: 'd20', values: [value] })
+
+      it.each([
+        ['a success', 19, '3d10+2', [3, 3, 4], 'Forgetting (12 force, DC 14 CON): Foe saved (19) → 28/40 HP → Incapacitated.', ['dnd5e-incapacitated']],
+        ['a failure', 5, '6d10+2', [2, 2, 2, 2, 1, 1], 'Forgetting (12 force, DC 14 CON): Foe failed (5) → 28/40 HP → Stunned.', ['dnd5e-stunned']],
+      ])('rolls the save first, then only the dice of %s, and lands that side alone', async (_, d20, formula, values, said, conditions) => {
+        const { atlas, formulas } = cast('Forgetting', 'unlimited', FORCE, scriptedDice([D20(d20), { die: 'd10', values }]), GOBLIN)
+        const menu = await screen.findByRole('group', { name: 'Cast Forgetting at' })
+        expect(within(menu).getByRole('button', { name: /^Apply Stunned on a failed save, Incapacitated on a success/ })).toBeTruthy()
+        await choose('Forgetting')
+        await waitFor(() => expect(Notice.shown).toContain(said))
+        expect(formulas).toEqual(['1d20', formula])
+        expect(atlas.tokens.foe.resources).toEqual({ hp: { current: 28, max: 40 } })
+        expect(conditionsOf(atlas)).toEqual(conditions)
+      })
+
+      it('lands no condition on a success either, once the switch is off', async () => {
+        const { atlas } = cast('Forgetting', 'unlimited', FORCE, scriptedDice([D20(19), { die: 'd10', values: [3, 3, 4] }]), GOBLIN)
+        const menu = await screen.findByRole('group', { name: 'Cast Forgetting at' })
+        fireEvent.click(within(menu).getByRole('button', { name: /^Apply Stunned/ }))
+        await choose('Forgetting')
+        await waitFor(() => expect(atlas.tokens.foe.resources).toEqual({ hp: { current: 28, max: 40 } }))
+        expect(conditionsOf(atlas)).toEqual([])
+      })
+
+      it('rolls nothing where the save cannot be read, and says what each side deals', async () => {
+        const { atlas, formulas } = cast('Forgetting', 'unlimited', FORCE, scriptedDice([]), {})
+        await choose('Forgetting')
+        await waitFor(() => expect(Notice.shown.some(m => m.includes('resolve by hand') && m.endsWith('It deals 6d10+2 on a failure and 3d10+2 on a success.'))).toBe(true))
+        expect(formulas).toEqual([])
+        expect(atlas.tokens.foe.resources).toEqual({ hp: { current: 40, max: 40 } })
+        expect(conditionsOf(atlas)).toEqual([])
+      })
+    })
+
+    it('a cast that opens a menu of later actions asks its save, hurts nobody and offers no condition (MYDND-478)', async () => {
+      const { atlas, formulas } = cast('Soul Doll', 'touch', { kind: 'damage', formula: '2d8', damageType: null }, scriptedDice([{ die: 'd20', values: [5] }]), GOBLIN)
+      const menu = await screen.findByRole('group', { name: 'Cast Soul Doll at' })
+      expect(within(menu).queryByRole('button', { name: /^Apply/ })).toBeNull()
+      await choose('Soul Doll')
+      await waitFor(() => expect(Notice.shown.some(m => /Foe failed \(5\)\. Its 2d8 damage comes later\.$/.test(m))).toBe(true))
+      expect(formulas).toHaveLength(1)
+      expect(atlas.tokens.foe.resources).toEqual({ hp: { current: 40, max: 40 } })
+      expect(conditionsOf(atlas)).toEqual([])
     })
 
     it('Conjure Elemental asks no token for a save as it is cast', async () => {

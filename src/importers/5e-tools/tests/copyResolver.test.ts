@@ -67,6 +67,36 @@ describe('5etools _copy resolution (MYDND-291)', () => {
     expect(copy.trait).toBeUndefined()
   })
 
+  it('removes by path, and nothing where the path leads nowhere (MYDND-466)', () => {
+    const variant = { name: '+1 Weapon', source: 'DMG', inherits: { srd52: true, bonusWeapon: '+1' } } as unknown as FiveEToolsRecord
+    const copy = mergeCopy(variant, {
+      name: 'Copy',
+      source: 'X',
+      _copy: { name: '+1 Weapon', source: 'DMG', _mod: { 'inherits.srd52': 'remove', 'nowhere.deep': 'remove' } },
+    } as unknown as FiveEToolsRecord)
+    expect(copy.inherits).toEqual({ bonusWeapon: '+1' })
+    expect(copy.nowhere).toBeUndefined()
+  })
+
+  it('refuses a path onto what every object shares (MYDND-466)', () => {
+    // `JSON.parse`, as a file is read: in a literal, `__proto__` is not a key.
+    const mod = JSON.parse(`{
+      "__proto__.polluted": { "mode": "setProp", "value": "by the key" },
+      "_": { "mode": "setProp", "prop": "constructor.prototype.polluted", "value": "by prop" },
+      "trait": { "mode": "setProp", "prop": "__proto__.polluted", "value": "by prop" },
+      "__proto__.toString": "remove"
+    }`) as object
+    const toString = Object.getOwnPropertyDescriptor(Object.prototype, 'toString')!
+    try {
+      mergeCopy(zariel, { name: 'Copy', source: 'X', _copy: { name: 'Zariel', source: 'MTF', _mod: mod } } as unknown as FiveEToolsRecord)
+      expect(({} as { polluted?: string }).polluted).toBeUndefined()
+      expect(Object.hasOwn(Object.prototype, 'toString')).toBe(true)
+    } finally {
+      delete (Object.prototype as { polluted?: string }).polluted
+      Object.defineProperty(Object.prototype, 'toString', toString)
+    }
+  })
+
   it('applies the array modes: replaceArr, insertArr, appendArr, prependArr, removeArr, appendIfNotExistsArr', () => {
     const copy = mergeCopy(zariel, {
       name: 'Copy',

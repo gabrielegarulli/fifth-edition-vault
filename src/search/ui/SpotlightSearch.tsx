@@ -56,8 +56,11 @@ export function SpotlightSearch({ builderKinds, children }: { builderKinds: read
     if (input && (!active || active === input.ownerDocument.body)) input.focus({ preventScroll: true })
   }, [])
 
-  // Ctrl/Cmd+K and the "Search the vault" command (MYDND-311).
-  useSearchRequest(inputRef, () => inputRef.current?.focus({ preventScroll: true }))
+  // Ctrl/Cmd+K and the "Search the vault" command (MYDND-311), or a page's own query (MYDND-480).
+  useSearchRequest(inputRef, query => {
+    if (query) search.setQuery(query)
+    inputRef.current?.focus({ preventScroll: true })
+  })
 
   return (
     <div ref={rootRef} className={search.typed ? 'vs vs-spot vs-spot--typed' : 'vs vs-spot'}>

@@ -97,6 +97,8 @@ export {
   spendPoints,
   spendSlot,
   spendUse,
+  cannotConcentrate,
+  castWithoutConcentration,
   endsConcentration,
   toggleCondition,
   toggleEffect,

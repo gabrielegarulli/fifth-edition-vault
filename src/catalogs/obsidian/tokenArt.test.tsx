@@ -2,7 +2,10 @@ import type { App } from 'obsidian'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { parse } from 'yaml'
 
+import { pickVaultImage } from '../../characters/host'
 import { ATLAS_ONE_TOKEN, obsidianTokenArt } from './tokenArt'
+
+vi.mock('../../characters/host', async original => ({ ...(await original<object>()), pickVaultImage: vi.fn() }))
 
 /**
  * "Import to Atlas" right after a write (MYDND-442). Obsidian indexes a note a
@@ -87,5 +90,45 @@ describe('Import to Atlas over a note Atlas could not see the art of', () => {
     await vi.advanceTimersByTimeAsync(5_000)
     expect(await outcome).toBe(false)
     expect(tokens).toEqual([])
+  })
+})
+
+describe('art written where no folder is yet (MYDND-466)', () => {
+  it('makes each missing folder, one level at a time', async () => {
+    const picked = { path: 'art/ape.webp', extension: 'webp' }
+    const monster = { path: 'Homebrew/Beasts/ape.md', extension: 'md' }
+    const folders = new Set<string>()
+    const made: string[] = []
+    const written: string[] = []
+    let text = note('')
+    const app = {
+      vault: {
+        adapter: { exists: () => Promise.resolve(false) },
+        getFileByPath: (p: string) => [picked, monster].find(f => f.path === p) ?? null,
+        getAbstractFileByPath: () => null,
+        getFolderByPath: (p: string) => (folders.has(p) ? { path: p } : null),
+        // As on a disk that makes one level only.
+        createFolder: (p: string) => {
+          const parent = p.split('/').slice(0, -1).join('/')
+          if (parent && !folders.has(parent)) return Promise.reject(new Error(`ENOENT ${p}`))
+          folders.add(p)
+          made.push(p)
+          return Promise.resolve()
+        },
+        readBinary: () => Promise.resolve(new ArrayBuffer(1)),
+        createBinary: (p: string) => {
+          written.push(p)
+          return Promise.resolve()
+        },
+        cachedRead: () => Promise.resolve(text),
+        process: (_: unknown, transform: (t: string) => string) => Promise.resolve((text = transform(text))),
+      },
+      metadataCache: { getFileCache: () => null },
+    } as unknown as App
+    vi.mocked(pickVaultImage).mockResolvedValue(picked.path)
+
+    expect(await obsidianTokenArt(app, () => ({})).pickArt({ name: 'Ape', path: monster.path, creatureType: 'beast' }, [])).toBe(true)
+    expect(made).toEqual(['Homebrew', 'Homebrew/Beasts', 'Homebrew/Beasts/images'])
+    expect(written).toEqual(['Homebrew/Beasts/images/ape.webp'])
   })
 })

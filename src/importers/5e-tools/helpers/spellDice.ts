@@ -7,8 +7,9 @@
  * engine is another repository, so this is a copy and not an import: change
  * one, change the other.
  *
- * - the damage is the first `{@damage …}` tag in `entries`, never the first
- *   dice in the prose, which may be a duration or a heal;
+ * - the damage is the first `{@damage …}` tag in `entries` that the cast deals,
+ *   not a rider, a heal or later damage (`castDamage`, MYDND-468), and never
+ *   the first dice in the prose, which may be a duration;
  * - a heal has no `{@damage}`, a `{@dice …}` and the words "regain(s) … hit
  *   points"; it adds the spellcasting modifier when the prose says so;
  * - upcasting is `{@scaledamage base|ranks|step}` (or `{@scaledice …}`) in
@@ -104,13 +105,80 @@ export function upcastEvery(ranks: string, sentence: string): number {
 
 const TYPE = '(?:acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder)'
 /** `Fire`, `Radiant or Necrotic`, `cold, fire, or acid`. */
-const TYPES = `${TYPE}(?:(?:,? or |, )${TYPE})*`
-const typesIn = (text: string): string[] => [...new Set((text.match(new RegExp(`\\b${TYPE}\\b`, 'gi')) ?? []).map(t => t.toLowerCase()))]
+export const TYPES = `${TYPE}(?:(?:,? or |, )${TYPE})*`
+export const typesIn = (text: string): string[] => [...new Set((text.match(new RegExp(`\\b${TYPE}\\b`, 'gi')) ?? []).map(t => t.toLowerCase()))]
 
-/** The types the first `{@damage}` is said to be, in the text's order. */
-function firstTypes(text: string): string[] {
-  const m = new RegExp(`\\{@damage [^}]+\\}(?: (${TYPES})\\b)?`, 'i').exec(text)
-  return m?.[1] ? typesIn(m[1]) : []
+/** Damage that comes after the cast: "at the start of each of its turns". */
+const LATER = /\bat the (?:start|end) of\b/i
+
+/** Dice one side of the save takes: "On a failed save, the target takes ". */
+const SAVE_SIDE = /\bon a (successful|failed) save, (?:it|the (?:target|creature)) (?:instead )?takes $/i
+
+/** The damage a spell deals: its dice, the types beside them, and where its tag starts. */
+interface CastDamage {
+  dice: string
+  types: string[]
+  at: number
+}
+
+/**
+ * The damage a cast deals, or null when the spell deals none. It is the first
+ * `{@damage}` tag, but for three things a first tag can be instead (MYDND-468):
+ *
+ * - **hit points**: Weave Entanglement's "regains {@damage 2d10} hit points" and
+ *   Mechamagic's temporary ones are no damage at all;
+ * - **later damage**, where other damage lands on the cast: Elemental
+ *   Exhalation's fire burns "at the end of its next turn", before the cone's own
+ *   dice are named. Alone, later damage is still the spell's (Bloodletter);
+ * - **a rider after the spell's own dice**, which the book tagged `{@dice}`: Ice
+ *   Claw Prison's "takes {@dice 3d8} slashing or cold damage", Earth Worm's
+ *   "damage equal to {@dice 3d8}", Dark Sacrament's "plus {@dice 4d8}. You deal
+ *   Necrotic damage equal to the roll's total". Only those wordings: other
+ *   `{@dice}` are durations, reductions and growth.
+ *
+ * With no `{@damage}` at all, `{@dice}` are the spell's only where a creature
+ * *takes* them: Accursed Act's "takes Psychic damage equal to {@dice 1d8}", not
+ * Terraconstruct's "you can deal Bludgeoning damage equal to {@dice 1d10}", which
+ * is what its caster's Unarmed Strikes deal later (MYDND-490).
+ *
+ * Where a success is named first and a failure takes its own dice, the failure's
+ * are the spell's: ten curses deal 2d10 on a success and 4d10 on a failure, say
+ * (MYDND-478). The plugin reads the success's from the prose.
+ */
+function castDamage(text: string): CastDamage | null {
+  const found: Array<CastDamage & { later: boolean; side: string | undefined; taken: boolean }> = []
+  let tagged = false
+  for (const m of text.matchAll(/\{@(damage|dice) ([^}|]+)[^}]*\}/g)) {
+    const before = text.slice(0, m.index)
+    const after = text.slice(m.index + m[0].length)
+    const beside = new RegExp(`^ (${TYPES})\\b`, 'i').exec(after)?.[1]
+    const ahead = new RegExp(`\\b(${TYPES}) damage equal to $`, 'i').exec(before)?.[1]
+    const total = new RegExp(`^\\. You deal (${TYPE}) damage equal to\\b`, 'i').exec(after)?.[1]
+    const taken =
+      (/\btakes? $/i.test(before) && new RegExp(`^ (?:${TYPES} )?damage\\b`, 'i').test(after)) ||
+      new RegExp(`\\btakes? (?:${TYPES} )?damage equal to $`, 'i').test(before)
+    if (m[1] === 'damage') {
+      if (/^ (?:\{@variantrule )?(?:temporary )?hit points\b/i.test(after)) continue
+      tagged = true
+    } else if (!taken && !total && !/\bdamage equal to $/i.test(before)) {
+      continue
+    }
+    found.push({
+      dice: normaliseDice(m[2]),
+      types: typesIn(beside ?? ahead ?? total ?? ''),
+      at: m.index,
+      // "1d8 necrotic damage, and at the start of each of its turns, it takes 1d4":
+      // the turn is the next dice's (Bolt of Decay, MYDND-491).
+      later: LATER.test(/^(?:(?!, and at the (?:start|end) of)[^{.])*/.exec(after)?.[0] ?? ''),
+      side: SAVE_SIDE.exec(before)?.[1].toLowerCase(),
+      taken,
+    })
+  }
+  const dealt = tagged ? found : found.filter(d => d.taken)
+  if (dealt.length === 0) return null
+  const first = dealt.find(d => !d.later) ?? dealt[0]
+  const failed = first.side === 'successful' ? dealt.find(d => d.side === 'failed' && !d.later) : undefined
+  return failed ?? first
 }
 
 /**
@@ -119,13 +187,11 @@ function firstTypes(text: string): string[] {
  * dice, and of another type: Acid Arrow's second dice are more Acid, at
  * the end of the target's next turn.
  */
-function secondDamage(text: string): { dice: string; types: string[] } | null {
-  const first = text.indexOf('{@damage ')
-  if (first < 0) return null
+function secondDamage(text: string, at: number): { dice: string; types: string[] } | null {
   const m = new RegExp(
-    `^\\{@damage [^}]+\\} (${TYPES})(?: damage)?,? (?:and|plus|as well as) \\{@damage ([^}|]+)[^}]*\\} (${TYPES}) damage(?! (?:at|when) )`,
+    `^\\{@(?:damage|dice) [^}]+\\} (${TYPES})(?: damage)?,? (?:and|plus|as well as) \\{@damage ([^}|]+)[^}]*\\} (${TYPES}) damage(?! (?:at|when) )`,
     'i',
-  ).exec(text.slice(first))
+  ).exec(text.slice(at))
   if (!m) return null
   const types = typesIn(m[3])
   return typesIn(m[1]).some(t => types.includes(t)) ? null : { dice: normaliseDice(m[2]), types }
@@ -147,10 +213,12 @@ function growthOfTwo(
   if (!m) return null
   const named = typesIn(m[1])
   const choice = /\bor\b[^.]*\bchoice\b|\bchoice of\b/i.test(m[1])
-  const raisesSecond = !choice && named.some(t => second.includes(t))
+  // Soul Rend: "Both damage types each increase by 1d6".
+  const both = /\bboth damage types\b/i.test(m[1])
+  const raisesSecond = !choice && (both || named.some(t => second.includes(t)))
   return {
     step: normaliseDice(m[2]),
-    first: !raisesSecond || named.some(t => first.includes(t)),
+    first: !raisesSecond || both || named.some(t => first.includes(t)),
     second: raisesSecond,
     sentence: sentenceAt(higher, m.index + m[0].length),
   }
@@ -158,15 +226,7 @@ function growthOfTwo(
 
 /** `{@damage 1d8}`, `{@dice 1d8}`, or the bare `1d8` one book writes. */
 const PLAIN = '(?:\\{@(?:damage|dice) )?(\\d+d\\d+)\\}?'
-/** Damage that comes after the cast: "at the start of each of its turns". */
-const LATER = /\bat the (?:start|end) of\b/i
 const dieOf = (dice: string): string | undefined => /^\d*d(\d+)/.exec(dice)?.[1]
-
-/** Whether the first `{@damage}` lands later while other damage lands now: Elemental Exhalation's burning. */
-function firstIsLater(text: string): boolean {
-  const after = [...text.matchAll(/\{@damage [^}]+\}([^{.]*)/g)].map(m => m[1])
-  return after.length > 1 && LATER.test(after[0])
-}
 
 /**
  * What a higher slot adds to a spell's one roll where the text has no scaling
@@ -177,7 +237,7 @@ function firstIsLater(text: string): boolean {
  * - it is for each slot level, so not Shadow Blade's "increases to 3d8";
  * - it raises damage, or healing for a heal;
  * - a type it names is the held dice's: Hardlight Blaster adds Lightning to Force;
- * - the die is the same size: Dark Sacrament's d8s are not the d4 it holds;
+ * - the die is the same size;
  * - it does not say it raises later damage, as Corrupting Ichor does.
  */
 function growthInProse(higher: string, held: string, heal: boolean, types: readonly string[]): { step: string; sentence: string } | null {
@@ -207,7 +267,8 @@ function growthInProse(higher: string, held: string, heal: boolean, types: reado
  * Bludgeoning (MYDND-441).
  */
 export function inDiceOrder(types: readonly string[], entries: unknown): string[] {
-  const lead = firstTypes(JSON.stringify(entries ?? [])).filter(t => types.includes(t))
+  const named = castDamage(JSON.stringify(entries ?? []))?.types ?? []
+  const lead = types.length > 0 ? named : []
   return [...lead, ...types.filter(t => !lead.includes(t))]
 }
 
@@ -239,10 +300,10 @@ export function spellDice(record: Record<string, unknown>): SpellDice {
   const higher = JSON.stringify(record.entriesHigherLevel ?? [])
   const out: SpellDice = {}
 
-  const damage = firstTag(text, 'damage')
+  const damage = castDamage(text)
   const scale = scaleTag(higher)
   if (damage) {
-    out.damage_dice = damage
+    out.damage_dice = damage.dice
   } else if (/regains? (?:a number of )?(?:\{@variantrule )?hit points/i.test(text)) {
     const heal = scale?.bases[0] ?? firstTag(text, 'dice')
     if (heal) {
@@ -252,12 +313,12 @@ export function spellDice(record: Record<string, unknown>): SpellDice {
   }
 
   const rolled = out.damage_dice ?? out.heal_dice
-  const second = secondDamage(text)
+  const second = damage && secondDamage(text, damage.at)
   if (rolled) {
     // A tag whose bases are some other roll says which dice grow: not these.
     let growth: { step: string; sentence: string } | null = null
     if (scale) growth = scale.bases.includes(rolled) ? scale : null
-    else if (!second && !firstIsLater(text)) growth = growthInProse(higher, rolled, !damage, firstTypes(text))
+    else if (!second) growth = growthInProse(higher, rolled, !damage, damage?.types ?? [])
     if (growth) {
       out.upcast_dice = growth.step
       const every = upcastEvery(scale?.ranks ?? '', growth.sentence)
@@ -268,7 +329,7 @@ export function spellDice(record: Record<string, unknown>): SpellDice {
   if (second) {
     out.extra_damage_dice = second.dice
     out.extra_damage_types = second.types
-    const growth = growthOfTwo(higher, firstTypes(text), second.types)
+    const growth = growthOfTwo(higher, damage.types, second.types)
     if (growth) {
       if (growth.first) out.upcast_dice = growth.step
       else delete out.upcast_dice

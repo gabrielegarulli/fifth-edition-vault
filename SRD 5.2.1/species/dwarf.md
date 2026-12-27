@@ -12,7 +12,7 @@ tags:
   - srd-5-2-1
 aliases:
   - Dwarf
-export_hash: sha256-49f9a4c38400
+export_hash: sha256-f4c15dd7a764
 ---
 
 # Dwarf
@@ -37,6 +37,9 @@ traits:
   - key: dwarven_resilience
     name: Dwarven Resilience
     text: You have Resistance to Poison damage. You also have Advantage on saving throws you make to avoid or end the Poisoned condition.
+    effects:
+      - type: resistance
+        value: poison
   - key: dwarven_toughness
     name: Dwarven Toughness
     text: Your Hit Point maximum increases by 1, and it increases by 1 again whenever you gain a level.

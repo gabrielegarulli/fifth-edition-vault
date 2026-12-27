@@ -4,7 +4,7 @@ import { type App, ItemView, Notice, normalizePath, TFile } from 'obsidian'
 
 import { pickVaultImage } from '../../characters/host'
 import { statblockArt } from '../../compendium'
-import { ObsidianStateVault } from '../../platform/host'
+import { createFolderOnDisk, ObsidianStateVault } from '../../platform/host'
 import {
   artPath,
   type ArtTarget,
@@ -317,7 +317,7 @@ async function toWebp(blob: Blob): Promise<ArrayBuffer> {
   }
 }
 
-/** Write bytes to `path`, its folder made first; over the file that is there, if one is. */
+/** Write bytes to `path`, its missing folders made first, one level at a time; over the file that is there, if one is. */
 async function writeBinary(app: App, path: string, data: ArrayBuffer): Promise<void> {
   const target = normalizePath(path)
   const existing = app.vault.getAbstractFileByPath(target)
@@ -326,8 +326,8 @@ async function writeBinary(app: App, path: string, data: ArrayBuffer): Promise<v
     return
   }
   if (existing) throw new Error(`${target} is a folder.`)
-  const folder = target.slice(0, target.lastIndexOf('/'))
-  if (folder && !app.vault.getFolderByPath(folder)) await app.vault.createFolder(folder)
+  const folders = target.split('/').slice(0, -1)
+  for (let i = 1; i <= folders.length; i += 1) await createFolderOnDisk(app, folders.slice(0, i).join('/'))
   await app.vault.createBinary(target, data)
 }
 

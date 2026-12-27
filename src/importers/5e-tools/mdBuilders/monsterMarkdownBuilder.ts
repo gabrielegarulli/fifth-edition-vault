@@ -1,6 +1,7 @@
 /**
  * Builds the exact frontmatter and statblock fence used by monster import notes.
  */
+import type { Edition } from '../helpers/edition'
 import { buildFrontmatter, renderEntityNote, toYaml } from './baseMarkdownBuilder'
 import type { MonsterEntry } from '../helpers/monsterHelpers'
 
@@ -8,10 +9,12 @@ import type { MonsterEntry } from '../helpers/monsterHelpers'
 export interface MonsterMarkdownData {
   name: string
   source: string
+  edition: Edition
   cr: string
   xp: number
   xpLair?: number
   type: string
+  /** Every subtype, comma-joined: `human, wizard`. */
   subtype: string
   size: string
   ac: number | ''
@@ -28,6 +31,7 @@ export interface MonsterMarkdownData {
   hitDice: string
   initiative: string
   alignment: string
+  /** The six scores, or none when the book writes one as text (`textTraits`). */
   stats: number[]
   saves: Array<Record<string, number>>
   skills: Array<Record<string, number>>
@@ -65,6 +69,7 @@ export async function buildMonsterMarkdown(data: MonsterMarkdownData): Promise<s
   const frontmatter = buildFrontmatter({
     title: data.name,
     source: data.source,
+    edition: data.edition,
     extra: {
       statblock: 'inline',
       cr,
@@ -125,7 +130,7 @@ function statblockOf(data: MonsterMarkdownData): Record<string, unknown> {
     ...text('hit_dice', data.hitDice),
     ...text('speed', data.speedText),
     ...text('initiative', data.initiative),
-    stats: data.stats,
+    ...list('stats', data.stats),
     ...list('saves', data.saves),
     ...list('skillsaves', data.skills),
     ...text('gear', data.gear),

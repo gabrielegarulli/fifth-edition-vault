@@ -58,10 +58,14 @@ import { Icon } from '../../platform/host'
  */
 
 export interface HpPanelActions {
-  /** `critical` only matters at 0 hit points: two death-save failures, not one. */
-  damage: (amount: number, critical?: boolean) => void
-  heal: (amount: number) => void
-  setTemp: (amount: number) => void
+  /**
+   * `critical` only matters at 0 hit points: two death-save failures, not one.
+   * These three answer whether the note was written, so the panel knows whether
+   * to keep what was typed (MYDND-474).
+   */
+  damage: (amount: number, critical?: boolean) => Promise<boolean>
+  heal: (amount: number) => Promise<boolean>
+  setTemp: (amount: number) => Promise<boolean>
   shortRest: () => void
   longRest(): void
   /** `rolled` is what the die came to, Constitution included. */
@@ -97,18 +101,14 @@ export function HpPanel({
   const n = Math.max(0, Math.floor(Number(amount) || 0))
   const dying = vitals.down && !vitals.dead
 
-  const apply = (fn: (value: number) => void): void => {
-    if (n <= 0) return
-    fn(n)
-    setAmount('')
-  }
-  // The box answers the hit being typed, so it clears with the amount.
-  const applyDamage = (): void => {
-    if (n <= 0) return
-    actions.damage(n, dying && critical)
+  // Cleared once it is written, so a refused amount can be sent again
+  // (MYDND-474). The tick describes the hit being typed, so it goes with it.
+  const apply = async (fn: (value: number) => Promise<boolean>): Promise<void> => {
+    if (n <= 0 || !(await fn(n))) return
     setAmount('')
     setCritical(false)
   }
+  const applyDamage = (): void => void apply(value => actions.damage(value, dying && critical))
 
   const { current, max, temp } = vitals.hp
   const fraction = max && max > 0 ? Math.max(0, Math.min(1, current / max)) : 0
@@ -189,10 +189,10 @@ export function HpPanel({
             Critical hit
           </label>
         ) : null}
-        <button type="button" disabled={busy || n <= 0} onClick={() => apply(actions.heal)}>
+        <button type="button" disabled={busy || n <= 0} onClick={() => void apply(actions.heal)}>
           Heal
         </button>
-        <button type="button" disabled={busy || n <= 0} onClick={() => apply(actions.setTemp)}>
+        <button type="button" disabled={busy || n <= 0} onClick={() => void apply(actions.setTemp)}>
           Temp
         </button>
         <span className="flex-1" />

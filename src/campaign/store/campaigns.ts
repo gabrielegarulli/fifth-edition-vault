@@ -14,6 +14,7 @@ import {
 import {
   ARMOUR_MASTERIES_NOTE_LINE,
   bool,
+  createOnly,
   DEFAULT_CAMPAIGNS_FOLDER,
   noteName,
   parseNote,
@@ -186,22 +187,22 @@ export function createCampaigns(vault: StateVault, folder: () => string = () => 
       const slug = uniqueName(noteName(title), taken)
       const path = `${folder()}/${slug}.md`
 
-      await vault.write(path, () =>
-        serialiseNote({
-          frontmatter: {
-            title,
-            tags: ['campaign'],
-            [KEY.loadoutSystem]: false,
-            [KEY.quirkCosts]: false,
-            [KEY.armourMasteries]: false,
-            [KEY.carryingCapacity]: false,
-            [KEY.valuePercent]: CAMPAIGN_VALUE_PERCENT_DEFAULT,
-            [KEY.prices]: MAGIC_ITEM_LADDER_DEFAULT,
-            [KEY.sourcesOff]: [],
-          },
-          body: BODY(title),
-        }),
-      )
+      const note = serialiseNote({
+        frontmatter: {
+          title,
+          tags: ['campaign'],
+          [KEY.loadoutSystem]: false,
+          [KEY.quirkCosts]: false,
+          [KEY.armourMasteries]: false,
+          [KEY.carryingCapacity]: false,
+          [KEY.valuePercent]: CAMPAIGN_VALUE_PERCENT_DEFAULT,
+          [KEY.prices]: MAGIC_ITEM_LADDER_DEFAULT,
+          [KEY.sourcesOff]: [],
+        },
+        body: BODY(title),
+      })
+      // `createOnly`, as a harvest: the index can miss a note that is there.
+      await vault.write(path, createOnly(path, note))
 
       return {
         id: slug,

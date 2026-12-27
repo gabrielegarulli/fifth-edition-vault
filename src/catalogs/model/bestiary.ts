@@ -89,6 +89,12 @@ export function kindLine(row: Pick<MonsterRow, 'size' | 'creatureType'>): string
   return line || 'Creature'
 }
 
+/** `Medium humanoid (human, wizard)`, as the statblock's own line reads; `kindLine` where there is no subtype. */
+export function fullKindLine(row: Pick<MonsterRow, 'size' | 'creatureType' | 'subtypes'>): string {
+  const kind = kindLine(row)
+  return row.subtypes.length > 0 ? `${kind} (${row.subtypes.join(', ')})` : kind
+}
+
 /** `AC 13 · HP 59 · 40 ft.`, leaving out what the note does not say. Null when it says none of it. */
 export function statLine(row: Pick<MonsterRow, 'ac' | 'hp' | 'speed'>): string | null {
   const parts = [

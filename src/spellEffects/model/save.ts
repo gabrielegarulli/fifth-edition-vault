@@ -156,14 +156,16 @@ export async function judgeSave(
 
 /**
  * What the save leaves of the damage rolled. Evasion counts only where a
- * success would take half: nothing then, and half on a failure.
+ * success would take half: nothing then, and half on a failure. A spell may
+ * deal its damage on a success alone (`damage: 'success'`, MYDND-445).
  */
 export function takenAfterSave(
   rolled: number,
   saved: boolean,
   target: TargetSave,
-  { save, halfOnSave }: Pick<SpellArea, 'save' | 'halfOnSave'>,
+  { save, halfOnSave, damage }: Pick<SpellArea, 'save' | 'halfOnSave'> & { damage?: 'always' | 'success' },
 ): { taken: number; evaded: boolean } {
+  if (damage === 'success') return { taken: saved ? rolled : 0, evaded: false }
   const half = Math.floor(rolled / 2)
   if (target.evades === true && save === 'DEX' && halfOnSave) return { taken: saved ? 0 : half, evaded: true }
   return { taken: !saved ? rolled : halfOnSave ? half : 0, evaded: false }
@@ -220,8 +222,8 @@ export interface AreaCastResult {
  * A target a condition fails outright (`target.fails`, MYDND-403) is not rolled
  * for, and fails whether or not its modifier or the DC can be read.
  *
- * A smite's damage does not wait on the save (`damage: 'always'`): it lands
- * first, also on a target whose save cannot be read, and the save decides only
+ * A smite's damage does not wait on the save (`damage: 'always'`), nor does one
+ * that is the same on a success: it lands first, also on a target whose save cannot be read, and the save decides only
  * the rest. With no save at all, damage and conditions both simply land.
  *
  * Two kinds of damage (Flame Strike, MYDND-441) are two rolls and one strike:
@@ -246,7 +248,7 @@ export async function resolveAreaCast({
   inflict,
 }: {
   spell: string
-  area: Pick<SpellArea, 'save' | 'halfOnSave'> & { damage?: 'always'; saveUpTo?: number; unsaved?: true }
+  area: Pick<SpellArea, 'save' | 'halfOnSave'> & { damage?: 'always' | 'success'; saveUpTo?: number; unsaved?: true }
   dc: number | null
   /** What it rolls; `extra` is a second kind that lands with it. */
   damage: { formula: string; type: string | null; extra?: { formula: string; type: string | null } } | null

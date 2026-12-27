@@ -5,7 +5,7 @@ edition: SRD 5.2.1
 level: 1
 school: Conjuration
 casting_time: 1 action
-range: touch
+range: self
 components: V, S, M (a sprig of mistletoe)
 duration: 24 hour
 concentration: false
@@ -20,14 +20,14 @@ tags:
   - srd-5-2-1
 aliases:
   - Goodberry
-export_hash: sha256-63ba940a829d
+export_hash: sha256-41f8908e8457
 ---
 
 # Goodberry
 *Level 1 Conjuration (Druid, Ranger) | Source: SRD 5.2.1*
 
 - **Casting Time:** 1 action
-- **Range:** touch
+- **Range:** self
 - **Components:** V, S, M (a sprig of mistletoe)
 - **Duration:** 24 hour
 - **Classes:** [[classes/druid|Druid]], [[classes/ranger|Ranger]]

@@ -20,7 +20,7 @@ tags:
   - srd-5-2-1
 aliases:
   - Priest
-export_hash: sha256-109a8c6af169
+export_hash: sha256-8017a7707ad1
 ---
 
 ```statblock
@@ -54,7 +54,7 @@ actions:
   - name: "Radiant Flame"
     desc: "*Ranged Attack Roll:* +5, range 60 ft. *Hit:* 11 (2d10) Radiant damage."
   - name: "Spellcasting"
-    desc: "The priest casts one of the following spells, using Wisdom as the spellcasting ability:\n- **At Will:** [[Light]], [[Thaumaturgy]]\n- **1/Day:** [[Spirit Guardians]]"
+    desc: "The priest casts one of the following spells, using Wisdom as the spellcasting ability (spell save DC 13):\n- **At Will:** [[Light]], [[Thaumaturgy]]\n- **1/Day:** [[Spirit Guardians]]"
 bonus_actions:
   - name: "Divine Aid (3/Day)"
     desc: "The priest casts [[Bless]], [[Dispel Magic]], [[Healing Word]], or [[Lesser Restoration]], using the same spellcasting ability as Spellcasting."

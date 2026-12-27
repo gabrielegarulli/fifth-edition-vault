@@ -346,16 +346,17 @@ const DESCRIBERS = {
   condition_immunity: e => (e.value ? `Immunity to the ${titled(e.value)} condition` : null),
 
   speed(e, ctx) {
+    const worn = e.requires === 'no_medium_or_heavy_armor' ? ' out of Medium or Heavy armor' : ''
     // "a Climb Speed equal to your Speed" — Roving, Second-Story Work (MYDND-265).
     if (/** @type {{ equalsWalk?: unknown }} */ (e).equalsWalk && e.mode && e.mode !== 'walk') {
-      return `${titled(e.mode)} Speed equal to your Speed`
+      return `${titled(e.mode)} Speed equal to your Speed${worn}`
     }
     const amount = amountText(e.amount ?? 0, ctx)
     if (amount === null) return null
     const mode = e.mode && e.mode !== 'walk' ? `${titled(e.mode)} Speed` : 'Speed'
     // `add` is the whole meaning of "your Speed increases by 10 feet"; without
     // it the effect sets a floor instead.
-    return e.add ? `${mode} +${amount} feet` : `${mode} ${amount} feet`
+    return e.add ? `${mode} +${amount} feet${worn}` : `${mode} ${amount} feet${worn}`
   },
   // `extends` (MYDND-286) is the second clause of "You gain Darkvision with a
   // range of 60 feet. If you already have Darkvision, its range increases by 60

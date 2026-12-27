@@ -6,6 +6,7 @@
  * `featMarkdownBuilder`, keeping the public mapper easy to reuse for imports
  * and tests.
  */
+import { editionOf } from '../helpers/edition'
 import type { FiveEToolsRecord, MappedNote } from '../types'
 import { buildFeatMarkdown } from '../mdBuilders/featMarkdownBuilder'
 import {
@@ -38,6 +39,7 @@ export async function mapFeat(record: FiveEToolsRecord): Promise<MappedNote> {
     markdown: await buildFeatMarkdown({
       name: record.name,
       source,
+      edition: editionOf(record),
       kind,
       prerequisite,
       benefits,

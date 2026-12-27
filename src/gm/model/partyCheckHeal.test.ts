@@ -200,6 +200,7 @@ describe('slots by level, and temporary HP that do not stack (MYDND-404)', () =>
 
 describe('the with-healing verdict', () => {
   const troll = monsterFromFence(TROLL)
+  if (!troll) throw new Error('the troll has no hit points to rate')
 
   it('is the plain verdict for a party with nothing to heal with', () => {
     const plain = [pcFromSheet(sheet({ name: 'A', attacks: [LONGSWORD] as Sheet['attacks'] })), pcFromSheet(sheet({ name: 'B', attacks: [LONGSWORD] as Sheet['attacks'] }))]

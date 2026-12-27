@@ -139,12 +139,19 @@ describe('sections', () => {
     const fence = await statblock({ legendary: [action('Pounce')], legendaryActions: 2, legendaryHeader: ['While masked, it can take up to two.'] })
     expect(fence.legendary_description).toBe('<span class="legendary-uses">Legendary Action Uses: 2. While masked, it can take up to two.</span>')
   })
+
+  it('says the uses once when that introduction opens with them (MYDND-470)', async () => {
+    const legendaryHeader = ['Legendary Action Uses: 3 (4 in Lair). The probe can expend a use.']
+    const fence = await statblock({ legendary: [action('Pounce')], legendaryActions: 3, legendaryActionsLair: 4, legendaryHeader })
+    expect(fence.legendary_description).toBe('<span class="legendary-uses">Legendary Action Uses: 3 (4 in Lair). The probe can expend a use.</span>')
+  })
 })
 
 describe('alignment', () => {
   it.each([
     [['L', 'E'], 'Lawful Evil'],
     [['U'], 'Unaligned'],
+    [['A'], 'Any Alignment'],
     [['C', 'G', 'NY', 'E'], 'Any Chaotic Alignment'],
     [['L', 'NX', 'C', 'E'], 'Any Evil Alignment'],
     [['L', 'NX', 'C', 'NY', 'E'], 'Any Non-Good Alignment'],

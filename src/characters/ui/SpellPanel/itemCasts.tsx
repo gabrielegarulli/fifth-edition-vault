@@ -1,8 +1,9 @@
 import { Notice } from 'obsidian'
 
 import { useSpellIndex } from '../../../compendium/host'
-import { castSpell, type CastCost, type SheetItemCast, spellRoll } from '../../../characterModel'
+import { castSpell, castWithoutConcentration, type CastCost, type SheetItemCast, spellRoll } from '../../../characterModel'
 import { CastButton, type CastOption } from '../../../spellEffects/host'
+import { noticeNoConcentration } from '../concentrationNotice'
 import { useCharacters } from '../context'
 
 import type { SpellPanelProps } from './types'
@@ -62,10 +63,16 @@ export function ItemCasts({ casts, vitals, actions, busy, sheet, notePath }: { c
                   if (cost.concentration) actions.cast(cost)
                   return
                 }
+                const held = { refused: false }
                 void store
-                  .spendItem(notePath, c.itemId, { charges: c.charges, max: c.maxCharges }, v => castSpell(v, cost))
+                  .spendItem(notePath, c.itemId, { charges: c.charges, max: c.maxCharges }, (v, s) => {
+                    const max = s?.hp?.max ?? null
+                    held.refused = castWithoutConcentration(v, cost, max)
+                    return castSpell(v, cost, max)
+                  })
                   .then(paid => {
                     if (!paid) new Notice(`${c.item} has not enough charges left for ${c.name}.`)
+                    else if (held.refused) noticeNoConcentration(c.name)
                   })
                   .catch(err => new Notice(reported('SPXB57', `Could not cast ${c.name}: ${reasonOf(err)}`, err)))
               }

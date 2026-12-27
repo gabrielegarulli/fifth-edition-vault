@@ -6,6 +6,7 @@ import { Notice } from 'obsidian'
 
 import { useCompendium } from '../../../compendium/host'
 import { useCharacters } from '../context'
+import { noticeNoConcentration } from '../concentrationNotice'
 import { resolveFeatEffects, type FeatEffects } from '../../../compendium'
 import {
   projectVitals,
@@ -13,6 +14,7 @@ import {
   shortRestPlan,
   addXp,
   castSpell,
+  castWithoutConcentration,
   clearDefense,
   emptyVitals,
   endConcentration,
@@ -223,32 +225,35 @@ export function useVitals(notePath: string | null, sheet: Sheet | null, generati
   // re-runs on every write, and clearing there would close an open prompt.
   useEffect(() => clearEffects, [clearEffects, notePath])
 
-  const mutate = useCallback(
-    (transform: (v: Vitals, s: Sheet | null) => Vitals) => {
-      if (!notePath || busy || error) return
+  /** One write. Answers whether it landed, for a box that keeps its text until then (MYDND-474). */
+  const write = useCallback(
+    async (transform: (v: Vitals, s: Sheet | null) => Vitals): Promise<boolean> => {
+      if (!notePath || busy || error) return false
       setBusy(true)
-      void (async () => {
-        try {
-          await store.mutate(notePath, transform)
-        } catch (err) {
-          // Surfaced, never swallowed: `parseNote` throws on frontmatter it
-          // refuses to overwrite, and that is exactly the case a GM must see
-          // rather than have silently skipped.
-          new Notice(reported('9BS3F3', `Could not update ${notePath}: ${reasonOf(err)}`, err))
-        } finally {
-          setBusy(false)
-        }
-      })()
+      try {
+        await store.mutate(notePath, transform)
+        return true
+      } catch (err) {
+        // Surfaced, never swallowed: `parseNote` throws on frontmatter it
+        // refuses to overwrite, and that is exactly the case a GM must see
+        // rather than have silently skipped.
+        new Notice(reported('9BS3F3', `Could not update ${notePath}: ${reasonOf(err)}`, err))
+        return false
+      } finally {
+        setBusy(false)
+      }
     },
     [notePath, busy, error, store],
   )
+  /** The same write, for a control with nothing typed to keep. */
+  const mutate = useCallback((transform: (v: Vitals, s: Sheet | null) => Vitals): void => void write(transform), [write])
 
   const actions = useMemo(
     () => ({
       damage: (amount: number, critical = false) =>
-        mutate((v, s) => takeDamage(v, s?.hp?.max ?? null, amount, { critical })),
-      heal: (amount: number) => mutate((v, s) => healVitals(v, s?.hp?.max ?? null, amount)),
-      setTemp: (amount: number) => mutate(v => setTempVitals(v, amount)),
+        write((v, s) => takeDamage(v, s?.hp?.max ?? null, amount, { critical })),
+      heal: (amount: number) => write((v, s) => healVitals(v, s?.hp?.max ?? null, amount)),
+      setTemp: (amount: number) => write(v => setTempVitals(v, amount)),
       // The sheet decides what comes back — a pact-only caster's slots, a
       // short-rest free cast — so the plan is worked out inside the write,
       // against the sheet in the same file.
@@ -281,7 +286,15 @@ export function useVitals(notePath: string | null, sheet: Sheet | null, generati
         // changes nothing in `vault-vitals` — skip the write so casting
         // Eldritch Blast or Fire Bolt triggers zero disk I/O and zero vault churn.
         if (!cost.slot && !cost.use && !cost.concentration?.trim()) return
-        mutate(v => castSpell(v, cost))
+        // Judged inside the write, against the conditions in the note as it is then.
+        const cast = { unheld: false }
+        void write((v, s) => {
+          const max = s?.hp?.max ?? null
+          cast.unheld = castWithoutConcentration(v, cost, max)
+          return castSpell(v, cost, max)
+        }).then(paid => {
+          if (paid && cast.unheld) noticeNoConcentration(cost.concentration ?? '')
+        })
       },
       endConcentration: () => mutate(v => endConcentration(v)),
       spendPoints: (key: string, amount: number, max: number) => mutate(v => spendPoints(v, key, amount, max)),
@@ -294,7 +307,7 @@ export function useVitals(notePath: string | null, sheet: Sheet | null, generati
       hurtFamiliar: (featureId: string, delta: number, max: number) =>
         mutate(v => hurtFamiliar(v, featureId, delta, max)),
     }),
-    [mutate],
+    [mutate, write],
   )
 
   return {

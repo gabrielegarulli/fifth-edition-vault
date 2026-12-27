@@ -4,6 +4,7 @@
  * Parsing is delegated to `gearHelpers` and rendering to
  * `gearMarkdownBuilder`, keeping this mapper reusable and testable.
  */
+import { editionOf } from '../../helpers/edition'
 import type { FiveEToolsRecord, MappedNote } from '../../types'
 import { buildGearMarkdown } from '../../mdBuilders/items/gearMarkdownBuilder'
 import {
@@ -28,6 +29,7 @@ export async function mapGear(record: FiveEToolsRecord): Promise<MappedNote> {
   const data: GearMarkdownData = {
     name: typeof record.name === 'string' ? record.name : 'Unnamed Gear',
     source: sourceForGear(record),
+    edition: editionOf(record),
     itemType: gearTypeName(record.type),
     costCp: gearCostCopper(record),
     weight: gearWeight(record),

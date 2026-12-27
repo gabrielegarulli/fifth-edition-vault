@@ -3,10 +3,11 @@
  *
  * No helper in this module performs I/O.
  */
+import type { Edition } from './edition'
 import type { FenceFeature } from '../../../compendium'
 import type { FiveEToolsRecord } from '../types'
 import { firstNumber, isUnknownArray, normalizeCasterProgression, stringValue } from './mapperHelpers'
-import { cleanSubclassTags, ordinal, renderSubclassEntries } from './subclassHelpers'
+import { cleanSubclassTags, ordinal, renderRecordTags, renderSubclassEntries } from './subclassHelpers'
 
 export interface ClassFeatureRef {
   name: string
@@ -32,6 +33,7 @@ export interface ClassProgressionTable {
 export interface ClassMarkdownData {
   name: string
   source: string
+  edition: Edition
   hitDie: number
   primaryAbility: string | null
   savingThrows: string[]
@@ -317,8 +319,10 @@ function buildMulticlassProficiencies(multiclassing: unknown): Record<string, un
 
 /**
  * Extracts structured `vault-class` fence `data` fields from a 5etools class record.
+ * Holds no `{@…}` markup.
  */
-export function buildClassData(cls: FiveEToolsRecord): Record<string, unknown> {
+export function buildClassData(record: FiveEToolsRecord): Record<string, unknown> {
+  const cls = renderRecordTags(record)
   const data: Record<string, unknown> = {}
 
   const saves = classSavingThrows(cls).map(s => s.toLowerCase())
@@ -378,10 +382,6 @@ export function buildClassData(cls: FiveEToolsRecord): Record<string, unknown> {
     )
   }
 
-  if (Array.isArray(data.classTableGroups)) {
-    data.classTableGroups = cleanClassTableGroups(data.classTableGroups)
-  }
-
   return data
 }
 
@@ -412,18 +412,6 @@ function inferSpellcastingLevel(cls: FiveEToolsRecord): number | null {
     }
   }
   return null
-}
-
-function cleanClassTableGroups(groups: unknown[]): unknown[] {
-  return groups.map(group => {
-    if (!group || typeof group !== 'object') return group
-    const g = group as Record<string, unknown>
-    if (!Array.isArray(g.colLabels)) return g
-    return {
-      ...g,
-      colLabels: g.colLabels.map(label => cleanSubclassTags(String(label ?? ''), false)),
-    }
-  })
 }
 
 /**

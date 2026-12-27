@@ -416,7 +416,9 @@ export function calcVaultMaxHp(classes, conMod, bonusPerLevel = 0) {
     // Every class has a hit die: the `every` above returned null otherwise.
     const hitDie = /** @type {number} */ (cls.hit_die)
     for (let i = 0; i < (cls.level ?? 0); i++) {
-      total += (firstLevel ? hitDie : Math.floor(hitDie / 2) + 1) + conMod + bonusPerLevel
+      // At least 1 a level, whatever Constitution takes off (MYDND-466); a
+      // bonus such as Tough's is on top of that, not inside the minimum.
+      total += Math.max(1, (firstLevel ? hitDie : Math.floor(hitDie / 2) + 1) + conMod) + bonusPerLevel
       firstLevel = false
     }
   }
@@ -505,7 +507,7 @@ export function vaultHp(char, effects = []) {
  */
 export function calcMaxHp(hitDie, level, conMod) {
   if (!hitDie || !level) return null
-  return hitDie + conMod + (level - 1) * (Math.floor(hitDie / 2) + 1 + conMod)
+  return Math.max(1, hitDie + conMod) + (level - 1) * Math.max(1, Math.floor(hitDie / 2) + 1 + conMod)
 }
 
 /**

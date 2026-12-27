@@ -185,3 +185,30 @@ describe("What's new on start", () => {
     expect(versions[0]).toBe(previous)
   })
 })
+
+describe('turning the plugin off (MYDND-466)', () => {
+  function registered() {
+    const made = setup()
+    const offs: (() => unknown)[] = []
+    made.plugin.app.workspace.onLayoutReady = () => {}
+    made.plugin.register = cb => void offs.push(cb as () => unknown)
+    made.updates.register()
+    return { ...made, unload: () => offs.forEach(off => off()) }
+  }
+
+  it('takes the notice down, without counting it as acted on', async () => {
+    const { updates, storage, unload } = registered()
+    await updates.check()
+    unload()
+    expect(Notice.made[0].hidden).toBe(true)
+    expect(storage.get(KEY)).toBeUndefined()
+  })
+
+  it('shows none for a check still waiting for its answer', async () => {
+    const { updates, unload } = registered()
+    const waiting = updates.check()
+    unload()
+    await waiting
+    expect(Notice.made).toEqual([])
+  })
+})

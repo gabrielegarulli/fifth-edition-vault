@@ -23,14 +23,15 @@ import { NoteProblems } from '../../choices/host'
 export function ItemCatalogDetail({ item, onClose }: { item: ItemRow; onClose: () => void }) {
   const app = useObsidian()
   const compendium = useCompendium()
-  const { entries } = useRoster()
+  const { entries, error: rosterError } = useRoster()
   const { detail, loading, error } = useDetail(compendium.items, item.id)
   const kind = kindOf(item)
   const shelf = kindShelf(kind)
   const prose = detail ? stripPreamble(detail.prose) : ''
 
+  const asksWho = kind === 'weapons' || kind === 'armor'
   const party =
-    kind === 'weapons' || kind === 'armor'
+    asksWho
       ? entries
           .filter(e => e.sheet?.proficiencies)
           .map(e => ({ name: e.name, path: e.path, can: proficiencyFor(item, e.sheet!.proficiencies) }))
@@ -78,6 +79,7 @@ export function ItemCatalogDetail({ item, onClose }: { item: ItemRow; onClose: (
           </section>
         )}
 
+        {asksWho && rosterError ? <ReadFailed error={rosterError} canvas /> : null}
         {error ? (
           <ReadFailed error={error} canvas />
         ) : loading ? (

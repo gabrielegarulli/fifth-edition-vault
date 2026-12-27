@@ -30,6 +30,7 @@ export async function buildLanguageMarkdown(data: LanguageMarkdownData): Promise
     buildFrontmatter({
       title: data.name,
       source: data.source,
+      edition: data.edition,
       extra: {
         type: 'language',
         ...(data.languageType ? { language_type: data.languageType } : {}),

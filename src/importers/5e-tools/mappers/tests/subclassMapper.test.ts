@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
 import { noteProblems } from '../../../../derive/noteProblems.js'
+import { subclassDicePool } from '../../../../derive/classTable.js'
 import { mapSubclass } from '../subclassMapper'
 import type { FiveEToolsRecord } from '../../types'
 
@@ -303,5 +304,39 @@ describe('subclassMapper', () => {
     expect(data.spellsKnownProgression).toEqual([0, 0, 3, 4, 4])
     expect(data.spellList).toBe('Wizard')
     expect(noteProblems('subclass', fence)).toEqual([])
+  })
+
+  // The Soulknife's own table: `subclassDicePool` reads the pool off it.
+  it('leaves no tag in a subclass table, and its dice pool still reads (MYDND-472)', async () => {
+    const parents = { className: 'Rogue', classSource: 'XPHB', subclassShortName: 'Soulknife', subclassSource: 'XPHB' }
+    const note = await mapSubclass(
+      {
+        name: 'Soulknife',
+        shortName: 'Soulknife',
+        source: 'XPHB',
+        className: 'Rogue',
+        classSource: 'XPHB',
+        subclassFeatures: ['Psionic Power|Rogue|XPHB|Soulknife|XPHB|3'],
+        subclassTableGroups: [{
+          colLabels: ['{@tip Die Size|Soulknife Energy Die Size}', '{@tip Number|Soulknife Energy Die Number}'],
+          rows: [[0, 0], [0, 0], ['{@dice D6}', 4]],
+        }],
+      },
+      {
+        subclassFeatures: [{
+          name: 'Psionic Power',
+          source: 'XPHB',
+          ...parents,
+          level: 3,
+          entries: ['It is represented by your Psionic Energy Dice. You regain one of them when you finish a Short Rest.'],
+        }],
+      },
+    )
+    expect(note.markdown).not.toContain('{@')
+    const fence = extractFenceYaml(note.markdown)
+    const data = fence.data as Record<string, unknown>
+    expect(data.subclassTableGroups).toEqual([{ colLabels: ['Die Size', 'Number'], rows: [[0, 0], [0, 0], ['D6', 4]] }])
+    const features = fence.features as Array<{ name: string; description: string }>
+    expect(subclassDicePool(data, features, 3)).toMatchObject({ name: 'Psionic Energy Dice', uses: 4, die: 6, shortRestRegain: 1 })
   })
 })

@@ -142,7 +142,9 @@ export function BackgroundStep({
   const pick = (row: BackgroundRow | null) => {
     setDraft(d => {
       const next = { ...withBackgroundSelected(d, row, eligible(row)), backgroundTools: [] }
-      return row?.id === d.background?.id ? next : withBackgroundEquipmentOption(next, null)
+      // The replacements answer the old background's doubled tools, by position:
+      // kept, they would answer the new one's questions unasked.
+      return row?.id === d.background?.id ? next : withBackgroundEquipmentOption({ ...next, toolReplacements: [] }, null)
     })
     // The background names its origin feat; it is preselected, and the
     // picker stays free because the 2024 rules let a table swap it.

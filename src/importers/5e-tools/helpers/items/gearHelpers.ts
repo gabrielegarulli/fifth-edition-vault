@@ -4,6 +4,7 @@
  * These helpers intentionally avoid Obsidian and vault dependencies so gear
  * mapping remains deterministic and directly unit-testable.
  */
+import type { Edition } from '../edition'
 import {
   itemCostCopper,
   itemEntriesText,
@@ -24,6 +25,7 @@ export interface GearMarkdownData {
   name: string
   /** Canonical display source. */
   source: string
+  edition: Edition
   /** Human-readable gear category. */
   itemType: string
   /** Cost in copper pieces. */

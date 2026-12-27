@@ -381,9 +381,9 @@ function BooksInPlay({
   disabled?: boolean
 }) {
   const compendium = useCompendium()
-  const classes = useCatalogRows(() => compendium.classes.list())
-  const species = useCatalogRows(() => compendium.species.list())
-  const backgrounds = useCatalogRows(() => compendium.backgrounds.list())
+  const classes = useCatalogRows(() => compendium.classes.list(), compendium.classes)
+  const species = useCatalogRows(() => compendium.species.list(), compendium.species)
+  const backgrounds = useCatalogRows(() => compendium.backgrounds.list(), compendium.backgrounds)
   const books = booksOf([...classes, ...species, ...backgrounds])
   const offSet = new Set(off)
   // One book is nothing to choose between (the SRD edition): no control.

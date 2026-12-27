@@ -26,6 +26,7 @@ export async function buildFeatMarkdown(data: FeatMarkdownData): Promise<string>
     buildFrontmatter({
       title: data.name,
       source: data.source,
+      edition: data.edition,
       extra: {
         kind: data.kind,
         ...(data.prerequisite ? { prerequisite: data.prerequisite } : {}),

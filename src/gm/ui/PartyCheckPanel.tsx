@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from 'react'
 
 import { useCompendium } from '../../compendium/host'
 import { crToString, isScalableCr, scaleStatblock, type MonsterRow, type StatblockFence } from '../../compendium'
-import { useRoster } from '../../characters/host'
+import type { RosterEntry } from '../../characterModel'
 import { checkParty, monsterFromFence, pcFromSheet, type CheckMonster, type CheckPc } from '../model/partyCheck'
 import type { ResolvedCombatantStatus } from '../model/encounterStatus'
 import type { Combatant } from '../store/encounter'
@@ -29,7 +29,9 @@ const RESOURCES: ReadonlyArray<[number, string]> = [
  * CR); a downed one is left out. The party is the characters in the encounter,
  * or the whole roster when none has been added yet, so the check works while
  * the GM is still planning the fight. A name typed in by hand has no stat
- * block and is left out, and the panel says so.
+ * block and is left out, and the panel says so. So is a monster whose block
+ * gives no hit points to rate, a kaiju's Finishing Blow or a summon's formula
+ * (MYDND-473): by name, since its damage goes uncounted too.
  *
  * `monsterRows` is the page's own `useCatalogRows` read of the bestiary, for a
  * rescaled monster's listed CR: a reader is never called in a render
@@ -37,16 +39,18 @@ const RESOURCES: ReadonlyArray<[number, string]> = [
  */
 export function PartyCheckPanel({
   combatants,
+  entries,
   monsterRows,
   statusById,
 }: {
   combatants: readonly Combatant[]
+  /** The page's own roster: a second `useRoster` here read every character twice (MYDND-465). */
+  entries: readonly RosterEntry[]
   monsterRows: readonly MonsterRow[]
   /** Live resolved status (incl. `vault-vitals` for PCs) so Party check reflects current HP/AC. */
   statusById?: ReadonlyMap<string, ResolvedCombatantStatus>
 }) {
   const { monsters } = useCompendium()
-  const { entries } = useRoster()
   const [fences, setFences] = useState<Map<string, StatblockFence | null>>(new Map())
   const [resources, setResources] = useState(1)
 
@@ -77,6 +81,7 @@ export function PartyCheckPanel({
   }, [idsKey, monsters])
 
   const foes: CheckMonster[] = []
+  const noHp: string[] = []
   let unstatted = 0
   for (const c of combatants) {
     if (c.kind === 'pc') continue
@@ -89,7 +94,9 @@ export function PartyCheckPanel({
     const listed = c.monsterId ? (monsterRows.find(row => row.id === c.monsterId)?.cr ?? null) : null
     const fence =
       c.scaledCr !== null && isScalableCr(listed) && isScalableCr(c.scaledCr) ? scaleStatblock(base, listed, c.scaledCr).fence : base
-    foes.push({ ...monsterFromFence(fence, c.hp > 0 ? c.hp : null, c.ac), name: c.name })
+    const foe = monsterFromFence(fence, c.hp > 0 ? c.hp : null, c.ac)
+    if (foe) foes.push({ ...foe, name: c.name })
+    else noHp.push(c.name)
   }
 
   const inFight = combatants.filter(c => c.kind === 'pc')
@@ -112,12 +119,21 @@ export function PartyCheckPanel({
     }
   }
 
-  if (foes.length === 0) return null
+  if (foes.length === 0 && noHp.length === 0) return null
 
   if (party.length === 0) {
     return (
       <section aria-label="Party check" className="bst-enc-check">
         <p className="bst-muted">Party check: add the party, or a character with a sheet, to rate this fight against them.</p>
+      </section>
+    )
+  }
+
+  const noHpNames = `${noHp.join(', ')} ${noHp.length === 1 ? 'has' : 'have'} no hit points the check can read`
+  if (foes.length === 0) {
+    return (
+      <section aria-label="Party check" className="bst-enc-check">
+        <p className="bst-muted">{`Party check: ${noHpNames}, so there is no fight to rate.`}</p>
       </section>
     )
   }
@@ -232,9 +248,12 @@ export function PartyCheckPanel({
         </table>
       </div>
 
-      {(r.warnings.length > 0 || unstatted > 0) && (
+      {(r.warnings.length > 0 || unstatted > 0 || noHp.length > 0) && (
         <ul className="bst-enc-check-notes">
           {unstatted > 0 && <li>{`${unstatted} combatant${unstatted === 1 ? '' : 's'} added by name ha${unstatted === 1 ? 's' : 've'} no stat block and ${unstatted === 1 ? 'is' : 'are'} left out.`}</li>}
+          {noHp.length > 0 && (
+            <li>{`${noHpNames} and ${noHp.length === 1 ? 'is' : 'are'} left out, damage included: the fight is harder than this.`}</li>
+          )}
           {r.warnings.map(w => (
             <li key={w}>{w}</li>
           ))}

@@ -14,6 +14,7 @@ import { areaEffectFor, defaultAreaLook, followsCaster, isPersistentDuration, ty
 import type { SpellConditionSpec } from '../model/condition'
 import { featIgnoresCover, spellIgnoresCover } from '../model/cover'
 import { spellPull } from '../model/push'
+import { strikeCount } from '../model/spellStrike'
 import { targetsAt } from '../model/targets'
 import { laterLine, placesNothing } from '../model/areaTiming'
 import { aimArea, readSpellCastInfo, type AreaPlacementResult } from '../obsidian/areaBridge'
@@ -25,7 +26,7 @@ import { hasOpenMap } from '../obsidian/scene'
 import { executeAimedCast } from './aimedCast'
 import { executeAreaCast, placementPrompt, type AreaAiming } from './areaCast'
 import { AreaMenuPanel, TargetMenuPanel } from './castMenus'
-import { isAimed, refusalOf, wantedPicks, type Aiming, type CastOption } from './castOptions'
+import { isAimed, mayStop, refusalOf, wantedPicks, type Aiming, type CastOption } from './castOptions'
 import { costWhenCountered, resolveCounterspell } from './counterspell'
 import { useEffectFor, useSceneEffects } from './EffectPicker'
 import { useAwaitPick } from './MapPicks'
@@ -238,8 +239,8 @@ export function CastButton({
       syncDamage: applyVitalsDamage,
     })
     if (aim.kind === 'ready') {
-      const attacks = attack ? attackCount(name, option.rank, attack.characterLevel) : null
-      const saving = attacks === null && conditionSpec?.targets ? targetsAt(conditionSpec.targets, option.rank) : 1
+      const attacks = attack ? (attackCount(name, option.rank, attack.characterLevel) ?? (conditionSpec?.attack ? strikeCount(conditionSpec.attack, option.rank, attack.characterLevel) : null)) : null
+      const saving = attacks === null && conditionSpec?.targets ? targetsAt(conditionSpec.targets, option.rank, aim.targets.length) : 1
       setAreaAiming(null)
       setAiming({
         option,
@@ -296,7 +297,8 @@ export function CastButton({
         // the player chose for the row wins over it.
         const animation = assigned[effectKey('spell', name)]?.clip ? null : procedural(option, note)
         if (!area) {
-          if (animation?.shape === 'self' && !condition) {
+          // A spell cast on yourself that attacks still asks who at (Produce Flame's row in the table).
+          if (animation?.shape === 'self' && !condition && attackCount(name, option.rank, 1) === null) {
             commit(option, () => playAura(app, character, animation))
             return
           }
@@ -416,11 +418,11 @@ export function CastButton({
    * notice that stays until the pick ends, either way.
    */
   const pickOnMap = (current: Aiming): void => {
-    const { picks, several, aim } = current
+    const { picks, aim } = current
     const total = wantedPicks(current)
     const which = total > 1 ? ` (${picks.length + 1} of ${total})` : ''
-    const mayStop = several !== null && picks.length > 0
-    const prompt = new Notice(`${name}: click the target on the map${which}. ${mayStop ? `Enter to cast at the ${picks.length} chosen, ` : ''}Esc to stop.`, 0)
+    const stoppable = mayStop(current)
+    const prompt = new Notice(`${name}: click the target on the map${which}. ${stoppable ? `Enter to cast at the ${picks.length} chosen, ` : ''}Esc to stop.`, 0)
     const stop = aim.pickOnMap(
       id => {
         prompt.hide()
@@ -435,7 +437,7 @@ export function CastButton({
         else pickOnMap(next)
       },
       () => prompt.hide(),
-      mayStop
+      stoppable
         ? () => {
             prompt.hide()
             fire(current, picks)

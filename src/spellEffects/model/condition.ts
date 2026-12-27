@@ -4,8 +4,11 @@ import { extractVitalsFromNote } from '../../characterModel'
 import { STANDARD_CONDITIONS } from '../../compendium'
 import { BOOK_SAVE_SPELLS, extractFence, fromYaml } from '../../platform'
 import type { SaveAbility } from './area'
+import { shapeIn } from './areaShape'
+import { EACH_OF_ITS_TURNS, isSecondSaves } from './areaTiming'
 import { compact } from './beam'
 import { addsToAttack, extraAgainst, type ExtraAgainst } from './smite'
+import { parseSpellStrike, type SpellStrike } from './spellStrike'
 import { parseSpellTargets, type SpellTargets } from './targets'
 
 /**
@@ -41,12 +44,21 @@ export interface SpellConditionSpec {
   /** The die its damage rolls on a target already missing hit points (Toll the Dead's d12), when the note gives one. */
   woundedDie?: number
   /**
-   * When its damage lands, where the save does not decide it (MYDND-415).
-   * `always`: whatever the save, because it is a smite's: more damage of an
-   * attack that already hit, so that attack's critical doubles it (MYDND-417).
+   * When its damage lands, where a failed save does not decide it (MYDND-415).
+   * `always`: whatever the save, because it is a smite's, or because the note
+   * deals the same on a success (MYDND-445).
+   * `success`: only on a target that saves (MYDND-445).
    * `later`: not on the cast at all (Geas, Ensnaring Strike, Phantasmal Force).
    */
-  damage?: 'always' | 'later'
+  damage?: 'always' | 'success' | 'later'
+  /** What a success takes and imposes, where the note gives it dice of its own: the spell's dice and `conditions` are then the failure's (MYDND-478). */
+  onSuccess?: { dice: string; conditions: string[] }
+  /** The spell attacks the cast makes, read from the note; `attackCount`'s table is asked first (MYDND-447, MYDND-479). */
+  attack?: SpellStrike
+  /** Its conditions land on a critical hit only (MYDND-479). */
+  onCritical?: true
+  /** Its damage is more of an attack that already hit, so that attack's critical doubles it (MYDND-417). */
+  strike?: true
   /** More dice where the target is one of these creatures (Divine Smite). */
   against?: ExtraAgainst
   /** How far a failed save pushes the target away from the caster, and whether it moves one of any size. */
@@ -62,6 +74,8 @@ export interface OnHitCondition {
   conditions: readonly string[]
   /** When present, the target makes this save on a hit before the condition lands. */
   save?: { ability: SaveAbility; dc: number | null } | null
+  /** It lands on a critical hit only (MYDND-479). */
+  onCritical?: boolean
   /** Display name for the rider in summary notices (e.g. `'Topple'`). */
   source?: string
 }
@@ -129,6 +143,11 @@ const NEGATIVE_CLAUSE = new RegExp(
     '\\bthat\\s+(?:is\\s+\\w+\\s+by\\s+or\\s+)?has\\s+the\\b',
     // Isolation: "all other creatures have the Invisible condition toward the target".
     '\\bconditions?\\s+toward\\b',
+    // What ends the spell, or what comes once the target has moved (MYDND-445):
+    // "becomes deafened, the spell's effects end", "When the creature enters a
+    // space within 5 feet of you, it falls prone".
+    `\\bbecomes?\\s+(?:\\[\\[)?(?:${CONDITION_ALT})(?:\\]\\])?,\\s+the\\s+spell\\b`,
+    '\\bwhen\\s+the\\s+(?:target|creature)\\s+enters\\b',
     // Only some of the creatures there, and nothing on the map says which: the
     // Freezing Sphere's "creatures that were swimming on the surface".
     '\\bcreatures?\\s+that\\s+(?:was|were)\\s+\\w+ing\\b',
@@ -156,34 +175,62 @@ const IMPOSITION = new RegExp(
   'gi',
 )
 
-/** Geas: "While Charmed, the creature takes 5d10 Psychic damage if it acts ...". */
-const DAMAGE_WHILE = new RegExp(
-  `\\bwhile\\s+(?:\\[\\[)?(?:${CONDITION_ALT})(?:\\]\\])?,\\s+the\\s+(?:target|creature)\\s+takes\\s+\\d+d\\d+`,
-  'i',
-)
+/** The ways a note says its damage is not the cast's. Each match ends past its dice. */
+const DAMAGE_LATER: readonly RegExp[] = [
+  // Geas: "While Charmed, the creature takes 5d10 Psychic damage if it acts ...".
+  new RegExp(`\\bwhile\\s+(?:\\[\\[)?(?:${CONDITION_ALT})(?:\\]\\])?,\\s+the\\s+(?:target|creature)\\s+takes\\s+\\d+d\\d+`, 'i'),
+  // "takes 4d6 Bludgeoning damage at the end of each of its turns" (MYDND-445).
+  EACH_OF_ITS_TURNS,
+  // "If the Charmed creature ends its turn within 5 feet of you, it takes 4d8".
+  new RegExp(`\\bif\\s+the\\s+(?:(?:\\[\\[)?(?:${CONDITION_ALT})(?:\\]\\])?\\s+)?(?:target|creature)\\s+ends\\s+its\\s+turn\\b[^.]*?\\btakes\\s+\\d+d\\d+`, 'i'),
+  // The save it repeats: "... at the end of each of its turns for the duration.
+  // On a successful save, it takes 4d10".
+  /\bat\s+the\s+end\s+of\s+each\s+of\s+its\s+turns\b[^.]*\.\s+On\s+a\s+successful\s+save,\s+(?:it|the\s+(?:target|creature))\s+takes\s+\d+d\d+/i,
+]
+
+/** "On a successful save, the creature takes the damage only": the damage of the failure. */
+const SAME_DAMAGE = /\bon\s+a\s+successful\s+save,\s+(?:it|the\s+(?:target|creature))\s+takes\s+the\s+damage\s+only\b/i
+
+/** The dice the prose deals on one side of the save, or null. */
+const diceOn = (prose: string, side: 'successful' | 'failed'): string | null =>
+  new RegExp(`\\bon\\s+a\\s+${side}\\s+save,\\s+(?:it|the\\s+(?:target|creature))\\s+(?:instead\\s+)?takes\\s+(\\d+d\\d+)`, 'i').exec(prose)?.[1] ?? null
 
 /** Banishing Smite: "If the attack reduces the target to 50 Hit Points or fewer". */
 const SAVE_UP_TO = /\breduces\s+the\s+target\s+to\s+(\d+)\s+hit\s+points\s+or\s+fewer\b/i
 
 /** A smite's damage, or nothing where the prose adds none to an attack. */
-function strikeDamage(prose: string): Pick<SpellConditionSpec, 'damage' | 'against'> {
+function strikeDamage(prose: string): Pick<SpellConditionSpec, 'damage' | 'strike' | 'against'> {
   if (!addsToAttack(prose)) return {}
   const against = extraAgainst(prose)
-  return { damage: 'always', ...(against ? { against } : {}) }
+  return { damage: 'always', strike: true, ...(against ? { against } : {}) }
 }
 
 /**
- * When the damage lands, where the save does not decide it. Dice before the
- * "while" clause are the cast's own, so those stay on the save.
+ * When the damage lands, where a failed save does not decide it. Dice before a
+ * later clause are the cast's own, so those stay on the save.
+ *
+ * A success that deals other dice than the failure is `parseSaveSides`'s to read.
  */
-function damageTiming(prose: string): Pick<SpellConditionSpec, 'damage' | 'against' | 'saveUpTo'> {
+function damageTiming(prose: string): Pick<SpellConditionSpec, 'damage' | 'strike' | 'against' | 'saveUpTo'> {
   const strike = strikeDamage(prose)
   if (strike.damage) {
     const upTo = SAVE_UP_TO.exec(prose)
     return { ...strike, ...(upTo ? { saveUpTo: Number(upTo[1]) } : {}) }
   }
-  const later = DAMAGE_WHILE.exec(prose)
-  return later && !/\b\d+d\d+\b/.test(prose.slice(0, later.index)) ? { damage: 'later' } : {}
+  const cast = /\b\d+d\d+\b/.exec(prose)
+  if (!cast) return {}
+  const isLater = DAMAGE_LATER.some(said => {
+    const later = said.exec(prose)
+    return later !== null && later.index <= cast.index
+  })
+  // A dragon's breath (MYDND-447). A second save with no shape of its own may be the same cast's, and is left alone.
+  const shape = shapeIn(prose)
+  if (isLater || (shape && isSecondSaves(prose, shape.index))) return { damage: 'later' }
+  if (SAME_DAMAGE.test(prose)) return { damage: 'always' }
+  const saved = diceOn(prose, 'successful')
+  const failed = diceOn(prose, 'failed')
+  if (saved === null) return {}
+  return failed === null ? { damage: 'success' } : saved === failed ? { damage: 'always' } : {}
 }
 
 /**
@@ -235,6 +282,8 @@ export function parseSpellConditions(note: string): SpellConditionSpec | null {
   // that follows is the one that ends it (Blinding Smite, Power Word Stun).
   let saveNamed = false
   let landsUnsaved = false
+  // Whether every condition waits for a critical hit: "On a Critical Hit, the target has the Restrained condition".
+  let onlyCritical = true
 
   for (const block of blocks) {
     let found = false
@@ -247,6 +296,7 @@ export function parseSpellConditions(note: string): SpellConditionSpec | null {
         const first = match[1].toLowerCase()
         found = true
         if (!saveNamed) landsUnsaved = true
+        if (!/\bon\s+a\s+critical\s+hit\b/i.test(sentence.slice(0, match.index))) onlyCritical = false
         if (!conditions.includes(first)) conditions.push(first)
         if (match[3]) {
           const conj = match[2].toLowerCase()
@@ -275,7 +325,7 @@ export function parseSpellConditions(note: string): SpellConditionSpec | null {
     save,
     halfOnSave: halvesOnSave(prose),
     ...offered,
-    ...(isAttack ? {} : { ...damageTiming(prose), ...savePush(prose) }),
+    ...(isAttack ? (onlyCritical ? { onCritical: true as const } : {}) : { ...damageTiming(prose), ...savePush(prose) }),
   }
 }
 
@@ -331,14 +381,75 @@ function parsePhantasm(note: string): SpellConditionSpec | null {
   return save ? { trigger: 'save', save, halfOnSave: false, conditions: [], damage: 'later' } : null
 }
 
+/** Spell attacks, and no area: what a hit deals is the roll's, and the rest is the GM's (MYDND-447). */
+function parseStruck(note: string): SpellConditionSpec | null {
+  const attack = parseSpellStrike(stripFrontmatter(note))
+  return attack ? { trigger: 'hit', save: null, halfOnSave: false, conditions: [], attack } : null
+}
+
+/** The conditions one sentence imposes; of a choice (`Blinded or Deafened`), the first. */
+function imposedIn(sentence: string): string[] {
+  if (NEGATIVE_CLAUSE.test(sentence)) return []
+  const found = [...sentence.matchAll(IMPOSITION)].flatMap(m => (m[3] && m[2].toLowerCase() === 'and' ? [m[1], m[3]] : [m[1]]))
+  return [...new Set(found.map(name => name.toLowerCase()))]
+}
+
+/**
+ * A save whose two sides each deal dice of their own (MYDND-478): the ten Grim
+ * Hollow curses, 2d10 on a success and 4d10 on a failure. Each side's conditions
+ * are those its own sentence names, so a later stage's are nobody's.
+ */
+function parseSaveSides(note: string): SpellConditionSpec | null {
+  const prose = proseBlocks(note).map(block => block.lines.join(' ')).join(' ')
+  const save = saveIn(prose)
+  const dice = diceOn(prose, 'successful')
+  const failed = diceOn(prose, 'failed')
+  if (!save || dice === null || failed === null || dice === failed || damageTiming(prose).damage) return null
+  const sentenceOn = (side: 'successful' | 'failed'): string => new RegExp(`\\bon\\s+a\\s+${side}\\s+save,[^.]*`, 'i').exec(prose)?.[0] ?? ''
+  return {
+    trigger: 'save',
+    save,
+    halfOnSave: false,
+    conditions: imposedIn(sentenceOn('failed')),
+    onSuccess: { dice, conditions: imposedIn(sentenceOn('successful')) },
+  }
+}
+
+/** "For the duration, you can use a Magic action to do one of the following." */
+const LATER_ACTIONS = /\bfor\s+the\s+duration,\s+you\s+can\s+(?:use|take)\s+an?\s+(?:magic|bonus)\s+action\s+to\s+do\s+one\s+of\s+the\s+following\b/i
+
+/**
+ * A spell whose failed save only opens a menu of later actions (Soul Effigy,
+ * MYDND-478): the dice and the conditions below that line are those actions',
+ * so the cast asks its save and lands nothing. Dice above it are the cast's own,
+ * and such a spell is not read here.
+ */
+function parseLaterActions(note: string): SpellConditionSpec | null {
+  const prose = stripFrontmatter(note)
+  const menu = LATER_ACTIONS.exec(prose)
+  if (!menu) return null
+  const onCast = prose.slice(0, menu.index)
+  const save = saveIn(onCast)
+  if (!save || /\d+d\d+/.test(onCast) || /\bspell attack\b/i.test(onCast)) return null
+  return { trigger: 'save', save, halfOnSave: false, conditions: parseSpellConditions(onCast)?.conditions ?? [], damage: 'later' }
+}
+
 /**
  * What casting `spell` asks and imposes on each target, or null where nothing is
  * resolved on one. Only a save has several targets here: a spell that rolls to
- * hit counts its attacks (`attackCount`).
+ * hit counts its attacks (`attackCount`). One whose sides deal their own dice has
+ * one: its save is rolled before its damage, which one roll could not serve for two.
  */
 export function spellCastSpec(note: string, spell: string): SpellConditionSpec | null {
   if (NO_CAST_SAVE.has(compact(spell))) return null
-  const spec = parseSpellConditions(note) ?? parseSpellSave(note, spell) ?? parsePhantasm(note) ?? parseLeaping(note) ?? parseSmite(note)
+  const own = parseLaterActions(note) ?? parseSaveSides(note)
+  if (own) return own
+  const spec = parseSpellConditions(note) ?? parseSpellSave(note, spell) ?? parsePhantasm(note) ?? parseLeaping(note) ?? parseStruck(note) ?? parseSmite(note)
+  // One that also imposes a condition on a hit was read for the condition.
+  if (spec?.trigger === 'hit' && !spec.attack) {
+    const attack = parseSpellStrike(stripFrontmatter(note))
+    return attack ? { ...spec, attack } : spec
+  }
   const targets = spec?.trigger === 'save' && spec.save ? parseSpellTargets(note) : null
   return spec && targets ? { ...spec, targets } : spec
 }

@@ -137,19 +137,24 @@ export function createCatalog<R extends CatalogRow, F = unknown>(
       out.push(row)
     }
 
-    // Paths the folder pass already read, so the next one neither maps them a
-    // second time nor needs them tagged.
-    const direct = new Set<string>()
-    const admitted = (note: NoteRef) => !direct.has(note.path) && hasBareTag(note.frontmatter, spec.tag)
+    // Paths an earlier pass already read, so the next one neither maps them a
+    // second time nor needs them tagged. A homebrew folder set inside this one
+    // is walked twice, and its notes would be hidden behind themselves (MYDND-466).
+    const walked = new Set<string>()
+    const admitted = (note: NoteRef) => !walked.has(note.path) && hasBareTag(note.frontmatter, spec.tag)
 
     for (const note of source.notesIn(spec.folder)) {
-      direct.add(note.path)
+      walked.add(note.path)
       consider(note)
     }
     // The folder's subfolders, which `notesIn` deliberately excludes: a tagged
     // note in `feats/homebrew/` is admitted, an untagged one is not.
     const nested = source.notesInSubfolders ? source.notesInSubfolders(spec.folder) : source.notesUnder(spec.folder)
-    for (const note of nested) if (admitted(note)) consider(note)
+    for (const note of nested) {
+      if (!admitted(note)) continue
+      walked.add(note.path)
+      consider(note)
+    }
     // The homebrew folder, last, so an exported note wins a slug clash
     // (MYDND-234). `notesUnder('')` is `[]`, so a source with no homebrew
     // folder walks nothing (ADR 0013).

@@ -4,6 +4,7 @@
  * This module has no Obsidian or vault dependencies so nested-entry parsing,
  * inline-tag cleanup, currency conversion, and tag generation remain deterministic.
  */
+import type { Edition } from '../edition'
 import {
   cleanItemTags,
   itemCostCopper,
@@ -31,6 +32,7 @@ export interface ToolMarkdownData {
   name: string
   /** Canonical source label. */
   source: string
+  edition: Edition
   /** Human-readable tool category. */
   itemType: string
   /** Cost in copper pieces. */

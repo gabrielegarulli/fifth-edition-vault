@@ -423,3 +423,108 @@ describe('records an importer looks up (MYDND-451)', () => {
     expect(Object.keys(written).filter(path => path.includes('oracle'))).toEqual([])
   })
 })
+
+describe('the edition each note states (MYDND-477)', () => {
+  /** Imports `target` from these files and answers each note's `edition`, by slug. */
+  async function editions(files: Record<string, unknown>, target: string) {
+    const written: Record<string, string> = {}
+    const notices: string[] = []
+    const folders = new Set(Object.keys(files).flatMap(path => path.split('/').slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join('/'))))
+    const adapter: WritableVault = {
+      exists: async path => path in files || folders.has(path),
+      list: async folder => ({
+        files: Object.keys(files).filter(path => path.slice(0, path.lastIndexOf('/')) === folder),
+        folders: [...folders].filter(path => path.includes('/') && path.slice(0, path.lastIndexOf('/')) === folder),
+      }),
+      read: async path => typeof files[path] === 'string' ? files[path] : JSON.stringify(files[path]),
+      process: async () => { throw new Error('no update expected') },
+      create: async (path, content) => { written[path] = content },
+    }
+    const report = await new FiveEToolsImportCoordinator(adapter, message => notices.push(message)).import(target)
+    const bySlug = Object.fromEntries(Object.entries(written).map(([path, text]) => [
+      path.split('/').pop()?.replace('.md', ''), /^edition: "(.*)"$/m.exec(text)?.[1],
+    ]))
+    return { bySlug, report, notice: notices[0], written }
+  }
+  const spell = (name: string, source: string, extra: object = {}) => ({ name, source, level: 1, school: 'V', entries: ['Text.'], ...extra })
+  const books = { book: [{ source: 'NEW', published: '2027-01-05' }, { source: 'OLD', published: '2016-01-05' }] }
+
+  it('comes from books.json inside the imported folder, or from adventures.json', async () => {
+    const { bySlug, report } = await editions({
+      'data/books.json': books,
+      'data/adventures.json': { adventure: [{ source: 'NEWADV', published: '2027-02-05' }] },
+      'data/spells/spells.json': { spell: [spell('A', 'New'), spell('B', 'Old'), spell('C', 'NewAdv')] },
+    }, 'data')
+    expect(bySlug).toEqual({ a: '5.5e', b: '5.0e', c: '5.5e' })
+    expect(report.unknownBooks).toBeUndefined()
+  })
+
+  it.each(['5etools/data/books.json', '5etools/books.json', 'books.json'])('comes from %s, above the folder or the file imported', async at => {
+    const files = { [at]: books, '5etools/data/spells/spells.json': { spell: [spell('A', 'New')] } }
+    expect((await editions(files, '5etools/data/spells')).bySlug).toEqual({ a: '5.5e' })
+    expect((await editions(files, '5etools/data/spells/spells.json')).bySlug).toEqual({ a: '5.5e' })
+  })
+
+  it('comes from the built-in lists when the dates cannot be read', async () => {
+    const { bySlug, report } = await editions({ 'data/books.json': '{ not json', 'data/spells.json': { spell: [spell('A', 'WoW'), spell('B', 'PHB')] } }, 'data')
+    expect(bySlug).toEqual({ a: '5.5e', b: '5.0e' })
+    expect(report.unknownBooks).toBeUndefined()
+  })
+
+  it("comes from a homebrew file's _meta, and a record's own mark comes before it", async () => {
+    const { bySlug, report } = await editions({
+      'brew/new.json': { _meta: { edition: 'one' }, spell: [spell('A', 'HB1'), spell('B', 'HB1', { edition: 'classic' })] },
+      'brew/old.json': { _meta: { edition: 'classic' }, spell: [spell('C', 'HB2')] },
+    }, 'brew')
+    expect(bySlug).toEqual({ a: '5.5e', b: '5.0e', c: '5.0e' })
+    expect(report.unknownBooks).toBeUndefined()
+  })
+
+  it("is a copy's own book's, not the mark of the older record it copies", async () => {
+    const { bySlug } = await editions({
+      'data/spells.json': { spell: [spell('A', 'PHB', { edition: 'classic' }), { name: 'B', source: 'AU', _copy: { name: 'A', source: 'PHB' } }] },
+    }, 'data')
+    expect(bySlug).toEqual({ a: '5.0e', b: '5.5e' })
+  })
+
+  it('names a book nothing places in the Notice, once, and still writes 5.0e', async () => {
+    const { bySlug, report, notice } = await editions({ 'data/spells.json': { spell: [spell('A', 'Mystery'), spell('B', 'Mystery'), spell('C', 'XPHB'), { name: 'D', level: 0 }] } }, 'data')
+    expect(bySlug).toEqual({ a: '5.0e', b: '5.0e', c: '5.5e', d: '5.0e' })
+    expect(report.unknownBooks).toEqual(['Mystery'])
+    expect(notice).toContain('Edition not known, so marked 5.0e (2014 rules): Mystery.')
+  })
+
+  it('names five unknown books and counts the rest', async () => {
+    const { notice } = await editions({ 'data/spells.json': { spell: ['U1', 'U2', 'U3', 'U4', 'U5', 'U6', 'U7'].map(source => spell(source, source)) } }, 'data')
+    expect(notice).toContain('U1, U2, U3, U4, U5 and 2 more.')
+  })
+
+  it('reaches every kind of note, and the class fence', async () => {
+    const at = { source: 'NEW' }
+    const { bySlug, written, report } = await editions({
+      'data/books.json': books,
+      'data/all.json': {
+        spell: [spell('Spell', 'NEW')],
+        monster: [{ name: 'Monster', ...at }],
+        baseitem: [
+          { name: 'Weapon', ...at, type: 'M', weapon: true, weaponCategory: 'simple', dmg1: '1d4', dmgType: 'P' },
+          { name: 'Armor', ...at, type: 'LA', armor: true, ac: 11 }, { name: 'Shield', ...at, type: 'S', ac: 2 },
+          { name: 'Tool', ...at, type: 'AT' }, { name: 'Gear', ...at, type: 'G' }, { name: 'Other', ...at, type: 'TG' },
+        ],
+        item: [{ name: 'Magic', ...at, rarity: 'rare', wondrous: true, entries: ['Text.'] }],
+        feat: [{ name: 'Feat', ...at, entries: ['Text.'] }],
+        condition: [{ name: 'Condition', ...at, entries: ['Text.'] }],
+        disease: [{ name: 'Disease', ...at, entries: ['Text.'] }],
+        optionalfeature: [{ name: 'Option', ...at, featureType: ['EI'], entries: ['Text.'] }],
+        language: [{ name: 'Language', ...at, entries: ['Text.'] }],
+        background: [{ name: 'Background', ...at, entries: ['Text.'] }],
+        race: [{ name: 'Species', ...at, size: ['M'], speed: 30, entries: ['Text.'] }],
+        class: [{ name: 'Class', ...at, hd: { number: 1, faces: 8 }, proficiency: ['str', 'con'], classFeatures: [] }],
+        subclass: [{ name: 'Path', shortName: 'Path', ...at, className: 'Class', classSource: 'NEW', subclassFeatures: [] }],
+      },
+    }, 'data')
+    expect(report.imported).toBe(17)
+    expect(Object.entries(bySlug).filter(([, edition]) => edition !== '5.5e')).toEqual([])
+    expect(written['Homebrew/5etools/classes/class.md'].match(/^edition: "5\.5e"$/gm)).toHaveLength(2)
+  })
+})

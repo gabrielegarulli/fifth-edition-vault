@@ -145,6 +145,6 @@ its shape.
   as absent; a wrong one is drawn as fact.
 - **Write `immunities`, not `damage_immunities`.** A stat block copied from
   elsewhere may use the `damage_` spellings; the Bestiary here does not show
-  them. The same goes for `resistances` and `vulnerabilities`.
+  them and the Party check does not read them. The same goes for `resistances` and `vulnerabilities`.
 - **`statblock: "inline"`** in the full example is for the Fantasy Statblocks
   plugin, which reads it. The plugin here does not need it.

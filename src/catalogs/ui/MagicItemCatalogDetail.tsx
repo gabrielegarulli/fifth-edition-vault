@@ -287,7 +287,7 @@ function GiveToCharacter({ item, onCancel }: { item: MagicItemRow; onCancel: () 
   const entry = characters.find(e => e.path === path) ?? null
   // A "+1 Weapon" is given as a weapon (MYDND-278): which one is asked here.
   const kind = genericBaseKind(item)
-  const bases = useCatalogRows(() => (kind ? baseOptions(kind, compendium.items.list()) : []))
+  const bases = useCatalogRows(() => (kind ? baseOptions(kind, compendium.items.list()) : []), compendium.items)
 
   async function give(): Promise<void> {
     if (!entry || (kind && !baseId)) return

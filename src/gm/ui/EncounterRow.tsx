@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { healthState } from '@vault/derive/combatant.js'
 import { fmtMod } from '@vault/derive/dnd5e.js'
 
-import { deathCauseLabel } from '../../characterModel'
+import { cannotConcentrate, deathCauseLabel } from '../../characterModel'
 import type { ConditionRow } from '../../compendium'
 import { conditionLabel } from '../../dice'
 import { catalogRowPath, nameKey } from '../../platform'
@@ -12,6 +12,7 @@ import { Icon, ReadFailed, useRouteLink } from '../../platform/host'
 import type { ResolvedCombatantStatus } from '../model/encounterStatus'
 import type { Combatant } from '../store/encounter'
 import { EncounterSwap } from './EncounterSwap'
+import { useActingSelect } from './hooks/useActingSelect'
 
 /**
  * One row of the `/gm/encounter` turn order (MYDND-91, MYDND-309).
@@ -104,6 +105,9 @@ export function EncounterRow({
   const [concDraft, setConcDraft] = useState('')
 
   const statusLocked = busy || (c.kind === 'pc' && (vitalsLoading || status.unread !== null))
+  const { ref: conditionRef, onKeyDown: onConditionKey, acted: conditionPicked } = useActingSelect(statusLocked)
+  // Incapacitated, or at 0 hit points: Concentration cannot start (MYDND-501).
+  const noConcentration = cannotConcentrate(status.conditions, status.down)
   const down = status.down
   const r = status.maxHp > 0 ? status.hp / status.maxHp : 1
   const tone = down ? 'down' : r <= 0.5 ? 'low' : r < 1 ? 'hurt' : 'full'
@@ -169,7 +173,7 @@ export function EncounterRow({
 
   const submitConcentration = async () => {
     const spell = concDraft.trim()
-    if (!spell || statusLocked) return
+    if (!spell || statusLocked || noConcentration) return
     const ok = await onSetConcentration(spell)
     if (ok) {
       setConcDraft('')
@@ -376,12 +380,16 @@ export function EncounterRow({
             </label>
           )}
           <select
+            ref={conditionRef}
             aria-label={`Add condition for ${c.name}`}
             className="bst-select bst-enc-cond-select"
             value=""
             disabled={statusLocked || offeredConditions.length === 0}
+            onKeyDown={onConditionKey}
             onChange={e => {
-              if (e.target.value) onToggleCondition(e.target.value)
+              if (!e.target.value) return
+              conditionPicked()
+              onToggleCondition(e.target.value)
             }}
           >
             <option value="">+ Condition</option>
@@ -413,7 +421,7 @@ export function EncounterRow({
               <button
                 type="button"
                 className="bst-plain bst-enc-mini-btn"
-                disabled={statusLocked || concDraft.trim() === ''}
+                disabled={statusLocked || noConcentration || concDraft.trim() === ''}
                 aria-label={`Set concentration for ${c.name}`}
                 onClick={() => void submitConcentration()}
               >
@@ -434,7 +442,8 @@ export function EncounterRow({
             <button
               type="button"
               className="bst-plain bst-enc-mini-btn"
-              disabled={statusLocked}
+              disabled={statusLocked || noConcentration}
+              title={noConcentration ? 'Incapacitated: cannot concentrate' : undefined}
               aria-label={`Concentrate for ${c.name}`}
               onClick={() => {
                 setConcDraft(status.concentration ?? '')

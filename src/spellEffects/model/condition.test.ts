@@ -191,6 +191,7 @@ describe('parseSpellConditions (MYDND-323)', () => {
         halfOnSave: false,
         conditions: ['stunned'],
         damage: 'always',
+        strike: true,
       })
     })
 
@@ -205,6 +206,7 @@ describe('parseSpellConditions (MYDND-323)', () => {
         halfOnSave: false,
         conditions: ['incapacitated'],
         damage: 'always',
+        strike: true,
         saveUpTo: 50,
       })
     })
@@ -214,7 +216,7 @@ describe('parseSpellConditions (MYDND-323)', () => {
         parseSpellConditions(
           'The target hit by the strike takes an extra 3d8 Radiant damage from the attack, and the target has the [[Blinded]] condition until the spell ends. At the end of each of its turns, the [[Blinded]] target makes a Constitution saving throw, ending the spell on itself on a success.',
         ),
-      ).toEqual({ trigger: 'cast', save: null, halfOnSave: false, conditions: ['blinded'], damage: 'always' })
+      ).toEqual({ trigger: 'cast', save: null, halfOnSave: false, conditions: ['blinded'], damage: 'always', strike: true })
     })
 
     it.each([
@@ -248,6 +250,100 @@ describe('parseSpellConditions (MYDND-323)', () => {
       expect(
         spellCastSpec('The target makes a Dexterity saving throw or takes 1d8 Radiant damage.', 'Sacred Flame'),
       ).toMatchObject({ trigger: 'save', save: 'DEX', conditions: [] })
+    })
+  })
+
+  describe('damage a failed save does not decide (MYDND-445)', () => {
+    // The notes' own words under no name: a book's spell named here would drop this file from the public repository.
+    const CHARM = 'The target makes a Wisdom saving throw. On a failed save, the target has the [[Charmed]] condition for the duration.'
+
+    it.each([
+      ['at the end of each of its turns', 'The target must succeed on a Strength saving throw or be pulled underground for the duration.\n\nA creature pulled underground has the [[Blinded]] and [[Restrained]] conditions, has Total Cover, and takes 4d6 Bludgeoning damage at the end of each of its turns.'],
+      ['at the start of each of its turns, after a semicolon', 'It must succeed on an Intelligence saving throw or have the [[Charmed]] condition.\n\nWhile [[Charmed]] in this way, the target hears a ballad; it takes 1d6 Psychic damage at the start of each of its turns.'],
+      ['if it ends its turn beside the caster', `${CHARM} If the [[Charmed]] creature ends its turn within 5 feet of you, it takes 4d8 Psychic damage.`],
+      ['when a save it repeats succeeds', `${CHARM}\n\nThe target makes a Wisdom saving throw whenever it takes damage and at the end of each of its turns for the duration. On a successful save, it takes 4d10 Psychic damage and the spell ends.`],
+    ])('owes the damage it deals %s', (_, note) => {
+      expect(parseSpellConditions(note)).toMatchObject({ trigger: 'save', damage: 'later' })
+    })
+
+    it('leaves the dice of the failure on the cast, whatever comes on later turns', () => {
+      const spec = parseSpellConditions(
+        'It makes a Constitution saving throw. On a failed save, it takes 3d8 Necrotic damage and has the [[Poisoned]] condition for the duration. On a successful save, it takes half as much damage only. A creature [[Poisoned]] in this way takes 1d8 Necrotic damage at the start of each of its turns.',
+      )
+      expect(spec).toEqual({ trigger: 'save', save: 'CON', halfOnSave: true, conditions: ['poisoned'] })
+    })
+
+    it.each([
+      ['takes the damage only', 'On a failed save, the creature takes 2d6 Force damage and has the [[Stunned]] condition. On a successful save, the creature takes the damage only.'],
+      ['takes the same dice', 'On a successful save, the target takes 5d10 psychic damage, and the spell ends. On a failed save, the target takes 5d10 psychic damage and is [[stunned]].'],
+    ])('lands the same damage on a success that %s, and on no attack', (_, note) => {
+      expect(parseSpellConditions(`The target makes a Constitution saving throw. ${note}`)).toEqual({
+        trigger: 'save',
+        save: 'CON',
+        halfOnSave: false,
+        conditions: ['stunned'],
+        damage: 'always',
+      })
+    })
+
+    it('guesses nothing where a success and a failure deal different dice', () => {
+      const spec = parseSpellConditions(
+        'The target makes a Constitution saving throw. On a successful save, the target takes 2d10 Psychic damage. On a failed save, the target takes 4d10 Psychic damage and has the [[Blinded]] condition.',
+      )
+      expect(spec).toEqual({ trigger: 'save', save: 'CON', halfOnSave: false, conditions: ['blinded'] })
+    })
+
+    it('reads damage a success alone takes, and offers neither what comes with a later step nor what ends the spell', () => {
+      const song =
+        "It makes a Wisdom saving throw. On a failed save, the creature is [[charmed]] until the start of your next turn. When the creature enters a space within 5 feet of you, it falls [[prone]]. On a successful save, the creature instead takes 2d8 Psychic damage.\n\nIf a creature [[charmed]] by this spell becomes [[deafened]], the spell's effects end on it."
+      expect(parseSpellConditions(song)).toEqual({ trigger: 'save', save: 'WIS', halfOnSave: false, conditions: ['charmed'], damage: 'success' })
+    })
+  })
+
+  describe('a save whose two sides deal their own dice (MYDND-478)', () => {
+    const sided = (success: string, failure: string, more = ''): string =>
+      `This spell curses a creature. The target must make an Intelligence saving throw.\n\n**Successful Saving Throw.** On a successful save, the target takes 3d10 Force damage${success} and is aware of it.\n\n**Initial Effect.** On a failed save, the target takes 6d10 Force damage${failure} and is cursed.${more}`
+
+    it('gives each side its own dice and conditions, and no choice between them', () => {
+      const note = sided(', has the [[Incapacitated]] condition until the end of its next turn,', ', has the [[Stunned]] condition until the end of its next turn,')
+      expect(spellCastSpec(note, 'Forgetting')).toEqual({
+        trigger: 'save',
+        save: 'INT',
+        halfOnSave: false,
+        conditions: ['stunned'],
+        onSuccess: { dice: '3d10', conditions: ['incapacitated'] },
+      })
+    })
+
+    it('asks for the save where neither side imposes anything, and leaves out what a later stage does', () => {
+      const note = sided('', '', '\n\n**Stage 3.** The cursed creature has the [[Prone]] condition if it misses an attack roll.')
+      expect(spellCastSpec(note, 'Forgetting')).toEqual({ trigger: 'save', save: 'INT', halfOnSave: false, conditions: [], onSuccess: { dice: '3d10', conditions: [] } })
+    })
+
+    it('is not read where both sides deal the same dice', () => {
+      expect(spellCastSpec(sided('', ', has the [[Stunned]] condition').replace('3d10', '6d10'), 'Forgetting')).toMatchObject({ damage: 'always' })
+    })
+  })
+
+  describe('a cast that only opens a menu of later actions (MYDND-478)', () => {
+    const MENU = 'For the duration, you can use a Magic action to do one of the following.\n\n**Harm.** You prod the doll and deal 2d8 damage to the target.\n\n**Restrain.** The target has the [[Restrained]] condition until the end of your next turn.'
+
+    it('asks the save, owes the damage and offers no condition of the menu', () => {
+      expect(spellCastSpec(`A creature you touch makes a Constitution saving throw. On a failed save, its soul is bound to a doll. ${MENU}`, 'Doll')).toEqual({
+        trigger: 'save',
+        save: 'CON',
+        halfOnSave: false,
+        conditions: [],
+        damage: 'later',
+      })
+    })
+
+    it('keeps the condition the failed save itself imposes', () => {
+      expect(spellCastSpec(`A creature you touch must succeed on a Constitution saving throw or have the [[Charmed]] condition. ${MENU}`, 'Doll')).toMatchObject({ conditions: ['charmed'], damage: 'later' })
+    })
+
+    it('leaves dice named above the menu on the cast', () => {
+      expect(spellCastSpec(`A creature you touch makes a Constitution saving throw. On a failed save, it takes 4d6 Necrotic damage. ${MENU}`, 'Doll')?.damage).toBeUndefined()
     })
   })
 

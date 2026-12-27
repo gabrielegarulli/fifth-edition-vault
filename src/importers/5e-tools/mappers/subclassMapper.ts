@@ -1,6 +1,7 @@
 /**
  * Coordinates conversion of one raw 5etools subclass record into a mapped note.
  */
+import { editionOf } from '../helpers/edition'
 import type { FiveEToolsRecord, MappedNote } from '../types'
 import { buildSubclassMarkdown } from '../mdBuilders/subclassMarkdownBuilder'
 import {
@@ -46,6 +47,7 @@ export async function mapSubclass(
       className,
       classSource,
       source,
+      edition: editionOf(record),
       subclassTitle,
       data,
       features,

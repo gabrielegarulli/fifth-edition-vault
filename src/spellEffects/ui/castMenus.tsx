@@ -10,7 +10,7 @@ import type { spellPull } from '../model/push'
 import { leapsFromFirst } from '../model/targets'
 import type { AreaPlacementResult } from '../obsidian/areaBridge'
 import type { AreaAiming } from './areaCast'
-import { isAimed, refusalOf, wantedPicks, type Aiming, type CastOption } from './castOptions'
+import { isAimed, mayStop, ownTargets, refusalOf, wantedPicks, type Aiming, type CastOption } from './castOptions'
 import { conditionMenuEntry } from './conditionCast'
 
 /** The cover switch of a cast or a strike: what the map marks, until the GM says otherwise (MYDND-409). */
@@ -80,6 +80,8 @@ export function TargetMenuPanel({
     ? conditionMenuEntry({
         conditions: condition.conditions,
         choices: condition.choices,
+        onSuccess: condition.onSuccess?.conditions,
+        onCritical: current.attacks !== null && condition.onCritical === true,
         trigger: condition.trigger === 'cast' ? 'cast' : current.attacks !== null && condition.save === null ? 'hit' : 'save',
         applying: current.applyingCondition,
         chosen: current.chosenCondition,
@@ -98,7 +100,8 @@ export function TargetMenuPanel({
       // Reached by Tab all the same, so why it is refused can be read.
       if (refused !== null) return { label: target.label, detail: refused, unavailable: true, onSelect: () => undefined }
       const feet = from === undefined ? `${Math.round(target.feet)} ft` : null
-      const beyond = from === undefined && aim.range !== null && target.feet > aim.range
+      // Whoever can see an illusion is as far off as they like: the range is the illusion's (MYDND-447).
+      const beyond = from === undefined && condition?.targets?.count !== 'any' && aim.range !== null && target.feet > aim.range
       const settles = isAimed({ ...current, picks: [...picks, target.id] })
       const chosen = picks.filter(id => id === target.id).length
       return {
@@ -113,7 +116,7 @@ export function TargetMenuPanel({
         },
       }
     }),
-    ...(last && several !== null
+    ...(last && mayStop(current)
       ? [
           {
             label: picks.length === 1 ? `Cast at ${last.label} only` : `Cast at these ${picks.length}`,
@@ -124,7 +127,7 @@ export function TargetMenuPanel({
           },
         ]
       : []),
-    ...(last && several === null && left > 1
+    ...(last && ownTargets(current) === null && several === null && left > 1
       ? [
           {
             label: `The other ${left} at ${last.label}`,
@@ -160,7 +163,7 @@ export function TargetMenuPanel({
         ]
       : []),
     // The attack a smite adds to was rolled elsewhere, so only the player knows it was critical.
-    ...(condition?.damage === 'always' && current.option.roll?.kind === 'damage'
+    ...(condition?.strike && current.option.roll?.kind === 'damage'
       ? [
           {
             label: 'Critical hit',

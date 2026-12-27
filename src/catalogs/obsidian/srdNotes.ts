@@ -99,7 +99,8 @@ export class SrdNotes {
           name: 'Install or update the notes',
           desc:
             `Writes the ${this.notes.toLocaleString()} SRD 5.2.1 notes and their ${SRD_PAYLOAD?.bases ?? 0} bases into the note folders ` +
-            'above. A note you have edited, or one of your own at the same path, is left as it is. ' +
+            'above. A note whose text you have edited, or one of your own at the same path, is left as it is. ' +
+            'In any other note, a property you changed or added is kept. ' +
             'Nothing is deleted, and nothing is downloaded: the notes are inside the plugin.',
           aliases: ['SRD', 'rules', 'seed'],
           render: setting => {

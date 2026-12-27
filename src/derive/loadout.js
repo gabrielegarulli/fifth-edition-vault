@@ -796,6 +796,25 @@ export function projectedBearing({ rows, row, slot }) {
 }
 
 /**
+ * What the maximum would stand at if this equip went through: `max` less the
+ * bonus of everything coming off, plus the incoming item's own. The other half
+ * of `projectedBearing`, and never compared without it: until MYDND-464 the
+ * projected cost was held against the maximum before the swap, so a belt giving
+ * +4 could be swapped for a plain one and leave the character over it.
+ *
+ * @template {LoadoutRow} R
+ * @param {{ rows: readonly R[] | null | undefined, row: R | null | undefined, slot: string, max: number }} params as `conflicts`; `max` is the maximum as it is now, from `bearingMax`
+ * @returns {number}
+ */
+export function projectedBearingMax({ rows, row, slot, max }) {
+  const alreadyWorn = wornRows(rows).some(r => r.id === row?.id)
+  const { displaced } = conflicts({ rows, row, slot })
+  const lost = displaced.reduce((sum, r) => sum + bearingBonus(r), 0)
+  const gained = alreadyWorn ? 0 : bearingBonus(row)
+  return max - lost + gained
+}
+
+/**
  * Why this row cannot be equipped into this slot — as a phrase to show the
  * player — or null when it can be. Mirrors `attunementBlockedReason`, including
  * that the current state is part of the question.
@@ -806,7 +825,7 @@ export function projectedBearing({ rows, row, slot }) {
  * enforcement mechanism when the anon key ships in the bundle.
  *
  * @template {LoadoutRow} R
- * @param {{ rows: readonly R[] | null | undefined, row: R | null | undefined, slot: string, max?: number | null }} params `max` is the maximum bearing, from `bearingMax`
+ * @param {{ rows: readonly R[] | null | undefined, row: R | null | undefined, slot: string, max?: number | null }} params `max` is the maximum bearing as it is now, from `bearingMax`; the check is against `projectedBearingMax`
  * @returns {string|null}
  */
 export function equipBlockedReason({ rows, row, slot, max }) {
@@ -825,9 +844,11 @@ export function equipBlockedReason({ rows, row, slot, max }) {
     return `${itemName(cursedLocked[0], 'A cursed item')} is cursed and cannot be removed.`
   }
 
+  if (max == null) return null
   const projected = projectedBearing({ rows, row, slot })
-  if (max != null && projected > max) {
-    return `Not enough bearing — this would need ${projected} of ${max}.`
+  const projectedMax = projectedBearingMax({ rows, row, slot, max })
+  if (projected > projectedMax) {
+    return `Not enough bearing — this would need ${projected} of ${projectedMax}.`
   }
   return null
 }
@@ -881,7 +902,10 @@ export function projectedRows({ rows, row, slot, freeing = null }) {
  * What could be taken off to afford this equip, in the order 1e should offer
  * them — the design's "frees enough with least loss".
  *
- * **Every worn row that costs something is returned, cursed ones included.**
+ * **Every worn row that frees something is returned, cursed ones included.**
+ * What a row frees is its cost less its own bearing bonus, because the maximum
+ * drops by that bonus as it comes off (MYDND-464).
+ *
  * The design draws the locked Amulet of the Black Sun in the list with a
  * padlock rather than omitting it, and that is the better answer: a player
  * looking for the two points they are short needs to see that the item holding
@@ -898,19 +922,19 @@ export function projectedRows({ rows, row, slot, freeing = null }) {
  * something the sort does not.
  *
  * @template {LoadoutRow} R
- * @param {{ rows: readonly R[] | null | undefined, row: R | null | undefined, slot: string, max?: number | null }} params
+ * @param {{ rows: readonly R[] | null | undefined, row: R | null | undefined, slot: string, max?: number | null }} params as `equipBlockedReason`
  * @returns {{row: R, frees: number, selectable: boolean, sufficient: boolean}[]}
  */
 export function freeingCandidates({ rows, row, slot, max }) {
   const { displaced } = conflicts({ rows, row, slot })
   const alreadyOff = new Set([...displaced.map(r => r.id), row?.id])
   const projected = projectedBearing({ rows, row, slot })
-  const shortfall = max == null ? 0 : projected - max
+  const shortfall = max == null ? 0 : projected - projectedBearingMax({ rows, row, slot, max })
 
   return wornRows(rows)
-    .filter(r => !alreadyOff.has(r.id) && bearingCost(r) > 0)
+    .filter(r => !alreadyOff.has(r.id))
     .map(r => {
-      const frees = bearingCost(r)
+      const frees = bearingCost(r) - bearingBonus(r)
       return {
         row: r,
         frees,
@@ -918,6 +942,7 @@ export function freeingCandidates({ rows, row, slot, max }) {
         sufficient: frees >= shortfall,
       }
     })
+    .filter(c => c.frees > 0)
     .sort((a, b) => (
       // Cursed rows sink: they are shown for the explanation, never as an offer.
       Number(b.selectable) - Number(a.selectable)

@@ -76,12 +76,15 @@ export function renderCharsheetFence(
   // the failure looks like plain HTML rather than an error.
   const host = el.createDiv({ cls: 'my-dnd-vault' })
   const root = createRoot(host)
-  ctx.addChild(new ReactRootChild(host, root))
+  const child = new ReactRootChild(host, root)
+  ctx.addChild(child)
 
   // Drawn once the worn items' notes are read (MYDND-57) — their dice and armour
   // class are in fences only an async read reaches. One tick, not a flash: the
   // block is empty until then rather than showing the base sheet and changing.
-  const draw = (shown: Sheet) =>
+  const draw = (shown: Sheet) => {
+    // Closed while the notes were read: React throws on a root already unmounted.
+    if (child.closed) return
     root.render(
       <StrictMode>
         <ObsidianProvider app={app}>
@@ -93,6 +96,7 @@ export function renderCharsheetFence(
         </ObsidianProvider>
       </StrictMode>,
     )
+  }
   if (!noteText) {
     draw(sheet)
     return
@@ -110,6 +114,8 @@ export function renderCharsheetFence(
  * the things being in TypeScript catches.
  */
 class ReactRootChild extends MarkdownRenderChild {
+  closed = false
+
   constructor(
     containerEl: HTMLElement,
     private readonly root: Root,
@@ -118,6 +124,7 @@ class ReactRootChild extends MarkdownRenderChild {
   }
 
   onunload(): void {
+    this.closed = true
     this.root.unmount()
   }
 }

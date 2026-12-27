@@ -116,9 +116,9 @@ function AnimationLine({ spell, prose }: { spell: SpellRow; prose: string }) {
 function AddToCharacter({ spell, onCancel }: { spell: SpellRow; onCancel: () => void }) {
   const { saveVaultCharacter } = useCharacters()
   const { entries, loading: rosterLoading, error: rosterError } = useRoster()
-  const generation = useVaultGeneration()
   const characters = entries.filter(e => isLocalId(e.ddbId)).sort((a, b) => a.name.localeCompare(b.name))
   const [path, setPath] = useState('')
+  const generation = useVaultGeneration({ match: changed => changed === path })
   const [busy, setBusy] = useState(false)
   const [added, setAdded] = useState<string | null>(null)
 

@@ -68,9 +68,30 @@ function sectionFor(displayAs: unknown, sections: SpellcastingSections): Monster
   }
 }
 
-/** One spellcasting block: its header, a bullet per list, its footer. */
+/**
+ * The lists the block's text already says ("The lich casts Shield"): the ones
+ * 5etools marks `hidden`. Six homebrew blocks hide a list their text does not
+ * name, and there the list is kept, or the spell would be nowhere (MYDND-487).
+ * A `{@filter …|spells|…}` ("any cleric spell") names all of its list. The engine's `monsterNote.ts` has the same rule.
+ */
+function hiddenLists(entry: Record<string, unknown>): ReadonlySet<unknown> {
+  const said = JSON.stringify([entry.headerEntries ?? [], entry.footerEntries ?? []]).toLowerCase()
+  const anySpell = /{@filter [^}|]*\|spells\|/.test(said)
+  const named = (spell: string) => anySpell || said.includes((/{@spell ([^}|]+)/.exec(spell)?.[1] ?? spell).toLowerCase().trim())
+  const hidden = Array.isArray(entry.hidden) ? (entry.hidden as unknown[]) : []
+  return new Set(hidden.filter(key => typeof key !== 'string' || spellsIn(entry[key]).every(named)))
+}
+
+/** Every spell a list holds, however it is keyed: by uses, or by level with its slots. */
+function spellsIn(value: unknown): string[] {
+  if (Array.isArray(value)) return spellEntries(value)
+  if (!isRecord(value)) return []
+  return Object.values(value).flatMap(list => spellEntries(isRecord(list) ? list.spells : list))
+}
+
+/** One spellcasting block: its header, a bullet per list its text does not already say, its footer. */
 function formatSpellcasting(entry: Record<string, unknown>): string {
-  const hidden = new Set(Array.isArray(entry.hidden) ? entry.hidden : [])
+  const hidden = hiddenLists(entry)
   const lines = proseLines(entry.headerEntries)
   const bullet = (label: string, spells: unknown) => {
     const list = spellList(spells)
@@ -78,7 +99,7 @@ function formatSpellcasting(entry: Record<string, unknown>): string {
   }
 
   if (!hidden.has('constant')) bullet('Constant', entry.constant)
-  bullet('At Will', entry.will)
+  if (!hidden.has('will')) bullet('At Will', entry.will)
   for (const [key, label] of USES_LABELS) {
     const lists = entry[key]
     if (hidden.has(key) || !isRecord(lists)) continue
@@ -125,14 +146,16 @@ function slotLabel(level: string, value: Record<string, unknown>): string {
   return `${levels} (${slots} ${from === null ? '' : `level ${level} `}${slots === 1 ? 'slot' : 'slots'})`
 }
 
-/** The spells as wiki links. `{ entry, hidden: true }` is one the header already names. */
+/** A list's spells, tags and all. `{ entry, hidden: true }` is one the header already names. */
+function spellEntries(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  return (value as unknown[]).flatMap(item => {
+    if (typeof item === 'string') return [item]
+    return isRecord(item) && item.hidden !== true && typeof item.entry === 'string' ? [item.entry] : []
+  })
+}
+
+/** The spells as wiki links. */
 function spellList(value: unknown): string {
-  if (!Array.isArray(value)) return ''
-  return value
-    .flatMap(item => {
-      if (typeof item === 'string') return [preprocessMonsterTags(item)]
-      return isRecord(item) && item.hidden !== true && typeof item.entry === 'string' ? [preprocessMonsterTags(item.entry)] : []
-    })
-    .filter(Boolean)
-    .join(', ')
+  return spellEntries(value).map(preprocessMonsterTags).filter(Boolean).join(', ')
 }

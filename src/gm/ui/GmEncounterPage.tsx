@@ -25,6 +25,7 @@ import {
   scaleStatblock,
   STANDARD_CONDITIONS,
   statblockAc,
+  statblockHp,
 } from '../../compendium'
 import { useCompendium } from '../../compendium/host'
 import { Rollable, RollLog } from '../../dice/host'
@@ -115,7 +116,7 @@ export default function GmEncounterPage() {
   const compendium = useCompendium()
   const link = useRouteLink()
   const rollInit = useInitiativeRoll()
-  const monsters = useCatalogRows(() => compendium.monsters.list())
+  const monsters = useCatalogRows(() => compendium.monsters.list(), compendium.monsters)
   const conditionRows = useCatalogRows(() => compendium.conditions.list(), compendium.conditions)
   const conditionNotes = useMemo(() => conditionsByName(conditionRows), [conditionRows])
   const allConditions = useMemo(
@@ -314,10 +315,11 @@ export default function GmEncounterPage() {
     if (c.kind === 'pc' && c.characterId) {
       const entry = entryByPath.get(c.characterId)
       if (entry?.sheet) {
-        const next = await mutatePcVitals(entry, v =>
-          spell === null ? endConcentration(v) : setConcentration(v, spell),
+        const next = await mutatePcVitals(entry, (v, s) =>
+          spell === null ? endConcentration(v) : setConcentration(v, spell, s?.hp?.max ?? null),
         )
-        return next !== null
+        // Refused inside the write, the spell typed stays in its box.
+        return next !== null && (spell === null || next.concentration === spell.trim())
       }
     }
     return update(s => setCombatantConcentration(s, c.id, spell))
@@ -582,7 +584,7 @@ export default function GmEncounterPage() {
                   />
                 ))}
               </ol>
-              <PartyCheckPanel combatants={combatants} monsterRows={monsters} statusById={statusById} />
+              <PartyCheckPanel combatants={combatants} entries={entries} monsterRows={monsters} statusById={statusById} />
             </>
           )}
           {!narrow && adders}
@@ -602,13 +604,12 @@ export default function GmEncounterPage() {
               onSheet={path => link(sheetPath(path))}
               onAddAnother={(monster, scaledCr) => addMonster(monster, scaledCr)}
               onRescale={(id, monster, scaledCr, scaledFence) => {
-                const hp = Number(scaledFence?.hp)
                 const dexMod = monsterInitiative(scaledFence).mod
                 void update(s =>
                   rescaleCombatant(s, id, {
                     scaledCr,
                     name: scaledCr !== null ? scaledMonsterName(monster.name, scaledCr) : monster.name,
-                    maxHp: Number.isFinite(hp) && hp > 0 ? hp : null,
+                    maxHp: statblockHp(scaledFence?.hp),
                     ac: statblockAc(scaledFence?.ac),
                     dexMod,
                   }),

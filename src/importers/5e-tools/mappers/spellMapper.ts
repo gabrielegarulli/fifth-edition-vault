@@ -4,6 +4,7 @@
  * Record interpretation stays in `spellHelpers`, while Markdown assembly stays
  * in `spellMarkdownBuilder`, making this coordinator useful in isolation.
  */
+import { editionOf } from '../helpers/edition'
 import type { MappedNote, FiveEToolsRecord } from '../types'
 import { buildSpellMarkdown, type SpellMarkdownData } from '../mdBuilders/spellMarkdownBuilder'
 import {
@@ -21,6 +22,7 @@ import {
   textFromEntries,
 } from '../helpers/spellHelpers'
 import { inDiceOrder, spellDice } from '../helpers/spellDice'
+import { withPlainDice } from '../helpers/untaggedDice'
 
 /**
  * Maps one 5etools spell record to the importer's common mapped-note shape.
@@ -31,10 +33,13 @@ import { inDiceOrder, spellDice } from '../helpers/spellDice'
 export async function mapSpell(record: FiveEToolsRecord): Promise<MappedNote> {
   const name = titleForRecord(record)
   const source = sourceForRecord(record)
+  // Some books write their dice as plain words (MYDND-491).
+  const diceRecord = withPlainDice(record)
   const data: SpellMarkdownData = {
     name,
     alias: record.name,
     source,
+    edition: editionOf(record),
     level: numberValue(record.level, 0),
     school: schoolName(record.school),
     castingTime: castingTimeText(record.time),
@@ -43,8 +48,8 @@ export async function mapSpell(record: FiveEToolsRecord): Promise<MappedNote> {
     duration: durationText(record.duration),
     concentration: concentrationFromRecord(record),
     ritual: ritualFromRecord(record),
-    damageTypes: inDiceOrder(damageTypesFromRecord(record.damageInflict), record.entries),
-    dice: spellDice(record),
+    damageTypes: inDiceOrder(damageTypesFromRecord(diceRecord.damageInflict), diceRecord.entries),
+    dice: spellDice(diceRecord),
     classes: classesFromRecord(record.classes),
     body: textFromEntries(record.entriesHigherLevel, record.entries),
   }

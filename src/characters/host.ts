@@ -2,6 +2,7 @@
 // ui/ and obsidian/ — React, and the Obsidian edges. The pure half is index.ts.
 // Rules: scripts/eslint-domain-order.mjs.
 
+export { registerAtlasCounterFold } from './obsidian/atlasCounterFold'
 export { installVaultSheetTemplate } from './obsidian/atlasTemplate'
 export { renderCharsheetFence } from './obsidian/charsheetFence'
 export { characterNoteStores } from './obsidian/noteStores'
@@ -15,6 +16,7 @@ export {
   rebuildVaultCharacter,
   saveVaultCharacter,
 } from './obsidian/vaultCharacterActions'
+export { Portrait } from './ui/CharacterCard'
 export { useCharacterRollModes } from './ui/characterRollModes'
 export { CharacterSheet } from './ui/CharacterSheet'
 export { ExhaustionStepper } from './ui/ExhaustionStepper'

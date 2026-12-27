@@ -32,6 +32,7 @@ export async function buildWeaponMarkdown(data: WeaponMarkdownData): Promise<str
     buildItemFrontmatter({
       name: data.name,
       source: data.source,
+      edition: data.edition,
       itemType: data.itemType,
       prefixExtra: {
         ...(data.weaponCategory ? { weapon_category: data.weaponCategory } : {}),

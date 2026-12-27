@@ -1,5 +1,6 @@
 import { CopyResolver } from './copyResolver'
-import { CATEGORY_KEYS, collectImportPaths, IMPORT_CATEGORIES, isJson, readImportFile, type ParsedImportFile, type VaultAdapter } from './fileHandler'
+import { CATEGORY_KEYS, collectImportPaths, IMPORT_CATEGORIES, isJson, readImportFile, readPublicationDates, type ParsedImportFile, type VaultAdapter } from './fileHandler'
+import { bookEdition, markedEdition } from './helpers/edition'
 import { classesFromRecord } from './helpers/spellHelpers'
 import { collectItemEntries, expandRecordItemEntries, flattenMagicVariant } from './helpers/items/magicVariants'
 import { importFeats } from './importers/featImporter'
@@ -13,7 +14,7 @@ import { importBackgrounds } from './importers/backgroundImporter'
 import { importSpecies } from './importers/speciesImporter'
 import { importClasses } from './importers/classImporter'
 import type { ImportContext, ImportCounts, WritableVault } from './importers/entityImporter'
-import { DISEASE_MARK, FEATURE_TYPE_LABELS_MARK, ITEM_GROUP_MARK } from './types'
+import { DISEASE_MARK, EDITION_MARK, FEATURE_TYPE_LABELS_MARK, ITEM_GROUP_MARK } from './types'
 import { DEFAULT_NOTE_FOLDERS, type NoteFoldersSettings } from '../../platform'
 import { RecordIndex, type IndexedKey } from './recordIndex'
 import type { FiveEToolsCategory, FiveEToolsRecord } from './types'
@@ -42,6 +43,9 @@ export interface ImportProgress {
  * - `unresolved`, the copies (`_copy`) whose base record was not among the
  *   files read, which are not written rather than written without the stats
  *   they inherit.
+ *
+ * `unknownBooks`, there only when it names one, is the books whose edition
+ * nothing said, so their notes were written `5.0e` (MYDND-477).
  */
 export interface ImportReport {
   files: number
@@ -51,6 +55,7 @@ export interface ImportReport {
   skipped: number
   reprinted: number
   unresolved: number
+  unknownBooks?: string[]
 }
 
 type CategoryImporter = (
@@ -99,6 +104,7 @@ export class FiveEToolsImportCoordinator {
       const paths = await collectImportPaths(this.adapter, path)
       const isSingleFile = paths.length === 1 && isJson(paths[0]) && isJson(path)
       const explicit = isSingleFile ? category : undefined
+      const dates = await readPublicationDates(this.adapter, path, paths)
 
       // Pass 1: load and index.
       const index = new RecordIndex()
@@ -131,6 +137,7 @@ export class FiveEToolsImportCoordinator {
         if (!records) lookups.set(key, records = index.records(key).flatMap(record => resolver.resolve(record, key) ?? []))
         return records
       }
+      const unknownBooks = new Set<string>()
       const report: ImportReport = { files: loaded.length, records: 0, imported: 0, updated: 0, skipped: 0, reprinted: 0, unresolved: 0 }
       for (const file of loaded) {
         const fileName = file.path.split('/').pop() ?? file.path
@@ -139,9 +146,17 @@ export class FiveEToolsImportCoordinator {
           for (const key of CATEGORY_KEYS[fileCategory]) {
             for (const record of file.arrays[key] ?? []) {
               report.records += 1
-              const result = resolver.resolve(record, key)
-              if (!result) report.unresolved += 1
-              else if (fileCategory === 'spells') resolved.push(withSpellClasses(result, index))
+              const copied = resolver.resolve(record, key)
+              if (!copied) {
+                report.unresolved += 1
+                continue
+              }
+              const source = typeof copied.source === 'string' ? copied.source.trim() : ''
+              // The record's own mark, not one a `_copy` inherits from an older book.
+              const edition = markedEdition(record.edition) ?? file.edition ?? bookEdition(source, dates)
+              if (!edition && source) unknownBooks.add(source)
+              const result: FiveEToolsRecord = { ...copied, [EDITION_MARK]: edition ?? '5.0e' }
+              if (fileCategory === 'spells') resolved.push(withSpellClasses(result, index))
               else if (key === 'itemGroup') resolved.push({ ...result, [ITEM_GROUP_MARK]: true })
               else if (key === 'magicvariant') resolved.push(expandRecordItemEntries(flattenMagicVariant(result), itemEntries))
               else if (fileCategory === 'items') resolved.push(expandRecordItemEntries(result, itemEntries))
@@ -170,6 +185,7 @@ export class FiveEToolsImportCoordinator {
         }
       }
 
+      if (unknownBooks.size) report.unknownBooks = [...unknownBooks].sort()
       this.notify(describeImport(report))
       return report
     } catch (cause) {
@@ -217,7 +233,20 @@ export function describeImport(report: ImportReport): string {
   const unresolved = report.unresolved
     ? `, ${plural(report.unresolved, 'copy', 'copies')} not written (the record it copies is not in the imported files)`
     : ''
-  return `5etools import: ${plural(report.imported, 'note', 'notes')} written${updated}${reprinted}${skipped}${unresolved}, from ${plural(report.files, 'JSON file', 'JSON files')}.`
+  return `5etools import: ${plural(report.imported, 'note', 'notes')} written${updated}${reprinted}${skipped}${unresolved}, from ${plural(report.files, 'JSON file', 'JSON files')}.${describeUnknownBooks(report.unknownBooks ?? [])}`
+}
+
+/** The books named before the Notice says how many more there are. */
+const NAMED_BOOKS = 5
+
+/**
+ * The sentence that names the books nothing could place, so that a 2024 one
+ * the importer does not know is not written `5.0e` in silence (MYDND-477).
+ */
+function describeUnknownBooks(books: readonly string[]): string {
+  if (!books.length) return ''
+  const more = books.length > NAMED_BOOKS ? ` and ${books.length - NAMED_BOOKS} more` : ''
+  return ` Edition not known, so marked 5.0e (2014 rules): ${books.slice(0, NAMED_BOOKS).join(', ')}${more}. If that is wrong, import with 5etools' books.json and adventures.json in the folder or one above it.`
 }
 
 /**

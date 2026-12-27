@@ -30,7 +30,7 @@ export function EncounterAside({
   onClose: () => void
 }) {
   const compendium = useCompendium()
-  const rows = useCatalogRows(() => compendium.monsters.list())
+  const rows = useCatalogRows(() => compendium.monsters.list(), compendium.monsters)
   const monster = c.monsterId ? (rows.find(r => r.id === c.monsterId) ?? null) : null
   const hasStatus = Boolean(status.concentration) || status.conditions.length > 0
 

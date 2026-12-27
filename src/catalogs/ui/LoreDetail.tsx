@@ -6,7 +6,7 @@ import { EditNoteButton } from './EditNoteButton'
 import { CloseButton } from './ShelfCatalog'
 
 /**
- * One species, background or condition, opened from a shelf (MYDND-306).
+ * One species, background, condition or language, opened from a shelf (MYDND-306).
  *
  * Header: the name, a line under it, and the frontmatter as chips. Body: what
  * the note says, rendered by Obsidian, with the exporter's preamble taken off

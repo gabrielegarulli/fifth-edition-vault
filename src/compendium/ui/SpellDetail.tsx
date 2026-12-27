@@ -69,7 +69,7 @@ export function SpellDetail({ row, onClose }: { row: SpellRow; onClose?: () => v
  */
 export function SpellWindow({ id }: { id: string | null }) {
   const compendium = useCompendium()
-  const rows = useCatalogRows(() => compendium.spells.list())
+  const rows = useCatalogRows(() => compendium.spells.list(), compendium.spells)
   const row = id ? rows.find(r => r.id === id) : undefined
   if (!row) {
     return (

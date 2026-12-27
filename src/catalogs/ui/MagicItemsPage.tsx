@@ -17,11 +17,12 @@ import {
 import { useCompendium } from '../../compendium/host'
 import type { MagicItemRow } from '../../compendium'
 import {
+  ReadFailed,
   useElementWidth,
   useFacetSet,
   useCatalogRows,
-  useVaultGeneration,
 } from '../../platform/host'
+import { useCraftableFrom } from './craftable'
 import { useCatalogPage } from './hooks/useCatalogPage'
 import { useRoster, useCharacters } from '../../characters/host'
 import type { CharacterInventory } from '../../characterModel'
@@ -34,65 +35,6 @@ import { HiddenNotes } from './HiddenNotes'
 import { NewNoteButton } from './NewNoteButton'
 import { PageSheetButton, usePageView } from './PageSheet'
 import { useMagicEconomy } from '../../campaign/host'
-
-const RARITY_ESSENCE_MAP: Record<string, string> = {
-  uncommon: 'frail',
-  rare: 'robust',
-  'very rare': 'potent',
-  legendary: 'mythic',
-}
-
-function isCraftable(
-  item: MagicItemRow,
-  harvestedKeys: Set<string>,
-  essenceRarities: Set<string>,
-  equipmentRows: Array<{ name: string; itemType: string | null }>,
-): boolean {
-  if (item.rarity?.toLowerCase() === 'artifact') return false
-
-  const component = item.craftComponent?.toLowerCase()
-  const creatureType = item.craftCreatureType?.toLowerCase()
-
-  if (component && creatureType) {
-    let ok = false
-    for (const key of harvestedKeys) {
-      const [ct, cn] = key.split('::')
-      if (ct === creatureType && cn.includes(component)) {
-        ok = true
-        break
-      }
-    }
-    if (!ok) return false
-  } else if (component) {
-    let ok = false
-    for (const key of harvestedKeys) {
-      if (key.includes(component)) {
-        ok = true
-        break
-      }
-    }
-    if (!ok) return false
-  }
-
-  // Essence requirement
-  const rarity = item.rarity?.toLowerCase() ?? ''
-  if (RARITY_ESSENCE_MAP[rarity]) {
-    if (!essenceRarities.has(rarity)) return false
-  }
-
-  // Base item requirement
-  if (item.baseItemType && equipmentRows.length > 0) {
-    const want = item.baseItemType.toLowerCase()
-    const baseOk = equipmentRows.some(r => {
-      const n = r.name.toLowerCase()
-      const t = (r.itemType ?? '').toLowerCase()
-      return n.includes(want) || t.includes(want)
-    })
-    if (!baseOk) return false
-  }
-
-  return true
-}
 
 /**
  * Magic items — the "Magic Items Layout Proposal" canvas, as drawn (MYDND-76).
@@ -110,7 +52,8 @@ function isCraftable(
  *
  * Departures from the canvas, each so nothing is unreachable or invented: "Varies"
  * (417 notes) and "Unknown" get shelves of their own; the rail's Has keeps
- * "Craftable", the filter this page had before; and a card with no charge, bonus
+ * "Craftable", the filter this page had before, where its slot is filled
+ * (MYDND-452); and a card with no charge, bonus
  * or spell to show shows its note's first sentence. Board B, "For a character",
  * went in MYDND-163.
  *
@@ -132,12 +75,12 @@ const ATTUNE = [
 
 export default function MagicItemsPage() {
   const compendium = useCompendium()
-  const rows = useCatalogRows(() => compendium.magicItems.list())
-  const hidden = useCatalogRows(() => compendium.magicItems.hidden())
+  const rows = useCatalogRows(() => compendium.magicItems.list(), compendium.magicItems)
+  const hidden = useCatalogRows(() => compendium.magicItems.hidden(), compendium.magicItems)
   const economy = useMagicEconomy()
-  const { entries: roster } = useRoster()
+  const { entries: roster, error: rosterError } = useRoster()
   const { inventory } = useCharacters()
-  const generation = useVaultGeneration()
+  const craftableFrom = useCraftableFrom()
 
   const [inventories, setInventories] = useState<Record<string, CharacterInventory>>({})
 
@@ -155,68 +98,31 @@ export default function MagicItemsPage() {
       }
       if (!cancelled) setInventories(nextMap)
     }
-    if (roster.length > 0) {
+    // Only the Craftable filter reads the bags, its count included, so also
+    // while it is off. The roster is read again when a character's note changes,
+    // and a bag is in that note: no signal of its own (MYDND-465).
+    if (craftableFrom && roster.length > 0) {
       void loadPartyInventories()
     }
     return () => {
       cancelled = true
     }
-  }, [roster, generation, inventory])
+  }, [roster, inventory, craftableFrom])
 
-  const harvestedKeys = useMemo(() => {
-    const keys = new Set<string>()
-    for (const inv of Object.values(inventories)) {
-      for (const item of inv.items) {
-        if (item.component_id) {
-          keys.add(item.component_id.toLowerCase())
-        }
-        if (item.name) {
-          keys.add(item.name.toLowerCase())
-        }
-      }
-    }
-    return keys
-  }, [inventories])
+  const bag = useMemo(() => Object.values(inventories).flatMap(inv => inv.items), [inventories])
+  const isCraftable = useMemo(() => craftableFrom?.(bag) ?? null, [craftableFrom, bag])
 
-  const essenceRarities = useMemo(() => {
-    const set = new Set<string>()
-    for (const inv of Object.values(inventories)) {
-      for (const item of inv.items) {
-        const name = (item.name || item.essence_id || '').toLowerCase()
-        if (name.includes('frail') || name.includes('uncommon')) set.add('uncommon')
-        if (name.includes('robust') || name.includes('rare')) set.add('rare')
-        if (name.includes('potent') || name.includes('very rare')) set.add('very rare')
-        if (name.includes('mythic') || name.includes('legendary')) set.add('legendary')
-      }
-    }
-    return set
-  }, [inventories])
-
-  const equipmentRows = useMemo(() => {
-    const eq: Array<{ name: string; itemType: string | null }> = []
-    for (const inv of Object.values(inventories)) {
-      for (const item of inv.items) {
-        if (item.content_item_id || item.name) {
-          eq.push({ name: item.name || item.content_item_id || '', itemType: null })
-        }
-      }
-    }
-    return eq
-  }, [inventories])
-
-  // The craftable facet's dep, as a string (MYDND-382): two Sets and an array
-  // went to `useCatalogPage` raw, which fingerprints deps with
-  // `JSON.stringify`, so the Sets keyed as `{}` and the facet never refreshed on
-  // its own; the array was stringified on every render. Built once per party
-  // inventory read.
+  // The craftable facet's dep, as a string (MYDND-382): `useCatalogPage`
+  // fingerprints deps with `JSON.stringify`, so an object there is a facet that
+  // never refreshes, or one stringified on every render. Built once per party
+  // inventory read, from what the rule reads off a row.
   const craftKey = useMemo(
     () =>
-      [
-        [...harvestedKeys].sort().join(','),
-        [...essenceRarities].sort().join(','),
-        equipmentRows.map(r => r.name).join(','),
-      ].join('|'),
-    [harvestedKeys, essenceRarities, equipmentRows],
+      bag
+        .map(r => [r.name, r.content_item_id, r.component_id, r.creature_type, r.essence_id].map(v => v ?? '').join('/'))
+        .sort()
+        .join('|'),
+    [bag],
   )
 
   const attunes = useFacetSet('attunes')
@@ -261,7 +167,7 @@ export default function MagicItemsPage() {
         deps: [cursedOnly],
       },
       {
-        predicate: i => !craftableOnly || isCraftable(i, harvestedKeys, essenceRarities, equipmentRows),
+        predicate: i => !craftableOnly || !isCraftable || isCraftable(i),
         active: craftableOnly,
         reset: () => setCraftableOnly(false),
         deps: [craftableOnly, craftableOnly ? craftKey : ''],
@@ -329,8 +235,8 @@ export default function MagicItemsPage() {
   const sentientCount = rows.filter(i => i.sentient).length
   const cursedCount = rows.filter(i => i.cursed).length
   const craftableCount = useMemo(
-    () => rows.filter(i => isCraftable(i, harvestedKeys, essenceRarities, equipmentRows)).length,
-    [rows, harvestedKeys, essenceRarities, equipmentRows],
+    () => (isCraftable ? rows.filter(isCraftable).length : 0),
+    [rows, isCraftable],
   )
 
   const activeFilters = [
@@ -374,6 +280,14 @@ export default function MagicItemsPage() {
       </p>
     ) : null
 
+  // Only the Craftable filter reads the party, so only with it is this said (MYDND-501).
+  const notices = (
+    <>
+      <HiddenNotes hidden={hidden} noun="magic item" />
+      {craftableFrom && rosterError ? <ReadFailed error={rosterError} canvas /> : null}
+    </>
+  )
+
   const filterControls = (
     <>
       <SourcePicker options={sourceOptions} sources={sources} />
@@ -415,7 +329,7 @@ export default function MagicItemsPage() {
         <Check label="Charges" count={chargesCount} checked={chargesOnly} onChange={setChargesOnly} />
         <Check label="Sentience" count={sentientCount} checked={sentientOnly} onChange={setSentientOnly} />
         <Check label="A curse" count={cursedCount} checked={cursedOnly} onChange={setCursedOnly} />
-        <Check label="Craftable" count={craftableCount} checked={craftableOnly} onChange={setCraftableOnly} />
+        {isCraftable ? <Check label="Craftable" count={craftableCount} checked={craftableOnly} onChange={setCraftableOnly} /> : null}
       </FilterGroup>
 
       <FilterGroup title="Type" className="bst-group--has" active={types.selected.size}>
@@ -447,7 +361,7 @@ export default function MagicItemsPage() {
             </aside>
 
             <div ref={scrollerRef} className="my-dnd-vault__scroll bst-shelves bst-shelves--spells">
-              <HiddenNotes hidden={hidden} noun="magic item" />
+              {notices}
               {body ??
                 shelves.map(({ shelf, rows: onShelf }) => {
                   const limit = previewCount(columns)
@@ -521,7 +435,7 @@ export default function MagicItemsPage() {
           </header>
 
           <div ref={scrollerRef} className={view.layout === 'cards' ? 'my-dnd-vault__scroll bst-shelves bst-shelves--narrow' : 'my-dnd-vault__scroll'}>
-            <HiddenNotes hidden={hidden} noun="magic item" />
+            {notices}
             {body ??
               (view.layout === 'cards'
                 ? shelves.map(({ shelf, rows: onShelf }) => (

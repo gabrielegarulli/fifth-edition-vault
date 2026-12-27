@@ -4,7 +4,7 @@
  * Frontmatter stays flat for Obsidian properties. The structured
  * `vault-class` fence is consumed by the class catalog and character builder.
  */
-import { buildFrontmatter, editionOf, renderEntityNote, toYaml } from './baseMarkdownBuilder'
+import { buildFrontmatter, renderEntityNote, toYaml } from './baseMarkdownBuilder'
 import { classTags, type ClassMarkdownData } from '../helpers/classHelpers'
 import { normalizeVaultSkillList } from '../helpers/mapperHelpers'
 
@@ -30,6 +30,7 @@ export async function buildClassMarkdown(data: ClassMarkdownData): Promise<strin
     buildFrontmatter({
       title: data.name,
       source: data.source,
+      edition: data.edition,
       extra,
       tags,
       aliases: [data.name],
@@ -86,7 +87,7 @@ function buildBody(data: ClassMarkdownData): string {
   const fencePayload: Record<string, unknown> = {
     name: data.name,
     source: data.source,
-    edition: editionOf(data.source),
+    edition: data.edition,
     hit_die: data.hitDie,
   }
   if (data.spellcastingAbility) {

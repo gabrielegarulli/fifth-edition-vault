@@ -4,7 +4,7 @@
 import { useState } from 'react'
 import { abilityMod, fmtMod } from '@vault/derive/dnd5e.js'
 
-import { crGlyph, formatXp, kindLine } from '../model/bestiary'
+import { crGlyph, formatXp, fullKindLine } from '../model/bestiary'
 import {
   ABILITY_LABELS,
   abilitiesOf,
@@ -35,7 +35,7 @@ import type { MonsterEncounter } from './context'
 /**
  * One monster, opened from a shelf — design A's right-hand panel (MYDND-64).
  *
- * Header: token, name, `size type · alignment · source`; chips for CR and XP,
+ * Header: token, name, `size type (subtypes) · alignment · source`; chips for CR and XP,
  * initiative and senses; AC / HP / Speed tiles; the six abilities; saves,
  * skills and defences as lines. Body: every list the fence has — traits,
  * actions, bonus actions, reactions, legendary and mythic actions — numbered,
@@ -97,7 +97,7 @@ export function MonsterDetail({
   const rollName = isScaled && shownCr !== null ? scaledMonsterName(monster.name, shownCr) : monster.name
   const creature: RollContext = { name: rollName, notePath: monster.path }
   const alignment = scalar(fence?.alignment)
-  const subtitle = [kindLine(monster), alignment, monster.source].filter(Boolean).join(' · ')
+  const subtitle = [fullKindLine(monster), alignment, monster.source].filter(Boolean).join(' · ')
   const prose = detail ? stripPreamble(detail.prose) : ''
 
   return (
@@ -397,7 +397,7 @@ function Lines({ fence, creature }: { fence: StatblockFence; creature: RollConte
 function LanguagesLine({ text }: { text: string | null }) {
   const app = useObsidian()
   const compendium = useCompendium()
-  const notes = useCatalogRows(() => languagesByName(compendium.languages.list()))
+  const notes = useCatalogRows(() => languagesByName(compendium.languages.list()), compendium.languages)
   if (!text) return null
   return (
     <p className="bst-line">

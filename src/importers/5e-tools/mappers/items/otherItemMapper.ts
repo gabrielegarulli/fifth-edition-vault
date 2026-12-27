@@ -1,6 +1,7 @@
 /**
  * Coordinates transformation of fallback, miscellaneous, and mount-like items.
  */
+import { editionOf } from '../../helpers/edition'
 import type { FiveEToolsRecord, MappedNote } from '../../types'
 import { buildOtherItemMarkdown } from '../../mdBuilders/items/otherItemMarkdownBuilder'
 import {
@@ -24,6 +25,7 @@ export async function mapOtherItem(record: FiveEToolsRecord): Promise<MappedNote
   const data: OtherItemMarkdownData = {
     name: typeof record.name === 'string' ? record.name : 'Unnamed Item',
     source: sourceForOtherItem(record),
+    edition: editionOf(record),
     itemType: otherItemTypeName(record.type),
     costCp: otherItemCostCopper(record),
     weight: otherItemWeight(record),

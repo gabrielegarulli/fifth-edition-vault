@@ -20,6 +20,17 @@ function readMain(): string {
   return fs.readFileSync(MAIN_PATH, 'utf8')
 }
 
+describe('one file (MYDND-461)', () => {
+  it('is all in main.js, with every page in it', () => {
+    // Obsidian installs main.js, styles.css and manifest.json, and nothing else.
+    const main = readMain()
+    expect(fs.readdirSync(path.dirname(MAIN_PATH)).filter(f => /\.[cm]?js$/.test(f))).toEqual(['main.js'])
+    expect(main).not.toMatch(/\bimport\(\s*["'`]\.|require\(\s*["'`]\.\.?\//)
+    // The website's pages, which come in files of their own.
+    expect(main).not.toContain('This page did not load')
+  })
+})
+
 describe('bundle guards (MYDND-141)', () => {
   it('decides nothing at runtime on process.env.NODE_ENV', () => {
     expect(readMain()).not.toMatch(/process\.env\.NODE_ENV/)

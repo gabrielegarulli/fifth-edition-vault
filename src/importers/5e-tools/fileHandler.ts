@@ -1,3 +1,4 @@
+import { markedEdition, publicationDatesIn, type Edition, type PublicationDates } from './helpers/edition'
 import { INDEXED_KEYS, isSpellSources, type IndexedArrays, type IndexedKey } from './recordIndex'
 import type { FiveEToolsCategory, FiveEToolsRecord } from './types'
 import { withVariantSource } from './helpers/items/magicVariants'
@@ -30,6 +31,8 @@ export interface ParsedImportFile {
    * (`"KT:OR": "Order Talent"`), for its optional features (MYDND-330).
    */
   featureTypeLabels?: Record<string, string>
+  /** The edition a homebrew file states for all it holds, `_meta.edition` (MYDND-477). */
+  edition?: Edition
 }
 
 export const IMPORT_CATEGORIES: readonly { value: FiveEToolsCategory; label: string }[] = [
@@ -132,7 +135,48 @@ export async function readImportFile(
   const records = categoryRecords(arrays, explicitCategory)
   if (!category && !Object.keys(arrays).length) return null
   const featureTypeLabels = metaFeatureTypeLabels(data._meta)
-  return { path: filePath, category, records, arrays, ...(featureTypeLabels ? { featureTypeLabels } : {}) }
+  const edition = isObject(data._meta) ? markedEdition(data._meta.edition) : null
+  return {
+    path: filePath, category, records, arrays,
+    ...(featureTypeLabels ? { featureTypeLabels } : {}),
+    ...(edition ? { edition } : {}),
+  }
+}
+
+/**
+ * When 5etools' books came out, from every `books.json` and `adventures.json`
+ * among the files to import or in a folder above them (MYDND-477): an import
+ * of `data/bestiary` finds them in `data/`, and one of a file on its own may
+ * find none. It never leaves the vault, a path being relative to its root.
+ * One that cannot be read is passed over, as the built-in lists still answer.
+ *
+ * @param adapter Vault adapter.
+ * @param inputPath The path the import was given.
+ * @param paths The files `collectImportPaths` found under it.
+ * @returns Dates by upper-cased source code.
+ */
+export async function readPublicationDates(adapter: VaultAdapter, inputPath: string, paths: readonly string[]): Promise<PublicationDates> {
+  const files = new Set(paths.filter(path => DATE_FILES.some(name => path === name || path.endsWith(`/${name}`))))
+  const segments = normalisePath(inputPath).split('/')
+  for (let depth = segments.length - 1; depth >= 0; depth -= 1) {
+    for (const name of DATE_FILES) files.add([...segments.slice(0, depth), name].join('/'))
+  }
+  const dates = new Map<string, string>()
+  for (const file of files) {
+    try {
+      if (!(await adapter.exists(file, true))) continue
+      for (const [source, published] of publicationDatesIn(JSON.parse(await adapter.read(file)))) dates.set(source, published)
+    } catch {
+      // Not readable, or not JSON: another file or the built-in lists answer.
+    }
+  }
+  return dates
+}
+
+const DATE_FILES = ['books.json', 'adventures.json'] as const
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value))
 }
 
 /**

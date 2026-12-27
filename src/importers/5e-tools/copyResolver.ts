@@ -156,9 +156,12 @@ export function mergeCopy(base: FiveEToolsRecord, copy: FiveEToolsRecord): FiveE
  */
 function applyMods(record: Json, mods: Json): void {
   for (const [prop, value] of Object.entries(mods)) {
+    if (!isSafePath(prop)) continue
     for (const mod of Array.isArray(value) ? value : [value]) {
       if (mod === 'remove') {
-        delete record[prop]
+        // By path too: `"inherits.srd52": "remove"` on a magic variant.
+        const at = objectAt(record, prop)
+        if (at) delete at.node[at.last]
         continue
       }
       if (!mod || typeof mod !== 'object') continue
@@ -167,20 +170,33 @@ function applyMods(record: Json, mods: Json): void {
   }
 }
 
+/**
+ * Names that lead off a record onto what every object shares. The file is
+ * anybody's: `"__proto__.x"` would set `x` on all of them (MYDND-466).
+ */
+const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+const isSafePath = (path: string): boolean => !path.split('.').some(part => UNSAFE_KEYS.has(part))
+
+/** The object a dotted path's last name is on, or `null` when the path leads nowhere. */
+function objectAt(record: Json, path: string): { node: Json; last: string } | null {
+  const parts = path.split('.')
+  const last = parts.pop() ?? ''
+  let node: Json = record
+  for (const part of parts) {
+    const next = node[part]
+    if (!next || typeof next !== 'object' || Array.isArray(next)) return null
+    node = next as Json
+  }
+  return { node, last }
+}
+
 function applyMod(record: Json, prop: string, mod: Json): void {
   // A magic variant edits its `inherits` by path: `"inherits.entries"`
   // (MYDND-333). `setProp` already follows a path; the rest apply to the
   // object the path leads to, and to nothing when it leads nowhere.
   if (prop.includes('.') && mod.mode !== 'setProp') {
-    const parts = prop.split('.')
-    const last = parts.pop() ?? ''
-    let node: Json = record
-    for (const part of parts) {
-      const next = node[part]
-      if (!next || typeof next !== 'object' || Array.isArray(next)) return
-      node = next as Json
-    }
-    applyMod(node, last, mod)
+    const at = objectAt(record, prop)
+    if (at) applyMod(at.node, at.last, mod)
     return
   }
   switch (mod.mode) {
@@ -266,6 +282,8 @@ function replaceText(value: unknown, mod: Json): unknown {
 
 /** `setProp`: sets a dotted path; `null` removes it. */
 function setPath(record: Json, path: string, value: unknown): void {
+  // `mod.prop` names its own path, which `applyMods` has not seen.
+  if (!isSafePath(path)) return
   const parts = path.split('.')
   let node: Json = record
   for (const part of parts.slice(0, -1)) {

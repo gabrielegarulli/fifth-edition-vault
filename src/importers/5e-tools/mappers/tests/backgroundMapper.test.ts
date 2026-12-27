@@ -285,3 +285,38 @@ describe('background mapper — edge cases', () => {
     expect(new Set(keys).size).toBe(keys.length)
   })
 })
+
+describe('background mapper — tags in the starting equipment (Investigator / VRGR, MYDND-489)', () => {
+  it('writes a displayName as plain text, and leaves an item reference as it is', async () => {
+    const note = await mapBackground({
+      name: 'Investigator',
+      source: 'VRGR',
+      startingEquipment: [
+        {
+          _: [
+            'magnifying glass|phb',
+            {
+              item: 'trinket|phb',
+              displayName:
+                'evidence from a past case (choose one or roll for a trinket from the {@item Horror Trinket|VRGR|Horror Trinkets})',
+            },
+          ],
+        },
+      ],
+      entries: [],
+    })
+
+    const fence = /```vault-background\r?\n([\s\S]*?)```/.exec(note.markdown)?.[1] ?? ''
+    expect((parse(fence) as { starting_equipment: unknown }).starting_equipment).toEqual([
+      {
+        A: [
+          'magnifying glass|phb',
+          {
+            item: 'trinket|phb',
+            displayName: 'evidence from a past case (choose one or roll for a trinket from the Horror Trinkets)',
+          },
+        ],
+      },
+    ])
+  })
+})

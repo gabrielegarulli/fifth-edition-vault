@@ -85,6 +85,9 @@ export function readUpdatePrefs(stored: unknown): UpdatePrefs {
 export class Updates {
   /** The release a notice is up for, so the hourly check does not stack a second. */
   private noticeFor: string | null = null
+  private notice: Notice | null = null
+  /** The plugin was turned off: a check still waiting for its answer says nothing. */
+  private stopped = false
 
   constructor(private readonly plugin: UpdatesPlugin) {}
 
@@ -111,6 +114,10 @@ export class Updates {
       callback: () => {
         this.openWhatsNew(new Set())
       },
+    })
+    this.plugin.register(() => {
+      this.stopped = true
+      this.notice?.hide()
     })
     this.plugin.app.workspace.onLayoutReady(() => {
       this.onStart()
@@ -173,7 +180,7 @@ export class Updates {
       apiSupports: requireApiVersion,
     })
     const version = versionToAnnounce(published, this.installed, this.prefs().actedOn)
-    if (version && !this.noticeFor) this.showNotice(version)
+    if (version && !this.noticeFor && !this.stopped) this.showNotice(version)
   }
 
   /**
@@ -203,6 +210,7 @@ export class Updates {
       setIcon(close, 'x')
     })
     const notice = new Notice(fragment, 0)
+    this.notice = notice
     notice.containerEl.addEventListener(
       'click',
       () => {

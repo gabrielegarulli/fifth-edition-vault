@@ -203,9 +203,9 @@ function SpeciesCard({
   onChange: () => void
 }) {
   const compendium = useCompendium()
-  const { detail } = useDetail(compendium.species, row?.id ?? null)
+  const { detail, loading } = useDetail(compendium.species, row?.id ?? null)
   // A homebrew language is offered to a species' language pick too (MYDND-332).
-  const languageNotes = useCatalogRows(() => languagesByName(compendium.languages.list()))
+  const languageNotes = useCatalogRows(() => languagesByName(compendium.languages.list()), compendium.languages)
   // Versatile, Custom Lineage's Feat (MYDND-244).
   const grant = feat ? speciesFeatGrant(race, draft.race) : null
   const sizes = sizeOptions(race)
@@ -397,7 +397,8 @@ function SpeciesCard({
           })}
         </div>
       ) : (
-        <p className="bst-cb-note">No choices to make.</p>
+        // The questions are in the note's fence: until it is read, none is not an answer.
+        <p className="bst-cb-note">{loading ? 'Its choices show once the note is read.' : 'No choices to make.'}</p>
       )}
       {isLegacyEdition(row?.edition) ? <p className="bst-cb-note">{LEGACY_INCREASE_NOTE}</p> : null}
       {grant && feat ? (
