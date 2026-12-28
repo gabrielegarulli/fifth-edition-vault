@@ -14,7 +14,8 @@ plugin folder holds no content and no data besides its settings. The one
 request on a timer is Fifth Edition Vault's update check: the published
 `manifest.json`, hourly, while **Check for updates** is on
 (`src/app/obsidian/updates.ts`). Its release notes are `changelog/<version>.md`,
-bundled into `main.js`, and a release commit adds its own.
+bundled into `main.js`, and a release commit adds its own. While Atlas VTT 0.25
+or later is on, Atlas does that check instead (`src/app/obsidian/updateHub.ts`).
 
 ## Where things live
 
@@ -40,7 +41,7 @@ bundled into `main.js`, and a release commit adds its own.
 | the nav: the rail, the phone's tabs and sheets, the menu | the menu `src/platform/model/menu.ts`; the rail `src/app/ui/NavRail.tsx` and `railState.tsx`; the phone's `src/app/ui/NarrowNav.tsx`; the builder `src/app/ui/settings/MenuSection.tsx`; `styles/nav.css` |
 | a setting | the settings modal, `src/app/ui/settings/SettingsModal.tsx`; `data.json` values in `src/app/model/settings.ts` (what it holds, the merge, the reload) and their setters, the look's store and the device's in `src/app/obsidian/settingsStore.ts`, a campaign's rules in the campaign's note, the look and a page's settings in `src/platform/model/look.ts` (the web build's in `web/look.ts`) |
 | the look: theme, accent, colours, icons, a page's sheet | `src/platform/model/look.ts`, `src/platform/ui/look.tsx` (`LookScope`), `ArtMark.tsx`, `ColourField.tsx`; a page's sheet `src/catalogs/ui/PageSheet.tsx` over `catalogs/model/pageOptions.ts`; `styles/look.css`, `styles/parchment.css` |
-| the update notice, What's new, or a release's notes | `src/app/obsidian/updates.ts` and `whatsNewModal.ts`, over `src/app/model/updates.ts` and `changelog.ts`; the notes are `changelog/<version>.md` |
+| the update notice, What's new, or a release's notes | `src/app/obsidian/updates.ts` and `whatsNewModal.ts`, over `src/app/model/updates.ts` and `changelog.ts`; the notes are `changelog/<version>.md`; the plugin's place in Atlas VTT's updates window is `updateHub.ts` in both folders |
 | a failure somebody reported with a code (`Report code K7P2QX`) | search the source for the code: it is written at the one place that shows it. `src/platform/model/reported.ts` says how to add one |
 | styling | `styles/index.css`, the one entry point, importing a partial per area (`styles/builder.css`, `styles/gm.css`, …) |
 | the plugin's entry point | `src/main.ts` |

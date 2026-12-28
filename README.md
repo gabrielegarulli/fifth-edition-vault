@@ -198,6 +198,13 @@ for updates**, and the plugin makes no request unless you import a character
 by its link. The release notes in **What's new** are inside the plugin, so
 they're never downloaded.
 
+If you use [Atlas VTT](https://atlas-vtt.dev) 0.25 or later, its updates window
+lists this plugin and its release notes, and Atlas looks for new releases
+instead: it reads `manifest.json`, and `CHANGELOG.md` when you open an update,
+from this repository, as Atlas's own **Updates** settings say. This plugin's
+hourly request then stops. Switching off **Check for updates** here takes the
+plugin out of Atlas's window too.
+
 It writes only when you ask it to:
 
 - the rules notes and their Bases views, into the folders under **Note

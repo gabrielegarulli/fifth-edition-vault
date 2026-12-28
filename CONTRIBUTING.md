@@ -115,12 +115,17 @@ code keeps.
 
 ## Releases
 
-The maintainer runs **Actions → Prepare Plugin Release** with the version from
-`manifest.json`. It checks that the version matches `manifest.json`,
+The maintainer runs **Actions → Prepare Plugin Release** on the `release/x.y.z`
+branch, with the version from `manifest.json`. It checks that the version matches `manifest.json`,
 `package.json` and `versions.json`, runs every check above, attests the build,
 and creates a **draft** release tagged with the bare version (`0.1.0`, never
 `v0.1.0`, as Obsidian and BRAT expect) carrying `main.js`, `manifest.json` and
-`styles.css`. Publishing the draft is done by hand.
+`styles.css`. Publishing the draft is done by hand, and **only then is the
+release branch merged**: an installed copy looks for updates in `main`'s
+`manifest.json`, so the release has to be there first.
+
+`CHANGELOG.md` is generated from `changelog/`. [Atlas VTT](https://atlas-vtt.dev)
+reads it to show what an update brings.
 
 ## Licensing your contribution
 

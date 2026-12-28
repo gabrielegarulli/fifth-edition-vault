@@ -96,6 +96,11 @@ export interface ActivityEntry {
   detail?: Record<string, unknown>
 }
 
+/** An entry with the day's note it was read from, which its time alone does not say (MYDND-507). */
+export interface LoggedEntry extends ActivityEntry {
+  day: string
+}
+
 export interface LogDay {
   /** The note's slug — the date, `2026-10-07`. */
   date: string
@@ -123,7 +128,7 @@ export interface Activity {
   /** One day's entries. One file read. */
   day(campaignId: string, date: string): Promise<LogDay>
   /** Recent entries across days, newest first. Reads `limit` days at most. */
-  recent(campaignId: string, days?: number): Promise<ActivityEntry[]>
+  recent(campaignId: string, days?: number): Promise<LoggedEntry[]>
   /** Append one entry to today's note. One file write. */
   append(campaignId: string, entry: Omit<ActivityEntry, 'at'> & { at?: string }): Promise<ActivityEntry>
 
@@ -144,6 +149,15 @@ export interface Activity {
 export function dayKey(date: Date): string {
   const pad = (n: number): string => String(n).padStart(2, '0')
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+/** The hour a new day of the log starts, in local time: a game that runs past midnight is still one evening (MYDND-507). */
+export const LOG_DAY_STARTS = 5
+
+/** The day the log files a moment under: `dayKey`, with the small hours counted as the evening before. */
+export function logDay(date: Date): string {
+  if (date.getHours() >= LOG_DAY_STARTS) return dayKey(date)
+  return dayKey(new Date(date.getFullYear(), date.getMonth(), date.getDate() - 1))
 }
 
 const isKind = (v: unknown): v is ActivityKind =>
@@ -281,11 +295,11 @@ export function createActivity(
     return { date, path, entries: parseEntries(extractFence(markdown ?? '', LOG_FENCE)) }
   }
 
-  const recent = async (campaignId: string, limit = 14): Promise<ActivityEntry[]> => {
-    const out: ActivityEntry[] = []
+  const recent = async (campaignId: string, limit = 14): Promise<LoggedEntry[]> => {
+    const out: LoggedEntry[] = []
     for (const date of days(campaignId).slice(0, limit)) {
       const loaded = await day(campaignId, date)
-      out.push(...loaded.entries)
+      out.push(...loaded.entries.map(entry => ({ ...entry, day: date })))
     }
     // Newest first across days. Entries within a day are stored oldest-first
     // because that is how a log reads when you open the note itself.
@@ -301,7 +315,7 @@ export function createActivity(
     const stamp = now()
     const at = entry.at ?? stamp.toISOString()
     const full: ActivityEntry = { ...entry, at }
-    const path = `${folderFor(campaignId)}/${dayKey(stamp)}.md`
+    const path = `${folderFor(campaignId)}/${logDay(stamp)}.md`
 
     const row = serialiseEntries([full]).entries as Record<string, unknown>[]
     let wrote = null as WrittenFence | null
@@ -326,9 +340,9 @@ export function createActivity(
         ...doc.frontmatter,
         // Written so a Base can table the log without parsing a fence, and so
         // the note says what it is when opened on its own.
-        title: dayKey(stamp),
+        title: logDay(stamp),
         campaign: campaignId,
-        date: dayKey(stamp),
+        date: logDay(stamp),
         entry_count: fence.count,
       }
       return serialiseNote({ frontmatter, body: setFenceText(doc.body, LOG_FENCE, fence.text) })
@@ -367,7 +381,7 @@ export function createActivity(
     session?: number | null
   }): Promise<string> => {
     const stamp = now()
-    const date = dayKey(stamp)
+    const date = logDay(stamp)
     const base = noteName(input.title?.trim() || `Session ${date}`)
     const taken = new Set(vault.notesIn(sessionsFolder()).map(n => n.slug))
     const name = uniqueName(base, taken)

@@ -161,6 +161,7 @@ function AddToCharacter({ feat, onCancel }: { feat: FeatRow; onCancel: () => voi
       const saved = await saveVaultCharacter(
         withFeatAdded(json, { id: feat.id, name: feat.name, source: feat.source }, questions.addition(has)),
         path,
+        json,
       )
       if (saved) setAdded(entry.name)
     } finally {

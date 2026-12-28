@@ -5,8 +5,8 @@
 //   node scripts/preflight.mjs [dir] --release 1.2.3     # and the release's version
 //
 // The manifest's shape and its 250-character, no-"Obsidian" description,
-// `package.json` and `versions.json` in step with it, the root files a
-// submission needs, and a bundle that carries the SRD notes and holds no
+// `package.json`, `versions.json` and `CHANGELOG.md` in step with it, the root
+// files a submission needs, and a bundle that carries the SRD notes and holds no
 // `eval`, `child_process`, source map or local path. `--release` adds what a
 // GitHub Release needs: the tag is exactly the manifest's version, `x.y.z`, no
 // `v` — Obsidian and BRAT both read the tag that way.
@@ -95,6 +95,11 @@ export function pluginChecks(dir, { release } = {}) {
     if (/^MIT License\b/.test(license) && !license.endsWith('SOFTWARE.')) {
       errors.push('LICENSE has text after the MIT licence, so GitHub does not recognise it; move it elsewhere')
     }
+  }
+  // Atlas VTT's Update Hub shows a waiting update's notes from here (MYDND-511).
+  if (!exists('CHANGELOG.md')) errors.push('CHANGELOG.md is missing')
+  else if (!read('CHANGELOG.md').split(/\r?\n/).some(line => line === `## ${manifest.version}` || line.startsWith(`## ${manifest.version} - `))) {
+    errors.push(`CHANGELOG.md has no "## ${manifest.version}" section, so Atlas VTT has no notes to show for it`)
   }
   if (exists('.obsidian')) errors.push('.obsidian/ is a vault folder; a plugin repository has none')
 

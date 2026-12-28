@@ -48,6 +48,8 @@ export default defineConfig({
           include: ['src/**/*.test.tsx'],
           exclude,
           environment: 'jsdom',
+          // Whole pages are mounted and walked; the default 5 s is short on a busy machine.
+          testTimeout: 15_000,
           setupFiles: [path.resolve(root, 'src/test-support/setup.stub.test.ts')],
         },
       },

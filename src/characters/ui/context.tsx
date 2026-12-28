@@ -49,8 +49,12 @@ export interface CharactersHost {
    *
    * `targetPath` saves over an existing Vault character — the builder's edit
    * mode (MYDND-24) — keeping its `local:` id and its note name.
+   *
+   * `opened` is the character as the caller read it: **pass it for every saved
+   * character** (MYDND-506). What changed in the note since is then kept, or the
+   * save refused where both changed the same choice.
    */
-  saveVaultCharacter: (json: VaultCharacterJson, targetPath?: string | null) => Promise<string | null>
+  saveVaultCharacter: (json: VaultCharacterJson, targetPath?: string | null, opened?: VaultCharacterJson | null) => Promise<string | null>
   /** Re-project a Vault character's charsheet from its own choices. */
   rebuildVaultCharacter: (path: string) => Promise<boolean>
   /**

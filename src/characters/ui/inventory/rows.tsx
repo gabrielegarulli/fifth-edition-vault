@@ -12,7 +12,9 @@ import {
 import type { MagicItemRow } from '../../../compendium'
 
 import { BagRow } from './bagRow'
+import { DawnButton } from './dawn'
 import { DdbItems } from './ddbItems'
+import { labelOf, magicItemOf } from './lookup'
 
 // The bag's rows for one tab, or what to say when it is empty.
 // One file of the sheet's inventory (MYDND-197); CharacterInventory.tsx says what it is.
@@ -46,10 +48,20 @@ export function Rows({
 
   return (
     <div className="flex flex-col gap-3">
-      {tab === 'items' && allRows.some(r => requiresAttunement(r)) ? (
-        <span className="text-smallest text-muted">
-          Attuned {attuned} / {attunementLimitOf(entry.sheet)}
-        </span>
+      {tab === 'items' ? (
+        <div className="flex flex-wrap items-center gap-2 empty:hidden">
+          {allRows.some(r => requiresAttunement(r)) ? (
+            <span className="text-smallest text-muted">
+              Attuned {attuned} / {attunementLimitOf(entry.sheet)}
+            </span>
+          ) : null}
+          <DawnButton
+            entry={entry}
+            items={bag}
+            magicItemOf={item => magicItemOf(item, catalogs.magicItems)}
+            labelOf={item => labelOf(item, rowById)}
+          />
+        </div>
       ) : null}
 
       {bag.length > 0 ? (

@@ -164,24 +164,26 @@ export function previousTurn({ turnIndex = 0, round = 1, count }) {
 //   * someone before the current turn leaves → the pointer shifts down one;
 //   * the current combatant leaves → the pointer stays, so it lands on whoever
 //     was next, which is what "it dies, play continues" means;
-//   * removing the last one while it is their turn wraps to the top, without
-//     advancing the round — no full round elapsed.
+//   * removing the last one while it is their turn wraps to the top, and that
+//     is a new round (`newRound`): everyone left has acted in this one. It did
+//     not count until MYDND-506, and the round was one short from then on.
 /**
  * @template {{ id?: unknown }} T
  * @param {T[]} combatants
  * @param {unknown} id
  * @param {number} turnIndex
- * @returns {{ combatants: T[], turnIndex: number }}
+ * @returns {{ combatants: T[], turnIndex: number, newRound: boolean }}
  */
 export function removeCombatant(combatants, id, turnIndex) {
   const index = combatants.findIndex(c => c.id === id)
-  if (index === -1) return { combatants, turnIndex }
+  if (index === -1) return { combatants, turnIndex, newRound: false }
   const next = combatants.filter(c => c.id !== id)
-  if (next.length === 0) return { combatants: next, turnIndex: 0 }
+  if (next.length === 0) return { combatants: next, turnIndex: 0, newRound: false }
   let nextTurnIndex = turnIndex
   if (index < turnIndex) nextTurnIndex = turnIndex - 1
-  if (nextTurnIndex >= next.length) nextTurnIndex = 0
-  return { combatants: next, turnIndex: nextTurnIndex }
+  const newRound = nextTurnIndex >= next.length
+  if (newRound) nextTurnIndex = 0
+  return { combatants: next, turnIndex: nextTurnIndex, newRound }
 }
 
 // Damage and healing clamp at 0 and at the combatant's maximum. Temporary hit

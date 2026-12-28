@@ -7,7 +7,7 @@ import { ReadFailed, useElementWidth, useVaultGeneration, openNote, useObsidian 
 import { LOG_FOLDER } from '../../platform'
 import { logTone } from '../model/logTone'
 import { NoCampaign } from './NoCampaign'
-import { ACTIVITY_KINDS, dayKey, type ActivityEntry, type ActivityKind } from '../../campaign'
+import { ACTIVITY_KINDS, type ActivityEntry, type ActivityKind, type LoggedEntry } from '../../campaign'
 import { useCampaignHost } from '../../campaign/host'
 
 /**
@@ -61,11 +61,9 @@ export default function GmLogPage() {
   )
 
   const byDay = useMemo(() => {
-    const map = new Map<string, ActivityEntry[]>()
-    for (const e of entries) {
-      const key = dayKey(new Date(e.at))
-      map.set(key, [...(map.get(key) ?? []), e])
-    }
+    const map = new Map<string, LoggedEntry[]>()
+    // By the note it is in, not by its time: a late line is in the evening's (MYDND-507).
+    for (const e of entries) map.set(e.day, [...(map.get(e.day) ?? []), e])
     for (const list of map.values()) list.sort((a, b) => b.at.localeCompare(a.at))
     return map
   }, [entries])

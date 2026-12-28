@@ -10,8 +10,10 @@ import { conditionLabel } from '../../dice'
 import { catalogRowPath, nameKey } from '../../platform'
 import { Icon, ReadFailed, useRouteLink } from '../../platform/host'
 import type { ResolvedCombatantStatus } from '../model/encounterStatus'
-import type { Combatant } from '../store/encounter'
+import type { Combatant, EncounterState, LegendaryPools, NewTimer } from '../store/encounter'
 import { EncounterSwap } from './EncounterSwap'
+import { TimerChips, TimerForm, timedNames } from './EncounterTimers'
+import { LegendaryCounter } from './LegendaryCounter'
 import { useActingSelect } from './hooks/useActingSelect'
 
 /**
@@ -34,8 +36,7 @@ import { useActingSelect } from './hooks/useActingSelect'
  */
 export function EncounterRow({
   c,
-  combatants,
-  started,
+  encounter,
   status,
   acting,
   looking,
@@ -54,12 +55,14 @@ export function EncounterRow({
   onHeal,
   onToggleCondition,
   onSetConcentration,
+  onAddTimer,
+  onRemoveTimer,
+  onLegendary,
   onRemove,
 }: {
   c: Combatant
-  /** The whole order, for the swap. */
-  combatants: readonly Combatant[]
-  started: boolean
+  /** The whole fight, for the swap and the timers. */
+  encounter: EncounterState
   status: ResolvedCombatantStatus
   acting: boolean
   looking: boolean
@@ -79,8 +82,12 @@ export function EncounterRow({
   onHeal: (amount: number) => Promise<boolean>
   onToggleCondition: (name: string) => void
   onSetConcentration: (spell: string | null) => Promise<boolean>
+  onAddTimer: (timer: NewTimer) => Promise<boolean>
+  onRemoveTimer: (id: string) => void
+  onLegendary: (change: (l: LegendaryPools) => LegendaryPools) => void
   onRemove: () => void
 }) {
+  const { combatants, started } = encounter
   const link = useRouteLink()
 
   // Local HP draft synced to external updates during render (avoids set-state-in-effect).
@@ -359,6 +366,8 @@ export function EncounterRow({
               </span>
             )
           })}
+          <TimerChips c={c} encounter={encounter} busy={busy} onRemove={onRemoveTimer} />
+          {c.legendary && <LegendaryCounter name={c.name} legendary={c.legendary} onChange={onLegendary} />}
         </div>
 
         <div className="bst-enc-tools">
@@ -452,6 +461,9 @@ export function EncounterRow({
             >
               Concentrate
             </button>
+          )}
+          {started && (
+            <TimerForm c={c} combatants={combatants} active={timedNames(status.conditions, status.concentration)} busy={busy} onAdd={onAddTimer} />
           )}
 
           {status.maxHp > 0 && (

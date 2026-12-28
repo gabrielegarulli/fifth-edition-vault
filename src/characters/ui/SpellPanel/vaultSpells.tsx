@@ -113,7 +113,7 @@ function VaultSpellEditor(props: SpellPanelProps & { json: VaultCharacterJson })
     void (async () => {
       try {
         const current = await characters.readVaultCharacter(notePath)
-        await saveVaultCharacter(change(current), notePath)
+        await saveVaultCharacter(change(current), notePath, current)
       } catch (err) {
         new Notice(reported('ED5RZH', `Could not change ${notePath}'s spells: ${reasonOf(err)}`, err))
       } finally {

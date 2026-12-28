@@ -1,6 +1,14 @@
-# Prepares a draft GitHub Release, by hand, from a commit on main.
+# Prepares a draft GitHub Release, by hand, from a release branch or from main.
 #
-#   Actions → Prepare Plugin Release → Run workflow → version: 0.1.0
+#   Actions → Prepare Plugin Release → Run workflow
+#     Use workflow from: release/0.1.0
+#     version: 0.1.0
+#
+# **Publish the draft first, then merge the release branch.** Obsidian, Atlas
+# VTT's updates window and this plugin's own check all read the version from
+# main's manifest.json, so a version on main before its release is published
+# is an update that fails to install. The release branch must hold all of main,
+# so nothing on main is left out of the release.
 #
 # The tag is the version exactly — `0.1.0`, never `v0.1.0` — because Obsidian's
 # community directory and BRAT both look the release up by `manifest.json`'s
@@ -49,9 +57,13 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Only from main
+      - name: Only from main, or its release branch when that holds all of main
         run: |
-          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::Releases are only prepared from commits on main."; exit 1; }
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main && exit 0
+          test "$GITHUB_REF" = "refs/heads/release/$RELEASE_VERSION" \
+            || { echo "::error::Releases are prepared from main or from release/$RELEASE_VERSION."; exit 1; }
+          git merge-base --is-ancestor origin/main "$GITHUB_SHA" \
+            || { echo "::error::release/$RELEASE_VERSION is behind main. Merge main into it first."; exit 1; }
 
       - name: Refuse a published release, or a draft or tag on another commit
         run: |

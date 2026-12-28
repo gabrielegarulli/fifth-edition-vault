@@ -151,6 +151,7 @@ function AddToCharacter({ spell, onCancel }: { spell: SpellRow; onCancel: () => 
           ...(owner?.id ? { class: owner.id } : {}),
         }),
         path,
+        json,
       )
       if (saved) setAdded(entry.name)
     } finally {

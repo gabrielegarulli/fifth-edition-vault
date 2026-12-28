@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RequestUrlOptions, RequestUrlResult } from '../../platform'
 import { Modal, Notice } from '../../test-support/obsidian.stub.test'
 import { releases } from '../model/releaseNotes'
+import type { HubSignIn } from '../model/updateHub'
 import { DEFAULT_UPDATE_PREFS, readUpdatePrefs, Updates, type UpdatesPlugin } from './updates'
 import { WhatsNewModal } from './whatsNewModal'
 
@@ -14,15 +15,30 @@ import { WhatsNewModal } from './whatsNewModal'
 const ID = 'fifth-edition-vault'
 const KEY = `${ID}:updates`
 
+/** A running Atlas VTT 0.25: an API with the Hub, recording who signed in. */
+function atlas() {
+  const signedIn: HubSignIn[] = []
+  const left = vi.fn()
+  const api = { companions: { signIn: (plugin: HubSignIn) => (signedIn.push(plugin), left) } }
+  return { api, signedIn, left }
+}
+
 function setup(installed = '0.0.5', published: RequestUrlResult = { status: 200, text: JSON.stringify({ id: ID, version: '0.0.6', minAppVersion: '1.11.4' }) }) {
   const storage = new Map<string, unknown>()
   const calls: RequestUrlOptions[] = []
   const commands: { id: string; callback?: () => unknown }[] = []
+  const plugins: Record<string, { api?: unknown }> = {}
+  const events = new Map<string, () => void>()
+  const unloads: (() => void)[] = []
   const plugin: UpdatesPlugin = {
     app: {
+      plugins: { plugins },
       loadLocalStorage: (k: string) => storage.get(k) ?? null,
       saveLocalStorage: (k: string, v: unknown) => void storage.set(k, v),
-      workspace: { onLayoutReady: (cb: () => void) => cb() },
+      workspace: {
+        onLayoutReady: (cb: () => void) => cb(),
+        on: (name: string, cb: () => void) => events.set(name, cb),
+      },
     } as unknown as UpdatesPlugin['app'],
     manifest: { id: ID, name: 'Fifth Edition Vault', version: installed } as UpdatesPlugin['manifest'],
     requestUrl: async options => {
@@ -30,10 +46,26 @@ function setup(installed = '0.0.5', published: RequestUrlResult = { status: 200,
       return published
     },
     addCommand: (c => (commands.push(c), c)) as UpdatesPlugin['addCommand'],
-    register: () => {},
+    register: cb => void unloads.push(cb as () => void),
+    registerEvent: () => {},
     registerInterval: (id => id) as UpdatesPlugin['registerInterval'],
   }
-  return { updates: new Updates(plugin), plugin, storage, calls, commands }
+  return {
+    updates: new Updates(plugin),
+    plugin,
+    storage,
+    calls,
+    commands,
+    /** Atlas loading, or going when given nothing, with the event it sends. */
+    atlasIs: (api?: unknown) => {
+      if (api) plugins['atlas-vtt'] = { api }
+      else delete plugins['atlas-vtt']
+      events.get(api ? 'atlas-vtt:api-ready' : 'atlas-vtt:api-unload')?.()
+    },
+    unload: () => {
+      for (const cb of unloads) cb()
+    },
+  }
 }
 
 const button = (root: HTMLElement, name: string) =>
@@ -118,6 +150,89 @@ describe('the update check', () => {
     expect(group.heading).toBe('Updates')
     expect(group.items.map(i => i.name)).toEqual(['Check for updates', 'Show changelog after updates', 'Feature updates only', "What's new"])
     expect(group.items[0].desc).toContain('raw.githubusercontent.com')
+  })
+})
+
+describe("Atlas VTT's Update Hub (MYDND-511)", () => {
+  const newest = releases()[0].version
+  const row = (updates: Updates) => {
+    let change: (v: boolean) => void = () => {}
+    const toggle = { setValue: () => toggle, onChange: (cb: typeof change) => ((change = cb), toggle) }
+    updates.settingsGroup().items[0].render!({ addToggle: (cb: (t: typeof toggle) => void) => cb(toggle) } as never, undefined as never)
+    return (on: boolean) => change(on)
+  }
+
+  it('signs in with its repository and the notes up to the installed version', () => {
+    const { api, signedIn } = atlas()
+    const s = setup(newest)
+    s.atlasIs(api)
+    s.updates.register()
+    expect(signedIn).toHaveLength(1)
+    expect(signedIn[0]).toMatchObject({ id: ID, repository: 'gabrielegarulli/fifth-edition-vault', needsApi: { major: 0, minor: 4 } })
+    expect(signedIn[0].notes[0].version).toBe(newest)
+  })
+
+  it('leaves the looking to Atlas while it has us, and looks again once it goes', async () => {
+    const { api } = atlas()
+    const s = setup()
+    s.updates.register()
+    s.atlasIs(api)
+    await s.updates.check()
+    expect(s.calls).toHaveLength(0)
+    expect(Notice.made).toHaveLength(0)
+
+    s.atlasIs()
+    await s.updates.check()
+    expect(s.calls).toHaveLength(1)
+    expect(Notice.made).toHaveLength(1)
+  })
+
+  it('signs in once to one Atlas, and again to the next', () => {
+    const [first, second] = [atlas(), atlas()]
+    const s = setup()
+    s.atlasIs(first.api)
+    s.updates.register()
+    s.atlasIs(first.api)
+    expect(first.signedIn).toHaveLength(1)
+    s.atlasIs()
+    s.atlasIs(second.api)
+    expect(second.signedIn).toHaveLength(1)
+  })
+
+  it('goes on by itself with an Atlas from before the Hub, or one that refuses', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const refuses = { companions: { signIn: () => { throw new Error('no') } } }
+    for (const api of [{ apiVersion: { major: 0, minor: 3 } }, refuses]) {
+      const s = setup()
+      s.atlasIs(api)
+      s.updates.register()
+      await s.updates.check()
+      expect(s.calls).toHaveLength(1)
+    }
+  })
+
+  it('stays out while Check for updates is off, and follows the switch', () => {
+    const { api, signedIn, left } = atlas()
+    const s = setup()
+    s.storage.set(KEY, { ...DEFAULT_UPDATE_PREFS, check: false })
+    s.atlasIs(api)
+    s.updates.register()
+    expect(signedIn).toHaveLength(0)
+    const toggle = row(s.updates)
+    toggle(true)
+    expect(signedIn).toHaveLength(1)
+    expect(left).not.toHaveBeenCalled()
+    toggle(false)
+    expect(left).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves when the plugin is turned off', () => {
+    const { api, left } = atlas()
+    const s = setup()
+    s.atlasIs(api)
+    s.updates.register()
+    s.unload()
+    expect(left).toHaveBeenCalledTimes(1)
   })
 })
 

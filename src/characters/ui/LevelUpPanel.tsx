@@ -269,7 +269,7 @@ function LevelUpForm({ notePath, json, onClose }: { notePath: string; json: Vaul
   const confirm = async ({ spells }: { spells: boolean }): Promise<void> => {
     setBusy(true)
     try {
-      const path = await saveVaultCharacter(next, notePath)
+      const path = await saveVaultCharacter(next, notePath, json)
       if (path === null) return
       new Notice(`${json.name} is level ${nextTotalLevel(json)}`)
       onClose()

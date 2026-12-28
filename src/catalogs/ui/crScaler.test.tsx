@@ -148,6 +148,9 @@ describe('Bestiary on-the-fly CR scaling (MYDND-301)', () => {
     const crBtn = within(panel).getByRole('button', { name: /Scale CR/ })
     expect(within(crBtn).getByText('CR ¼ · 50 XP')).toBeDefined()
     expect(within(crBtn).getByText('PB +2')).toBeDefined()
+    // Named by the words on it, so voice control finds it (MYDND-510).
+    expect(crBtn.getAttribute('aria-label')).toBe('CR ¼ · 50 XP PB +2, Scale CR')
+    expect(crBtn.textContent).toBe('CR ¼ · 50 XP PB +2')
     expect(crBtn.getAttribute('aria-expanded')).toBe('false')
     expect(within(panel).queryByRole('region', { name: 'Scale challenge rating' })).toBeNull()
 

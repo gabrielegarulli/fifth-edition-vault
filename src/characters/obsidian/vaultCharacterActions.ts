@@ -9,6 +9,7 @@ import {
   mintLocalId,
   generateItemId,
   buildVaultSheet,
+  mergeChoices,
   readVaultCharacterOrThrow,
   type VaultCharacterJson,
 } from '../../characterModel'
@@ -45,22 +46,30 @@ const storesFor = (app: App, host: CharacterSaveHost) =>
  * then the numbers Atlas reads with it on, as every inventory change writes them
  * (MYDND-450).
  *
+ * `opened` is the character as the form read it (MYDND-506). What the note
+ * gained since is kept, merged **before** the sheet is built so its numbers count
+ * it; a choice both changed refuses the save. Without it `json` is written as is,
+ * which only a new character may want.
+ *
  * Returns the note's path, or `null` when the write was refused; the reason
  * is always on screen.
  */
 export async function saveVaultCharacter(
   app: App,
   host: CharacterSaveHost,
-  json: VaultCharacterJson,
+  form: VaultCharacterJson,
   targetPath: string | null = null,
+  opened: VaultCharacterJson | null = null,
 ): Promise<string | null> {
   const { ddb } = host
   try {
     const { compendium, characters, syncAfterSave } = storesFor(app, host)
+    const now = opened && targetPath ? await characters.readVaultCharacter(targetPath) : null
+    const json = opened && now ? mergeChoices(opened, form, now) : form
     const existingId = targetPath ? await noteId(app, targetPath) : null
     const id = isLocalId(existingId) ? String(existingId) : mintLocalId()
     const { sheet, missing } = await buildVaultSheet(json, compendium, id)
-    const result = await characters.saveVaultCharacter(json, sheet, ddb, targetPath)
+    const result = await characters.saveVaultCharacter(json, sheet, ddb, targetPath, now)
     await syncAfterSave(result.path, sheet.name)
     // Saved either way: a missing note is a gap in the catalog, not a broken
     // character, and refusing would block every save on an unexported book.
@@ -110,7 +119,7 @@ export async function rebuildVaultCharacter(
     new Notice(reported('34XSKG', `Could not rebuild ${path}: ${reasonOf(err)}`, err), 20000)
     return false
   }
-  const written = await saveVaultCharacter(app, host, json, path)
+  const written = await saveVaultCharacter(app, host, json, path, json)
   if (written) new Notice(`Rebuilt ${json.name}'s sheet from its choices.`)
   return written !== null
 }
