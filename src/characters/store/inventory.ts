@@ -309,6 +309,11 @@ export function decideInventoryCommand(
       inv.currency = addCoins(inv.currency, deltas)
     } else if ('receive' in change) {
       inv.currency = addCoins(inv.currency, receiveCp(change.receive))
+    } else if ('regain' in change) {
+      const row = inv.items.find(i => i.id === change.regain.item)
+      if (!row) continue
+      row.charges_used = Math.max(0, (row.charges_used ?? 0) - Math.max(0, change.regain.charges))
+      row.updated_at = now
     } else {
       const row = inv.items.find(i => i.id === change.set.item)
       if (!row) return { error: 'That item is no longer in the inventory.' }

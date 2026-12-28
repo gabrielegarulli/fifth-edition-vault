@@ -1,3 +1,27 @@
+/**
+ * Fifth Edition Vault's update notice and What's new (MYDND-215): the timer,
+ * the notice, the modal on start, the command and the settings group.
+ *
+ * **One class, built in one place, as `SrdNotes` is.** `main.ts` builds it as
+ * `import.meta.env.SRD_ONLY ? new Updates(this) : null`, so the full plugin,
+ * which is installed by `install:plugin` and has nothing to be told about,
+ * carries neither the request nor the notes.
+ *
+ * **It is the edition's one request**, and it is made only while **Check for
+ * updates** is on and the machine is online: `main`'s `manifest.json` on
+ * GitHub, an hour apart. The README's "What it reads and writes" says so. The
+ * decision of what to announce is `app/model/updates.ts`; the notes and when
+ * they open are `app/model/changelog.ts`.
+ *
+ * **While Atlas VTT 0.25 or later is on, Atlas does the looking** (MYDND-511).
+ * `updateHub.ts` signs the plugin in to its updates window, and `check` then
+ * makes no request: Atlas looks 15 s after start and hourly too, so a release
+ * would be announced twice, side by side.
+ *
+ * **Nothing here is in `data.json`.** The switches and the versions acted on
+ * are this device's, in `app.saveLocalStorage` (per vault, per device): two
+ * machines syncing one vault should each be told, once.
+ */
 import { Notice, requireApiVersion, setIcon, type App, type Plugin, type PluginManifest } from 'obsidian'
 
 import type { RequestUrlFn } from '../../platform'
@@ -14,27 +38,8 @@ import {
   releasePageUrl,
   versionToAnnounce,
 } from '../model/updates'
+import { UpdateHub } from './updateHub'
 import { WhatsNewModal } from './whatsNewModal'
-
-/**
- * Fifth Edition Vault's update notice and What's new (MYDND-215): the timer,
- * the notice, the modal on start, the command and the settings group.
- *
- * **One class, built in one place, as `SrdNotes` is.** `main.ts` builds it as
- * `import.meta.env.SRD_ONLY ? new Updates(this) : null`, so the full plugin,
- * which is installed by `install:plugin` and has nothing to be told about,
- * carries neither the request nor the notes.
- *
- * **It is the edition's one request**, and it is made only while **Check for
- * updates** is on and the machine is online: `main`'s `manifest.json` on
- * GitHub, an hour apart. The README's "What it reads and writes" says so. The
- * decision of what to announce is `app/model/updates.ts`; the notes and when
- * they open are `app/model/changelog.ts`.
- *
- * **Nothing here is in `data.json`.** The switches and the versions acted on
- * are this device's, in `app.saveLocalStorage` (per vault, per device): two
- * machines syncing one vault should each be told, once.
- */
 
 /** The slice of the plugin this uses. `main`'s plugin satisfies it as it is. */
 export interface UpdatesPlugin {
@@ -43,6 +48,7 @@ export interface UpdatesPlugin {
   requestUrl: RequestUrlFn
   addCommand: Plugin['addCommand']
   register: Plugin['register']
+  registerEvent: Plugin['registerEvent']
   registerInterval: Plugin['registerInterval']
 }
 
@@ -89,7 +95,12 @@ export class Updates {
   /** The plugin was turned off: a check still waiting for its answer says nothing. */
   private stopped = false
 
-  constructor(private readonly plugin: UpdatesPlugin) {}
+  /** Atlas VTT's Update Hub, which announces our releases while it has us (MYDND-511). */
+  private readonly hub: UpdateHub
+
+  constructor(private readonly plugin: UpdatesPlugin) {
+    this.hub = new UpdateHub(plugin, () => this.prefs().check)
+  }
 
   private get key(): string {
     return `${this.plugin.manifest.id}:updates`
@@ -119,6 +130,7 @@ export class Updates {
       this.stopped = true
       this.notice?.hide()
     })
+    this.hub.register()
     this.plugin.app.workspace.onLayoutReady(() => {
       this.onStart()
       const first = window.setTimeout(() => void this.check(), FIRST_CHECK_MS)
@@ -171,10 +183,10 @@ export class Updates {
     }).open()
   }
 
-  /** One check: skipped when switched off, offline, or while a notice is already up. */
+  /** One check: skipped when switched off, offline, while Atlas looks for us, or while a notice is already up. */
   async check(): Promise<void> {
     const prefs = this.prefs()
-    if (!prefs.check || !navigator.onLine || this.noticeFor) return
+    if (!prefs.check || !navigator.onLine || this.hub.joined || this.noticeFor) return
     const published = await readPublishedVersion(this.plugin.requestUrl, {
       id: this.plugin.manifest.id,
       apiSupports: requireApiVersion,
@@ -234,12 +246,15 @@ export class Updates {
           desc:
             `Once an hour, reads the published manifest.json on GitHub (${host}) to see whether a newer ` +
             'release is out, and says so with a notice. It is the only request the plugin makes, and it ' +
-            'sends nothing about you or your vault. Off, nothing is fetched.',
+            'sends nothing about you or your vault. Off, nothing is fetched. While Atlas VTT 0.25 or later is ' +
+            'on, Atlas looks instead, as its own Updates settings say, and shows these notes in its updates ' +
+            'window. Off here also takes the plugin out of that window.',
           aliases: ['update', 'notice', 'network', 'version'],
           render: setting => {
             setting.addToggle(t =>
               t.setValue(this.prefs().check).onChange(v => {
                 this.save({ check: v })
+                this.hub.refresh()
               }),
             )
           },

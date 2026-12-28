@@ -157,6 +157,9 @@ function BuilderForm({ editPath, original }: { editPath: string | null; original
   // Every later save targets it — without it, a second save of a new character
   // would write it twice.
   const [savedPath, setSavedPath] = useState<string | null>(editPath)
+  // What the note held when this draft last met it (MYDND-506): the character
+  // as opened, then each save's own choices. A save compares the note with it.
+  const met = useRef(original)
 
   const {
     species,
@@ -282,10 +285,11 @@ function BuilderForm({ editPath, original }: { editPath: string | null; original
     setBusy(true)
     try {
       const toSave = willGrant ? { ...json, equipment: { ...draft.equipment, granted: true } } : json
-      const path = await saveVaultCharacter(toSave, savedPath)
+      const path = await saveVaultCharacter(toSave, savedPath, met.current)
       // `null` is a refusal, and its reason is already on screen.
       if (path === null) return
       setSavedPath(path)
+      met.current = toSave
       if (willGrant && grants) {
         // After the character note exists, because the inventory lives in it.
         // One write for the whole kit, the gold included, so a failure hands
@@ -313,7 +317,7 @@ function BuilderForm({ editPath, original }: { editPath: string | null; original
           )
           // Re-saved with `granted: false`, so the note does not record as given
           // a kit that was not. And no "Created", and no leaving: the retry is here.
-          await saveVaultCharacter(json, path)
+          if ((await saveVaultCharacter(json, path, met.current)) !== null) met.current = json
           return
         }
       }

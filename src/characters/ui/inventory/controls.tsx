@@ -51,7 +51,8 @@ export function ChargeControl({
         type="button"
         className="roll-chip"
         disabled={busy}
-        aria-label={`Roll ${rechargeAmount} to recharge ${label}`}
+        // Its own words first: voice control goes by what the button shows (MYDND-510).
+        aria-label={`Recharge ${rechargeAmount} for ${label}`}
         title="Roll the recharge and regain what it rolls"
         onClick={onRollRecharge}
       >

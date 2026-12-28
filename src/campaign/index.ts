@@ -9,6 +9,8 @@ export {
   type ActivityKind,
   createActivity,
   dayKey,
+  logDay,
+  type LoggedEntry,
   type SessionNoteRow,
 } from './store/activity'
 export { type CampaignDependant, reboundChoice } from './model/rename'

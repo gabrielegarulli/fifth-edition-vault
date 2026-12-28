@@ -70,6 +70,16 @@ import { Rollable, RollLog } from '../../dice/host'
  * It is the wide board's fixed grid summed, not a guess (MYDND-360).
  */
 const WIDE_WIDTH = PARTY_WIDE_WIDTH
+/** A rest or an award some of the party did not get, to be finished for them alone. */
+interface Owed {
+  /** `Long rest`, `300 XP each`: what the banner calls it. */
+  what: string
+  targets: RosterEntry[]
+  transform: (v: Vitals, s: RosterEntry['sheet']) => Vitals
+  reason: string
+}
+const namesOf = (targets: readonly RosterEntry[]): string => targets.map(e => e.name).join(', ')
+
 const DIFFICULTY_LABEL: Record<Difficulty, string> = { low: 'Low', moderate: 'Moderate', high: 'High' }
 
 export default function GmPartyPage() {
@@ -79,6 +89,7 @@ export default function GmPartyPage() {
   const generation = useVaultGeneration({ match: path => entries.some(e => e.path === path) })
   const [vitals, setVitals] = useState<({ key: string } & PartyVitals) | null>(null)
   const [busy, setBusy] = useState(false)
+  const [owed, setOwed] = useState<Owed | null>(null)
   // Held here, by note path, because the wide and the narrow board mount
   // different rows: a resize would drop a half-typed amount (MYDND-474).
   const [boxes, setBoxes] = useState<Record<string, HpBox>>({})
@@ -113,24 +124,42 @@ export default function GmPartyPage() {
   const leftOut = awake.length < players.length ? ` Not ${players.filter(e => !awake.includes(e)).map(e => e.name).join(' or ')}, who could not be read.` : ''
   const levels = players.map(e => e.sheet!.level).filter((l): l is number => typeof l === 'number' && l > 0)
 
-  /** One transform, one write per character, in turn; the page shows what came back. Answers whether every one was written. */
-  async function apply(targets: RosterEntry[], transform: (v: Vitals, s: RosterEntry['sheet']) => Vitals, done?: string): Promise<boolean> {
-    if (busy || targets.length === 0) return false
+  /**
+   * One transform, one write per character, in turn; the page shows what came
+   * back. A failure stops nobody else, and who it was is answered: pressing the
+   * button again would give everyone else theirs twice (MYDND-507).
+   */
+  async function write(targets: RosterEntry[], transform: Owed['transform']): Promise<{ failed: RosterEntry[]; reason: string }> {
+    const failed: RosterEntry[] = []
+    let reason = ''
     setBusy(true)
-    try {
-      for (const entry of targets) {
+    for (const entry of targets) {
+      try {
         const next = await vitalsStore.mutate(entry.path, (v, s) => transform(v, s ?? entry.sheet))
         setVitals(prev => (prev ? { key: prev.key, byPath: { ...prev.byPath, [entry.path]: next }, errors: without(prev.errors, entry.path) } : prev))
+      } catch (error) {
+        // Surfaced, never swallowed — `parseNote` refuses frontmatter it would overwrite.
+        failed.push(entry)
+        reason ||= reasonOf(error)
+        new Notice(reported('XKD5UA', `Could not update ${entry.name}: ${reasonOf(error)}`, error))
       }
-      if (done) new Notice(done + leftOut)
-      return true
-    } catch (error) {
-      // Surfaced, never swallowed — `parseNote` refuses frontmatter it would overwrite.
-      new Notice(reported('XKD5UA', `Could not update the party: ${reasonOf(error)}`, error))
-      return false
-    } finally {
-      setBusy(false)
     }
+    setBusy(false)
+    return { failed, reason }
+  }
+
+  /** One row's own button. Answers whether it was written. */
+  const apply: Apply = async (targets, transform) => {
+    if (busy || targets.length === 0) return false
+    return (await write(targets, transform)).failed.length === 0
+  }
+
+  /** A rest or an award, for everyone or for whoever is still owed it. */
+  async function give(what: string, targets: RosterEntry[], transform: Owed['transform'], done: string): Promise<void> {
+    if (busy || targets.length === 0) return
+    const { failed, reason } = await write(targets, transform)
+    setOwed(failed.length > 0 ? { what, targets: failed, transform, reason } : null)
+    if (failed.length === 0) new Notice(done)
   }
 
   const boxOf = (path: string): HpBoxProps => ({
@@ -158,18 +187,21 @@ export default function GmPartyPage() {
             <button
               type="button"
               className="bst-plain bst-btn-secondary"
-              disabled={busy}
-              onClick={() => void apply(awake, (v, s) => shortRest(v, shortRestPlan(s)), 'Short rest taken by the party.')}
+              disabled={busy || owed !== null}
+              onClick={() => void give('Short rest', awake, (v, s) => shortRest(v, shortRestPlan(s)), `Short rest taken by the party.${leftOut}`)}
             >
               Short rest
             </button>
             <ConfirmButton
               label="Long rest"
               confirm="Long rest everyone?"
-              disabled={busy}
-              onConfirm={() => void apply(awake, (v, s) => longRest(v, restRecovery(s, 'long_rest')), 'Long rest taken by the party.')}
+              disabled={busy || owed !== null}
+              onConfirm={() => void give('Long rest', awake, (v, s) => longRest(v, restRecovery(s, 'long_rest')), `Long rest taken by the party.${leftOut}`)}
             />
-            <XpAwardButton disabled={busy} onAward={xp => void apply(awake, v => addXp(v, xp), `Awarded ${xp.toLocaleString('en-US')} XP each.`)} />
+            <XpAwardButton
+              disabled={busy || owed !== null}
+              onAward={xp => void give(`${xp.toLocaleString('en-US')} XP`, awake, v => addXp(v, xp), `Awarded ${xp.toLocaleString('en-US')} XP each.${leftOut}`)}
+            />
             <PartyInitiativeButton entries={entries} />
           </div>
         )}
@@ -183,6 +215,24 @@ export default function GmPartyPage() {
       <div className="bst-body bst-party-body">
         <div className={narrow ? 'my-dnd-vault__scroll' : 'my-dnd-vault__scroll bst-party-main'}>
           {error ? <ReadFailed error={error} canvas /> : null}
+          {owed && (
+            <div role="alert" className="bst-party-actions">
+              <p className="bst-note bst-note--warn">
+                {owed.what} not written for {namesOf(owed.targets)}: {owed.reason}
+              </p>
+              <button
+                type="button"
+                className="bst-plain bst-btn-secondary"
+                disabled={busy}
+                onClick={() => void give(owed.what, owed.targets, owed.transform, `${owed.what} written for ${namesOf(owed.targets)}.`)}
+              >
+                Try again for {namesOf(owed.targets)}
+              </button>
+              <button type="button" className="bst-plain bst-link" disabled={busy} onClick={() => setOwed(null)}>
+                Leave it
+              </button>
+            </div>
+          )}
           {error && entries.length === 0 ? null : loading && entries.length === 0 ? (
             <p className="bst-empty">Reading the vault…</p>
           ) : entries.length === 0 ? (

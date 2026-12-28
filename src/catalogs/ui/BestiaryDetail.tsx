@@ -99,6 +99,7 @@ export function MonsterDetail({
   const alignment = scalar(fence?.alignment)
   const subtitle = [fullKindLine(monster), alignment, monster.source].filter(Boolean).join(' · ')
   const prose = detail ? stripPreamble(detail.prose) : ''
+  const crText = `CR ${crGlyph(shownCr)}${shownXp !== null ? ` · ${formatXp(shownXp)} XP` : ''}`
 
   return (
     <>
@@ -122,23 +123,18 @@ export function MonsterDetail({
               <button
                 type="button"
                 aria-expanded={scalerOpen}
-                aria-label={`Scale CR (currently CR ${crGlyph(shownCr)})`}
+                // What it shows, then what it does: voice control goes by the words on it (MYDND-510).
+                aria-label={`${crText}${shownPb !== null ? ` PB +${shownPb}` : ''}, Scale CR`}
                 className="bst-plain bst-cr-btn"
                 onClick={() => setScalerOpen(open => !open)}
               >
-                <span>
-                  CR {crGlyph(shownCr)}
-                  {shownXp !== null ? ` · ${formatXp(shownXp)} XP` : ''}
-                </span>
+                <span>{crText}</span>{' '}
                 {shownPb !== null && <span className="bst-cr-pb">PB +{shownPb}</span>}
                 <CrScaleIcon />
               </button>
             </li>
           ) : (
-            <li className="bst-chip bst-chip--accent">
-              CR {crGlyph(shownCr)}
-              {shownXp !== null ? ` · ${formatXp(shownXp)} XP` : ''}
-            </li>
+            <li className="bst-chip bst-chip--accent">{crText}</li>
           )}
           {fence && <InitiativeChip fence={fence} creature={creature} />}
           {senseChips(fence).map(s => (

@@ -3,6 +3,7 @@
 
 import { cantripTier, flattenSaves, statblockAc, statblockHp, type StatblockFence } from '../../compendium'
 import type { Sheet } from '../../characterModel'
+import { legendaryActionUses } from './legendary'
 import { healKit, type HealKit } from './partyCheckHeal'
 
 /**
@@ -421,9 +422,6 @@ export function monsterFromFence(
     if (a) saves[a] = v
   }
 
-  const legendaryText = String(fence.legendary_description ?? '')
-  const uses =
-    /Legendary Action Uses:\s*(\d+)/i.exec(legendaryText) ?? /take (\d+|one|two|three|four|five) legendary/i.exec(legendaryText)
   const legendary = entries(fence.legendary_actions).map(parseAction)
 
   const traits = entries(fence.traits)
@@ -454,7 +452,7 @@ export function monsterFromFence(
     vulnerabilities: defenceTypes(fence.vulnerabilities, FROM_A_WEAPON),
     actions: [...entries(fence.actions), ...entries(fence.bonus_actions)].map(parseAction),
     legendary,
-    legendaryUses: legendary.length === 0 ? 0 : uses ? (NUMBER_WORDS[uses[1].toLowerCase()] ?? Number(uses[1])) : 3,
+    legendaryUses: legendary.length === 0 ? 0 : (legendaryActionUses(fence)?.uses ?? 3),
     regeneration,
   }
 }

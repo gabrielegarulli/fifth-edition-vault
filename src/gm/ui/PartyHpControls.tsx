@@ -2,7 +2,7 @@
 
 import { heal, setTemp, takeDamage, type RosterEntry, type Vitals } from '../../characterModel'
 
-export type Apply = (targets: RosterEntry[], transform: (v: Vitals, s: RosterEntry['sheet']) => Vitals, done?: string) => Promise<boolean>
+export type Apply = (targets: RosterEntry[], transform: (v: Vitals, s: RosterEntry['sheet']) => Vitals) => Promise<boolean>
 
 /** What is typed beside one character's hit points and not written yet. */
 export interface HpBox {

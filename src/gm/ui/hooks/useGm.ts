@@ -18,7 +18,7 @@ import { logRefusal } from '../../model/logRefusal'
 import { useCharacters } from '../../../characters/host'
 import { useGmStores } from '../context'
 import { useVaultGeneration } from '../../../platform/host'
-import { type ActivityEntry, type SessionNoteRow, dayKey } from '../../../campaign'
+import { type ActivityEntry, type LoggedEntry, logDay, type SessionNoteRow } from '../../../campaign'
 import { useCampaignHost } from '../../../campaign/host'
 
 /**
@@ -38,7 +38,7 @@ import { useCampaignHost } from '../../../campaign/host'
  */
 
 export interface GmLogState {
-  entries: ActivityEntry[]
+  entries: LoggedEntry[]
   days: string[]
   today: string
   loading: boolean
@@ -49,7 +49,7 @@ export interface GmLogState {
 export function useActivityLog(limitDays = 14): GmLogState {
   const { activity, activeCampaignId } = useCampaignHost()
   const generation = useVaultGeneration({ includeLog: true })
-  const [loaded, setLoaded] = useState<{ key: string; entries: ActivityEntry[]; error: string | null } | null>(null)
+  const [loaded, setLoaded] = useState<{ key: string; entries: LoggedEntry[]; error: string | null } | null>(null)
 
   const key = `${activeCampaignId ?? ''}:${generation}`
 
@@ -88,7 +88,7 @@ export function useActivityLog(limitDays = 14): GmLogState {
   return {
     entries: activeCampaignId === null ? [] : (loaded?.entries ?? []),
     days: activeCampaignId === null ? [] : activity.days(activeCampaignId),
-    today: dayKey(new Date()),
+    today: logDay(new Date()),
     loading: !answered || error !== null,
     error,
     append,

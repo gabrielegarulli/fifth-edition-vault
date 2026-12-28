@@ -8,7 +8,9 @@ import {
   type Sheet,
   VAULT_CHARACTER_FENCE,
   persistedVaultCharacter,
+  ChoicesMovedOnError,
   readVaultCharacterOrThrow,
+  sameChoices,
   vaultCharacterProblems,
   type VaultCharacterJson,
   isLocalId,
@@ -290,6 +292,12 @@ export function renderVaultCharacterNote(
   return details && typeof details === 'object' ? writeCharacterDetails(text, details) : text
 }
 
+/** A note's choices with its details (MYDND-216), so the builder's edit shows and keeps them. Throws, as a writer's read. */
+const choicesIn = (markdown: string): VaultCharacterJson => ({
+  ...readVaultCharacterOrThrow(markdown),
+  [DETAILS_KEY]: readCharacterDetails(markdown),
+})
+
 /**
  * A note with one row's scene effect set, or cleared with `null` (MYDND-319).
  *
@@ -437,12 +445,17 @@ export interface CharacterStore {
    * The sheet is built by the caller (`vaultCharacter.buildVaultSheet`), which
    * is what keeps this layer free of the catalogs. `sheet.ddb_id` is the
    * character's identity and must be a `local:` id.
+   *
+   * `over` is the character these choices were made or merged against, as
+   * `readVaultCharacter` gave it (MYDND-506). A note that no longer holds it is
+   * **refused**, decided inside the write.
    */
   saveVaultCharacter(
     json: VaultCharacterJson,
     sheet: Sheet,
     settings: CharacterNoteSettings,
     targetPath?: string | null,
+    over?: VaultCharacterJson | null,
   ): Promise<SaveResult>
   /**
    * A Vault character's choices, read back for the builder's edit mode
@@ -596,6 +609,7 @@ export function createCharacterStore(
     sheet: Sheet,
     settings: CharacterNoteSettings,
     targetPath?: string | null,
+    over?: VaultCharacterJson | null,
   ): Promise<SaveResult> => {
     // A writer refuses (ADR 0003). Both checks are cheap, and both guard a file
     // nothing else holds a copy of.
@@ -619,7 +633,10 @@ export function createCharacterStore(
     }
 
     const syncedAt = now().toISOString()
-    await vault.write(path, markdown => renderVaultCharacterNote(json, sheet, settings, markdown, syncedAt))
+    await vault.write(path, markdown => {
+      if (over && !sameChoices(choicesIn(markdown), over)) throw new ChoicesMovedOnError()
+      return renderVaultCharacterNote(json, sheet, settings, markdown, syncedAt)
+    })
     return { path, losses: [], created: existing === null }
   }
 
@@ -676,8 +693,7 @@ export function createCharacterStore(
   const readVaultCharacter = async (path: string): Promise<VaultCharacterJson> => {
     const markdown = await vault.read(path)
     if (markdown === null) throw new Error('the note no longer exists')
-    // With its details (MYDND-216), so the builder's edit shows and keeps them.
-    return { ...readVaultCharacterOrThrow(markdown), [DETAILS_KEY]: readCharacterDetails(markdown) }
+    return choicesIn(markdown)
   }
 
   const applyAtlasSettings = async (

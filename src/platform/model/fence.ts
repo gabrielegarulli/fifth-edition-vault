@@ -9,8 +9,13 @@
  * The body is never touched by it. See ADR 0001, Decision 2.
  */
 
-/** A fence opener: ``` or more backticks, then the info string. */
-const OPENER = /^(`{3,})[ \t]*([^\s`]*)[ \t]*$/
+/**
+ * A fence opener: ``` or more backticks, then the info string. Its first word is
+ * the language and the rest is anything without a backtick, as Markdown has it
+ * (MYDND-506): ` ```js title="x" ` unread as an opener left its closer to open a
+ * block of its own, which swallowed the ` ```vault-vitals ` after it.
+ */
+const OPENER = /^(`{3,})[ \t]*([^\s`]*)[^`]*$/
 
 /**
  * Split a note the one way this module splits notes.
@@ -70,6 +75,27 @@ export function fenceRange(lines: string[], lang: string): FenceRange | null {
   }
 
   return null
+}
+
+/**
+ * Whether a `lang` block is there but inside another one, where neither a reader
+ * nor a writer reaches it: the block above it was never closed (MYDND-506).
+ *
+ * An example of a block inside a **longer** fence (```` around ```) is one on
+ * purpose, and is not reported.
+ */
+export function hasSwallowedFence(lines: string[], lang: string): boolean {
+  for (let i = 0; i < lines.length; i += 1) {
+    const open = OPENER.exec(lines[i])
+    if (!open) continue
+    const close = skipToClose(lines, i + 1, open[1].length)
+    for (let j = i + 1; j < close; j += 1) {
+      const inner = OPENER.exec(lines[j])
+      if (inner && inner[2] === lang && inner[1].length >= open[1].length) return true
+    }
+    i = close
+  }
+  return false
 }
 
 /**

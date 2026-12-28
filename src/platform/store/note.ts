@@ -1,6 +1,7 @@
 import { parse, stringify, type ToStringOptions } from 'yaml'
 
-import { fenceRange, splitLines } from '../model/fence'
+import { fenceRange, hasSwallowedFence, splitLines } from '../model/fence'
+import { FenceUnreadableError } from './fenceUnreadable'
 
 /**
  * Reading and rewriting one note, as a document.
@@ -117,6 +118,10 @@ export function serialiseNote({ frontmatter, body }: NoteDoc): string {
  * Appending rather than prepending, and only ever touching the *first* matching
  * fence, because the body is the GM's: prose above a managed block stays where
  * it was put, and a second fence someone added by hand is left alone.
+ *
+ * **Refuses** a block that is there and cannot be reached, because a code block
+ * above it was never closed (MYDND-506): appending would start a second one from
+ * nothing and leave the first, with everything in it, unread for good.
  */
 export function setFence(body: string, lang: string, value: unknown): string {
   return setFenceText(body, lang, toYaml(value).trimEnd())
@@ -133,6 +138,11 @@ export function setFenceText(body: string, lang: string, text: string): string {
   const range = fenceRange(lines, lang)
 
   if (!range) {
+    if (hasSwallowedFence(lines, lang)) {
+      throw new FenceUnreadableError(
+        `The \`${lang}\` block in this note is inside another code block that was never closed, so it cannot be written to safely. Close the one above it in Obsidian first.`,
+      )
+    }
     const trimmed = body.replace(/\s+$/, '')
     return trimmed === '' ? `${block.join('\n')}\n` : `${trimmed}\n\n${block.join('\n')}\n`
   }

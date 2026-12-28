@@ -70,7 +70,7 @@ export function HostProviders({
               }
             : undefined
         }
-        saveVaultCharacter={(json, targetPath) => plugin.saveVaultCharacter(json, targetPath ?? null)}
+        saveVaultCharacter={(json, targetPath, opened) => plugin.saveVaultCharacter(json, targetPath ?? null, opened ?? null)}
         rebuildVaultCharacter={path => plugin.rebuildVaultCharacter(path)}
         pickPortrait={() => pickVaultImage(app, () => [plugin.settings.ddb.folder, plugin.settings.ddb.tokenFolder])}
         ddbConvert={ddbConvertFor(plugin)}

@@ -5,6 +5,7 @@ import {
   EMPTY_ENCOUNTER,
   makeCombatant,
 } from '@vault/derive/combatant.js'
+import { timerUntil } from '@vault/derive/encounterTimers.js'
 import {
   applyDamage,
   applyHealing,
@@ -68,6 +69,35 @@ import {
 export const ENCOUNTERS_FOLDER = 'encounters'
 export const ENCOUNTER_FENCE = 'vault-encounter'
 
+/** How long something on a row still lasts (MYDND-509); the rules are `encounterTimers.js`'s. */
+export interface EncounterTimer {
+  id: string
+  what: string
+  /** The combatant whose turn it is counted on. */
+  by: string
+  at: 'start' | 'end'
+  /** The round it ends in. */
+  until: number
+}
+
+export interface NewTimer extends Pick<EncounterTimer, 'what' | 'by' | 'at'> {
+  /** How many of `by`'s turns from now. */
+  turns: number
+}
+
+/** A monster's legendary actions and resistances (MYDND-509). */
+export interface LegendaryPools {
+  actions: number
+  lairActions: number
+  resistances: number
+  lairResistances: number
+  lair: boolean
+  actionsUsed: number
+  /** Spent before its turn gave the actions back, so Back can put it back. */
+  actionsBefore: number
+  resistancesUsed: number
+}
+
 export interface Combatant {
   id: string
   name: string
@@ -86,6 +116,9 @@ export interface Combatant {
   concentration: string | null
   /** Disadvantage on Initiative (MYDND-404); absent in an older note, which reads as false. */
   surprised: boolean
+  /** Both absent in an older note, which reads as none. */
+  timers: EncounterTimer[]
+  legendary: LegendaryPools | null
   imageUrl: string | null
 }
 
@@ -253,7 +286,10 @@ export function removeFromEncounter(state: EncounterState, id: string): Encounte
   // whose turn it is has to move the pointer, and removing one *before* them has
   // to move it too, by one, or the turn silently jumps.
   const next = removeCombatant(state.combatants, id, state.turnIndex)
-  return { ...state, combatants: next.combatants, turnIndex: next.turnIndex }
+  const round = state.started && next.newRound ? state.round + 1 : state.round
+  const after = { ...state, combatants: next.combatants, turnIndex: next.turnIndex, round }
+  // The acting combatant gone, the next one's turn starts here and not on Next.
+  return state.started && state.combatants[state.turnIndex]?.id === id ? beginTurn(after) : after
 }
 
 /**
@@ -401,6 +437,41 @@ export function rescaleCombatant(
   }
 }
 
+/** Put a timer on one row, counted from where the fight is now (MYDND-509). */
+export function addTimer(state: EncounterState, id: string, { what, by, at, turns }: NewTimer): EncounterState {
+  const name = what.trim()
+  if (!name || !Number.isFinite(turns) || turns < 1 || !state.combatants.some(c => c.id === by)) return state
+  const timer: EncounterTimer = {
+    id: `t:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`,
+    what: name,
+    by,
+    at,
+    until: timerUntil(state, by, turns),
+  }
+  return { ...state, combatants: state.combatants.map(c => (c.id === id ? { ...c, timers: [...c.timers, timer] } : c)) }
+}
+
+/** Take timers off one row: one by its id, or every one on a name that has just ended. */
+export function dropTimers(state: EncounterState, id: string, which: { timer: string } | { what: string }): EncounterState {
+  const gone = (t: EncounterTimer): boolean =>
+    'timer' in which ? t.id === which.timer : t.what.toLowerCase() === which.what.trim().toLowerCase()
+  return { ...state, combatants: state.combatants.map(c => (c.id === id ? { ...c, timers: c.timers.filter(t => !gone(t)) } : c)) }
+}
+
+export function changeLegendary(state: EncounterState, id: string, change: (l: LegendaryPools) => LegendaryPools): EncounterState {
+  return {
+    ...state,
+    combatants: state.combatants.map(c => (c.id === id && c.legendary ? { ...c, legendary: change(c.legendary) } : c)),
+  }
+}
+
+/** "Regains all expended uses at the start of each of its turns." */
+function beginTurn(state: EncounterState): EncounterState {
+  const acting = state.combatants[state.turnIndex]
+  if (!acting?.legendary) return state
+  return changeLegendary(state, acting.id, l => ({ ...l, actionsUsed: 0, actionsBefore: l.actionsUsed }))
+}
+
 /** Sort into turn order and start. Round 1, first combatant. */
 export function startEncounter(state: EncounterState): EncounterState {
   return {
@@ -415,17 +486,22 @@ export function startEncounter(state: EncounterState): EncounterState {
 export function advanceTurn(state: EncounterState): EncounterState {
   if (state.combatants.length === 0) return state
   const next = nextTurn({ turnIndex: state.turnIndex, round: state.round, count: state.combatants.length })
-  return { ...state, ...next }
+  return beginTurn({ ...state, ...next })
 }
 
 export function rewindTurn(state: EncounterState): EncounterState {
   if (state.combatants.length === 0) return state
+  // The turn being taken back gave its legendary actions back: spent again.
+  const acting = state.combatants[state.turnIndex]
+  const combatants = acting
+    ? changeLegendary(state, acting.id, l => ({ ...l, actionsUsed: Math.max(l.actionsUsed, l.actionsBefore), actionsBefore: 0 })).combatants
+    : state.combatants
   const next = previousTurn({
     turnIndex: state.turnIndex,
     round: state.round,
     count: state.combatants.length,
   })
-  return { ...state, ...next }
+  return { ...state, ...next, combatants }
 }
 
 /**

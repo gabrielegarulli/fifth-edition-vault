@@ -41,6 +41,24 @@ describe('inventory.apply (MYDND-371)', () => {
     expect(bag(vault).items.find(i => i.id === arrows.id)?.quantity).toBe(22)
   })
 
+  // MYDND-508: dawn rolls for several items, and one spent meanwhile stays spent.
+  it('regains charges from what is spent as written, never past full, and skips a row that has gone', async () => {
+    const { vault, inv } = await setup()
+    const wand = await inv.addToInventory(PATH, { magic_item_id: 'wand', name: 'Wand', quantity: 1 })
+    const ring = await inv.addToInventory(PATH, { magic_item_id: 'ring', name: 'Ring', quantity: 1 })
+    await inv.updateItem(PATH, wand.id, { charges_used: 3 })
+    await inv.updateItem(PATH, ring.id, { charges_used: 1 })
+    vault.beforeNextWrite(PATH, () => inv.updateItem(PATH, wand.id, { charges_used: 5 }))
+
+    const done = await inv.apply(PATH, {
+      changes: [{ regain: { item: 'gone', charges: 2 } }, { regain: { item: wand.id, charges: 4 } }, { regain: { item: ring.id, charges: 4 } }],
+    })
+
+    expect(done.error).toBeNull()
+    const used = (id: string) => bag(vault).items.find(i => i.id === id)?.charges_used ?? 0
+    expect([used(wand.id), used(ring.id)]).toEqual([1, 0])
+  })
+
   it('refuses the whole command, and writes nothing, when one requirement fails', async () => {
     const { vault, inv, arrows } = await setup()
     const before = vault.files.get(PATH)

@@ -22,6 +22,8 @@
 /** @typedef {'pc' | 'monster' | 'other'} CombatantKind */
 
 /** @type {readonly CombatantKind[]} */
+import { toTimers } from './encounterTimers.js'
+
 export const COMBATANT_KINDS = ['pc', 'monster', 'other']
 
 /**
@@ -31,6 +33,17 @@ export const COMBATANT_KINDS = ['pc', 'monster', 'other']
 const isCombatantKind = value => COMBATANT_KINDS.some(kind => kind === value)
 
 /**
+ * A monster's legendary actions and resistances: how many it has, how many in
+ * its lair, and how many are spent. `actionsBefore` is what was spent before its
+ * turn gave the actions back, for a turn that goes back.
+ *
+ * @typedef {{
+ *   actions: number, lairActions: number, resistances: number, lairResistances: number,
+ *   lair: boolean, actionsUsed: number, actionsBefore: number, resistancesUsed: number,
+ * }} LegendaryPools
+ */
+
+/**
  * What `makeCombatant` accepts: anything either app builds, every field loose.
  *
  * @typedef {{
@@ -38,7 +51,7 @@ const isCombatantKind = value => COMBATANT_KINDS.some(kind => kind === value)
  *   characterId?: unknown, monsterId?: unknown, tokenId?: unknown,
  *   scaledCr?: unknown,
  *   initiative?: unknown, dexMod?: unknown, hp?: unknown, maxHp?: unknown, tempHp?: unknown, ac?: unknown,
- *   conditions?: unknown, concentration?: unknown, surprised?: unknown,
+ *   conditions?: unknown, concentration?: unknown, surprised?: unknown, timers?: unknown, legendary?: unknown,
  *   tokenUrl?: unknown, imageUrl?: unknown, avatarUrl?: unknown,
  * }} CombatantInput
  */
@@ -52,6 +65,7 @@ const isCombatantKind = value => COMBATANT_KINDS.some(kind => kind === value)
  *   scaledCr: number | null,
  *   initiative: number | null, dexMod: number, hp: number, maxHp: number, tempHp: number, ac: number | null,
  *   conditions: string[], concentration: string | null, surprised: boolean,
+ *   timers: import('./encounterTimers.js').EncounterTimer[], legendary: LegendaryPools | null,
  *   imageUrl: string | null,
  * }} Combatant
  */
@@ -121,6 +135,30 @@ function toConditions(value) {
   return out
 }
 
+/**
+ * @param {unknown} value
+ * @returns {LegendaryPools | null}
+ */
+function toLegendary(value) {
+  if (!value || typeof value !== 'object') return null
+  const raw = /** @type {Record<string, unknown>} */ (value)
+  /** @param {string} key */
+  const count = key => Math.max(0, Math.floor(toNumber(raw[key], 0)))
+  const actions = count('actions')
+  const resistances = count('resistances')
+  if (actions === 0 && resistances === 0) return null
+  return {
+    actions,
+    lairActions: count('lairActions') || actions,
+    resistances,
+    lairResistances: count('lairResistances') || resistances,
+    lair: raw.lair === true,
+    actionsUsed: count('actionsUsed'),
+    actionsBefore: count('actionsBefore'),
+    resistancesUsed: count('resistancesUsed'),
+  }
+}
+
 // Normalise anything either app builds — a party member, a bestiary row, a
 // dragged token, a typed name — into the one shape.
 //
@@ -157,6 +195,8 @@ export function makeCombatant(input = {}) {
     // Surprised when the fight broke out: Disadvantage on Initiative, and
     // nothing else in 2024, so it is a flag on the row and not a condition.
     surprised: input.surprised === true,
+    timers: toTimers(input.timers),
+    legendary: toLegendary(input.legendary),
 
     // The Vault carried `avatarUrl` (a portrait) and the extension carried
     // `tokenUrl` (the art on the map). One picture is all an initiative row

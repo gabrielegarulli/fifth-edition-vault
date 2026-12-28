@@ -315,8 +315,8 @@ export default class MyDndVaultPlugin extends Plugin {
    * Returns the note's path, or `null` when the write was refused; the reason
    * is always on screen.
    */
-  async saveVaultCharacter(json: VaultCharacterJson, targetPath: string | null = null): Promise<string | null> {
-    return saveVaultCharacter(this.app, this.characterSaveHost(), json, targetPath)
+  async saveVaultCharacter(json: VaultCharacterJson, targetPath: string | null = null, opened: VaultCharacterJson | null = null): Promise<string | null> {
+    return saveVaultCharacter(this.app, this.characterSaveHost(), json, targetPath, opened)
   }
 
   /** Re-project a Vault character's charsheet from its own vault-character fence. */

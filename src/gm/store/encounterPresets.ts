@@ -184,7 +184,7 @@ export function deleteEncounterPreset(presets: readonly EncounterPreset[], id: s
  *
  * Keeps any PCs already in the encounter and replaces all non-PC combatants.
  * When replacing a fight that had already started, clears PC initiatives, and
- * who was surprised, so last fight does not carry into the new room; before combat
+ * who was surprised and what was timed, so last fight does not carry into the new room; before combat
  * starts, keeps any PC initiatives the GM already rolled.
  */
 export function loadPresetIntoEncounter(
@@ -193,7 +193,7 @@ export function loadPresetIntoEncounter(
 ): EncounterState {
   const pcs = state.combatants
     .filter(c => c.kind === 'pc')
-    .map(c => (state.started ? { ...c, initiative: null, surprised: false } : c))
+    .map(c => (state.started ? { ...c, initiative: null, surprised: false, timers: [] } : c))
   return {
     combatants: [...pcs, ...incomingFoes],
     turnIndex: 0,

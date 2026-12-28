@@ -11,6 +11,7 @@ import {
   type MonsterRow,
 } from '../../../compendium'
 import { addToEncounter, type EncounterState } from '../../store/encounter'
+import { legendaryOf } from '../../model/legendary'
 import type { MonsterEncounter } from '../../../catalogs/host'
 import { useEncounter } from './useGm'
 import { useInitiativeRoll } from './useInitiativeRoll'
@@ -74,6 +75,7 @@ export function useAddMonster(update: (transform: (s: EncounterState) => Encount
             hp,
             maxHp: hp,
             ac: statblockAc(fence?.ac),
+            legendary: legendaryOf(fence),
           },
         ]),
       )

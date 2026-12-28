@@ -199,6 +199,8 @@ export type InventoryChange =
   | { pay: number }
   /** Money received, in coins by `receiveCp`. */
   | { receive: number }
+  /** Charges back on a row, never past full. A row that has gone has none to regain, and stops nobody else's. */
+  | { regain: { item: string; charges: number } }
   /** Fields set on a row. */
   | { set: { item: string; fields: Partial<InventoryItem> } }
 

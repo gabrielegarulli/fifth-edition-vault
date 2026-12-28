@@ -31,6 +31,7 @@ export {
   vaultCharacterProblems,
   type VaultCharacterJson,
 } from './fence'
+export { ChoicesMovedOnError, mergeChoices, sameChoices } from './merge'
 export { projectVaultSheet } from './project'
 export { effectsToStore, scoresAreFinal } from './finals'
 

@@ -74,7 +74,7 @@ export function FeatEditor({ json, notePath, sheet }: { json: VaultCharacterJson
   async function save(next: VaultCharacterJson): Promise<boolean> {
     setBusy(true)
     try {
-      return (await saveVaultCharacter(next, notePath)) !== null
+      return (await saveVaultCharacter(next, notePath, json)) !== null
     } finally {
       setBusy(false)
     }

@@ -3,7 +3,7 @@ import { Notice } from 'obsidian'
 import { attunementBlockedReason, requiresAttunement } from '@vault/derive/attunement.js'
 import { bearingCost, isCursed, isWorn, SLOT_LABELS } from '@vault/derive/loadout.js'
 
-import { chargeCount, rechargeLine, rarityColorVar, type MagicItemRow } from '../../../compendium'
+import { chargeCount, rechargeLine, rarityColorVar } from '../../../compendium'
 import { isRollable } from '../../../dice'
 import { useRoll } from '../../../dice/host'
 import {
@@ -13,7 +13,6 @@ import {
   type RosterEntry,
   isEssence,
   isLocalId,
-  rowLabel,
   type BagTab,
   type HydratedRow,
   type InventoryCatalogs,
@@ -22,6 +21,7 @@ import {
 import { openNote, useObsidian } from '../../../platform/host'
 import { useCharacters } from '../context'
 
+import { labelOf, magicItemOf } from './lookup'
 import { ROW, NAME_CELL, PLAIN, LINK } from './shared'
 import { ChargeControl, EquipControl } from './controls'
 import { reasonOf, reported } from '../../../platform'
@@ -269,25 +269,4 @@ export function BagRow({
       ) : null}
     </div>
   )
-}
-
-function labelOf(item: InventoryItem, rowById: Map<string, HydratedRow>): string {
-  const row = rowById.get(item.id)
-  const name = rowLabel(item, row?.magic_item?.name ?? row?.content_item?.name ?? null)
-  // Two creatures' Hearts are two rows (MYDND-452), so each says whose it is,
-  // on screen and in its buttons' names.
-  return item.creature_type ? `${name} (${item.creature_type})` : name
-}
-
-function magicItemOf(
-  item: InventoryItem,
-  magicItems: InventoryCatalogs['magicItems'],
-): MagicItemRow | null {
-  if (!item.magic_item_id || !magicItems) return null
-  const found =
-    magicItems.byId(item.magic_item_id) ??
-    magicItems.byName?.(item.magic_item_id) ??
-    (item.name ? magicItems.byName?.(item.name) : undefined) ??
-    null
-  return (found as MagicItemRow | null) ?? null
 }

@@ -465,6 +465,21 @@
   background: var(--bst-fits-bg);
   color: var(--bst-fits-fg);
 }
+.my-dnd-vault .bst-enc-chip--timer,
+.my-dnd-vault .bst-enc-chip--legendary {
+  border: 1px solid var(--bst-control-line);
+  background: var(--bst-raised);
+  color: var(--bst-text);
+}
+.my-dnd-vault .bst-enc-chip--legendary { padding: 0 4px; }
+.my-dnd-vault .bst-enc-legendary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.my-dnd-vault .bst-enc-timers-up { display: grid; gap: 8px; }
+.my-dnd-vault .bst-enc-chip-x[aria-disabled='true'] { opacity: 0.5; cursor: default; }
 .my-dnd-vault .bst-enc-chip-link {
   display: inline-flex;
   align-items: center;
@@ -499,6 +514,7 @@
   padding: 0 8px;
   font-size: 12px;
 }
+.my-dnd-vault .bst-enc-timer-end { min-width: 96px; }
 /* A select is as wide as its longest option, which here is a combatant's name. */
 .my-dnd-vault .bst-enc-swap-select { width: 168px; }
 .my-dnd-vault .bst-enc-mini-btn {

@@ -5,7 +5,6 @@ import { useMemo, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { Notice } from 'obsidian'
 import { makeCombatant } from '@vault/derive/combatant.js'
-import { fmtMod } from '@vault/derive/dnd5e.js'
 
 import { budgets, encounterGroups, spentXp } from '../../catalogs'
 import {
@@ -28,14 +27,19 @@ import {
   statblockHp,
 } from '../../compendium'
 import { useCompendium } from '../../compendium/host'
-import { Rollable, RollLog } from '../../dice/host'
+import { conditionLabel } from '../../dice'
+import { RollLog } from '../../dice/host'
 import { OPEN_ROW_PARAM, reasonOf, reported, sheetPath } from '../../platform'
 import { Icon, ReadFailed, useCatalogRows, useElementWidth, useRouteLink } from '../../platform/host'
+import { legendaryOf } from '../model/legendary'
 import { monsterConSaveMod, resolveCombatantStatus, setPcVitalsHp } from '../model/encounterStatus'
 import {
+  addTimer,
   addToEncounter,
   advanceTurn,
+  changeLegendary,
   damageCombatant,
+  dropTimers,
   endEncounter,
   healCombatant,
   removeFromEncounter,
@@ -49,16 +53,19 @@ import {
   swapInitiative,
   toggleCombatantCondition,
   type Combatant,
+  type EncounterTimer,
 } from '../store/encounter'
 import {
   loadPresetIntoEncounter,
   presetCombatantsFromEncounter,
   type EncounterPreset,
 } from '../store/encounterPresets'
+import { ConcentrationPrompt, type ConcentrationCheck } from './ConcentrationPrompt'
 import { EncounterAdders } from './EncounterAdders'
 import { EncounterAside } from './EncounterAside'
 import { EncounterPresets } from './EncounterPresets'
 import { EncounterRow } from './EncounterRow'
+import { TimersUp } from './EncounterTimers'
 import { useAddMonster } from './hooks/useAddMonster'
 import { useEncounter, useEncounterPresets, useEncounterVitals } from './hooks/useGm'
 import { useInitiativeRoll } from './hooks/useInitiativeRoll'
@@ -82,14 +89,7 @@ import { useCampaignHost } from '../../campaign/host'
 /** Below this the statblock leaves and the rows go compact (the narrow board). */
 const WIDE_WIDTH = 900
 
-interface ConcentrationCheck {
-  combatantId: string
-  name: string
-  spell: string
-  dc: number
-  conSaveMod: number | null
-  notePath: string | null
-}
+const sameName = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase()
 
 export default function GmEncounterPage() {
   const { activeCampaignId } = useCampaignHost()
@@ -157,7 +157,14 @@ export default function GmEncounterPage() {
   if (!activeCampaignId) return <NoCampaign what="an encounter" />
 
   const addParty = async (surprised: boolean): Promise<void> => {
-    const party = entries.filter(e => e.sheet)
+    // Only who is not in the fight yet: `addToEncounter` keeps one row each, so a
+    // second roll for them was thrown away, dice and log line and all (MYDND-507).
+    const here = new Set(combatants.map(c => c.characterId))
+    const party = entries.filter(e => e.sheet && !here.has(e.path))
+    if (party.length === 0) {
+      new Notice('The whole party is already in the fight.')
+      return
+    }
     // Sequential, not `Promise.all`: each roll is one `rollDice` into the scene.
     const rolled: (number | null)[] = []
     for (const e of party) {
@@ -300,29 +307,54 @@ export default function GmEncounterPage() {
     return update(s => healCombatant(s, c.id, amount))
   }
 
-  const handleToggleCondition = (c: Combatant, condition: string) => {
+  /** A timer on something that has ended has nothing left to time. */
+  const dropTimersOf = async (c: Combatant, what: string): Promise<void> => {
+    if (c.timers.some(t => sameName(t.what, what))) await update(s => dropTimers(s, c.id, { what }))
+  }
+
+  const handleToggleCondition = async (c: Combatant, condition: string): Promise<void> => {
+    const what = conditionLabel(condition.trim().toLowerCase())
+    const ending = statusById.get(c.id)?.conditions.some(x => sameName(x, condition)) ?? false
     if (c.kind === 'pc' && c.characterId) {
       const entry = entryByPath.get(c.characterId)
       if (entry?.sheet) {
-        void mutatePcVitals(entry, v => toggleCondition(v, condition))
+        const next = await mutatePcVitals(entry, v => toggleCondition(v, condition))
+        if (next && ending) await dropTimersOf(c, what)
         return
       }
     }
-    void update(s => toggleCombatantCondition(s, c.id, condition))
+    await update(s => {
+      const next = toggleCombatantCondition(s, c.id, condition)
+      return ending ? dropTimers(next, c.id, { what }) : next
+    })
   }
 
   const handleSetConcentration = async (c: Combatant, spell: string | null): Promise<boolean> => {
+    const was = statusById.get(c.id)?.concentration ?? null
     if (c.kind === 'pc' && c.characterId) {
       const entry = entryByPath.get(c.characterId)
       if (entry?.sheet) {
         const next = await mutatePcVitals(entry, (v, s) =>
           spell === null ? endConcentration(v) : setConcentration(v, spell, s?.hp?.max ?? null),
         )
+        if (next && spell === null && was) await dropTimersOf(c, was)
         // Refused inside the write, the spell typed stays in its box.
         return next !== null && (spell === null || next.concentration === spell.trim())
       }
     }
-    return update(s => setCombatantConcentration(s, c.id, spell))
+    return update(s => {
+      const next = setCombatantConcentration(s, c.id, spell)
+      return spell === null && was ? dropTimers(next, c.id, { what: was }) : next
+    })
+  }
+
+  /** Time is up and the GM says so: the condition or the spell ends, and its timer with it. */
+  const endTimed = async (c: Combatant, timer: EncounterTimer): Promise<void> => {
+    const status = statusById.get(c.id)
+    const condition = status?.conditions.find(x => sameName(conditionLabel(x.trim().toLowerCase()), timer.what))
+    if (condition) await handleToggleCondition(c, condition)
+    else if (status?.concentration && sameName(status.concentration, timer.what)) await handleSetConcentration(c, null)
+    else await update(s => dropTimers(s, c.id, { timer: timer.id }))
   }
 
   const handleLoadPreset = async (preset: EncounterPreset): Promise<void> => {
@@ -332,6 +364,8 @@ export default function GmEncounterPage() {
       const incoming: Combatant[] = []
       for (const foe of preset.combatants) {
         const notePath = foe.monsterId ? monsterById.get(foe.monsterId)?.path : undefined
+        // A preset holds the line-up only; what the monster can do is its note's.
+        const detail = foe.monsterId ? await compendium.monsters.detail(foe.monsterId) : null
         const initiative = await rollInit({
           name: foe.name,
           modifier: foe.dexMod,
@@ -349,6 +383,7 @@ export default function GmEncounterPage() {
             maxHp: foe.maxHp,
             ac: foe.ac,
             initiative,
+            legendary: legendaryOf(detail?.fence ?? null),
           }),
         )
       }
@@ -485,44 +520,25 @@ export default function GmEncounterPage() {
             onDelete={removePreset}
           />
 
+          <TimersUp
+            encounter={encounter}
+            busy={busy}
+            onEnd={(c, timer) => void endTimed(c, timer)}
+            onKeep={(c, timer) => {
+              void update(s => dropTimers(s, c.id, { timer: timer.id }))
+            }}
+          />
+
           {activeCheck && activeCheckCombatant && (
-            <div role="alert" className="bst-enc-conc-alert">
-              <span className="bst-enc-conc-alert-text">
-                <strong>{activeCheck.name}</strong> — keep concentrating on <strong>{activeCheck.spell}</strong>:
-                Constitution save, DC <span className="bst-mono">{activeCheck.dc}</span>
-              </span>
-              {activeCheck.conSaveMod !== null && (
-                <Rollable
-                  value={fmtMod(activeCheck.conSaveMod)}
-                  label={`${activeCheck.name} — Concentration save`}
-                  character={{ name: activeCheck.name, notePath: activeCheck.notePath ?? undefined }}
-                  rollType="save"
-                  target={{ kind: 'save', ability: 'CON', concentration: true }}
-                  what="this concentration save"
-                  className="bst-roll"
-                />
-              )}
-              <span className="bst-enc-conc-alert-acts">
-                <button
-                  type="button"
-                  className="bst-plain bst-btn-secondary bst-btn-sm"
-                  onClick={() => setConcCheck(null)}
-                >
-                  Kept it
-                </button>
-                <button
-                  type="button"
-                  className="bst-plain bst-btn-danger bst-btn-sm"
-                  disabled={busy}
-                  onClick={() => {
-                    setConcCheck(null)
-                    void handleSetConcentration(activeCheckCombatant, null)
-                  }}
-                >
-                  Lost it
-                </button>
-              </span>
-            </div>
+            <ConcentrationPrompt
+              check={activeCheck}
+              busy={busy}
+              onKept={() => setConcCheck(null)}
+              onLost={() => {
+                setConcCheck(null)
+                void handleSetConcentration(activeCheckCombatant, null)
+              }}
+            />
           )}
 
           {error ? <ReadFailed error={error} canvas /> : null}
@@ -550,8 +566,7 @@ export default function GmEncounterPage() {
                   <EncounterRow
                     key={c.id}
                     c={c}
-                    combatants={combatants}
-                    started={encounter.started}
+                    encounter={encounter}
                     status={statusById.get(c.id) ?? resolveCombatantStatus(c, null, null)}
                     acting={encounter.started && i === encounter.turnIndex}
                     looking={shown?.id === c.id}
@@ -576,8 +591,15 @@ export default function GmEncounterPage() {
                     onHpSet={hp => handleHpSet(c, hp)}
                     onDamage={(amount, critical) => handleDamage(c, amount, critical)}
                     onHeal={amount => handleHeal(c, amount)}
-                    onToggleCondition={cond => handleToggleCondition(c, cond)}
+                    onToggleCondition={cond => void handleToggleCondition(c, cond)}
                     onSetConcentration={spell => handleSetConcentration(c, spell)}
+                    onAddTimer={timer => update(s => addTimer(s, c.id, timer))}
+                    onRemoveTimer={id => {
+                      void update(s => dropTimers(s, c.id, { timer: id }))
+                    }}
+                    onLegendary={change => {
+                      void update(s => changeLegendary(s, c.id, change))
+                    }}
                     onRemove={() => {
                       void update(s => removeFromEncounter(s, c.id))
                     }}

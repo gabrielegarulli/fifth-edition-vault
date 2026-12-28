@@ -2,24 +2,10 @@
 // (MYDND-369). The readers' parsers degrade; these refuse.
 
 import { extractFence } from '../model/fence'
+import { FenceUnreadableError } from './fenceUnreadable'
 import { fromYaml } from './note'
 
-/**
- * A fence a write was about to replace, and could not read.
- *
- * **A reader degrades; a writer refuses** (ADR 0003). Every fence's reader
- * treats a block it cannot read as empty, on purpose: a hand-broken block must
- * not take out the sheet, the tracker or the log. A writer that did the same
- * would write that empty value back, and the GM's bag, fight or day would be
- * gone with no undo, because nothing in the vault is in a repository. So the
- * write throws this instead, and its message is a sentence the UI shows as is.
- */
-export class FenceUnreadableError extends Error {
-  constructor(message: string, options?: { cause?: unknown }) {
-    super(message, options)
-    this.name = 'FenceUnreadableError'
-  }
-}
+export { FenceUnreadableError }
 
 const describe = (value: unknown): string =>
   value === null ? 'empty' : Array.isArray(value) ? 'a list' : typeof value === 'object' ? 'a mapping' : `the ${typeof value} ${JSON.stringify(value)}`

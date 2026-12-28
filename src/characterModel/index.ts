@@ -139,6 +139,7 @@ export {
   type VaultCharacterJson,
   vaultCharacterProblems,
 } from './model/vaultCharacter/fence'
+export { ChoicesMovedOnError, mergeChoices, sameChoices } from './model/vaultCharacter/merge'
 export { buildVaultSheet, type BuiltSheet } from './model/vaultCharacter/index'
 export {
   type AbilityAdjustment,
