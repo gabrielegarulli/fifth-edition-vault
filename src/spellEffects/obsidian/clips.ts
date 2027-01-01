@@ -4,16 +4,11 @@
 
 import type { App } from 'obsidian'
 
+import { atlasVersion } from '../../platform'
 import { CLIP_TAG, isClipToken } from '../model/beam'
 import { atlasPlaysClips, clipEntries, clipShownMs, isClipPath, type ClipEntry, type ClipPlacement } from '../model/clip'
 import { mapIsOff, trackOnMap } from './onTheMap'
-import { ATLAS_PLUGIN_ID, untracked, windowOf, type AtlasTab } from './scene'
-
-/** The Atlas version this vault runs, from its manifest, or null. */
-function atlasVersion(app: App): unknown {
-  const host = app as unknown as { plugins?: { plugins?: Record<string, { manifest?: { version?: unknown } } | undefined> } }
-  return host.plugins?.plugins?.[ATLAS_PLUGIN_ID]?.manifest?.version ?? null
-}
+import { untracked, windowOf, type AtlasTab } from './scene'
 
 /** Whether the Atlas installed here plays a clip as token art: 0.22.0 or later. */
 export const canPlayClips = (app: App): boolean => atlasPlaysClips(atlasVersion(app))

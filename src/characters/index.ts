@@ -13,4 +13,5 @@ export {
   sanitiseFileName,
 } from './store/characters'
 export { createCharacterStores, type StoreCatalogs, storeCatalogsOf } from './store/characterStores'
+export { createSheetApi, type SheetApi } from './store/sheetApi'
 export type { InventoryStore } from './store/inventory'

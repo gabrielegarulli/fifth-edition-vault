@@ -43,6 +43,15 @@ export function kindOf(activation: string | null | undefined, fromItem: boolean)
 const ROW =
   'flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-background-modifier-border px-2.5 py-1.5 last:border-b-0'
 
+/**
+ * What the row is, and what you press on it (MYDND-515). The text asks for a
+ * real 15rem: at `flex-1`'s basis of 0 the row never wrapped, and in a 500px
+ * pane the controls left a Greataxe's Cleave one word per line. The controls
+ * are one item, so they drop to their own line together.
+ */
+const TEXT_CELL = 'min-w-0 flex-[1_1_15rem]'
+const CONTROLS = 'ml-auto flex flex-wrap items-center justify-end gap-x-2 gap-y-1 empty:hidden'
+
 /** An action row's extra cells — `MYDND-47` hangs a resource's Use button here. */
 export type ActionExtra = (row: {
   name: string
@@ -160,7 +169,7 @@ function AttackRow({
   const cue = a.mastery ? MASTERY_CUE[a.mastery] : undefined
   return (
     <div className={ROW}>
-      <span className={`min-w-0 flex-1 ${a.equipped ? 'font-medium text-normal' : 'text-muted'}`}>
+      <span className={`${TEXT_CELL} ${a.equipped ? 'font-medium text-normal' : 'text-muted'}`}>
         {a.name}
         {a.range ? <span className="text-smallest text-muted"> · {a.range}</span> : null}
         {traits.length > 0 || a.ammo ? (
@@ -177,56 +186,58 @@ function AttackRow({
           </span>
         ) : null}
       </span>
-      {typeof a.attack === 'number' ? (
-        <span className="flex items-center gap-1">
-          <span className={LABEL}>hit</span>
-          <Rollable
-            value={fmtMod(a.attack)}
-            label={`${a.name} attack`}
-            character={character}
-            rollType="attack"
+      <span className={CONTROLS}>
+        {typeof a.attack === 'number' ? (
+          <span className="flex items-center gap-1">
+            <span className={LABEL}>hit</span>
+            <Rollable
+              value={fmtMod(a.attack)}
+              label={`${a.name} attack`}
+              character={character}
+              rollType="attack"
+              swing={a.swing ?? null}
+              target={target}
+              what="attack rolls"
+            />
+          </span>
+        ) : null}
+        {a.damage ? (
+          <span className="flex items-center gap-1">
+            <span className={LABEL}>dmg</span>
+            <DamageValue damage={a.damage} damageType={a.damageType} label={a.name} character={character} swing={a.swing ?? null} />
+          </span>
+        ) : null}
+        {(a.extraDamage ?? []).map((x, i) => (
+          // A Flame Tongue's 2d6 fire is its own roll (MYDND-278): it was a word
+          // in `properties` that nothing drew.
+          <span key={`x-${i}`} className="flex items-center gap-1">
+            <span className={LABEL}>+</span>
+            <DamageValue damage={x.formula} damageType={x.type} label={`${a.name} extra`} character={character} swing={a.swing ?? null} />
+          </span>
+        ))}
+        {typeof a.attack === 'number' && a.damage ? (
+          // At a token on the Atlas map (MYDND-319): the chips' rolls, judged
+          // against its AC, taken off its hit points. The chips stay for a roll by hand.
+          <StrikeButton
+            name={a.name}
+            bonus={a.attack}
+            damage={[
+              { formula: a.damage, type: a.damageType ?? null },
+              ...(a.extraDamage ?? []).map(x => ({ formula: x.formula, type: x.type ?? null })),
+            ]}
+            critFrom={critRange}
+            range={a.range}
             swing={a.swing ?? null}
-            target={target}
-            what="attack rolls"
+            rollTarget={target}
+            character={character}
+            pushFeet={a.push ?? null}
+            toppleDc={attackToppleDc}
           />
-        </span>
-      ) : null}
-      {a.damage ? (
-        <span className="flex items-center gap-1">
-          <span className={LABEL}>dmg</span>
-          <DamageValue damage={a.damage} damageType={a.damageType} label={a.name} character={character} swing={a.swing ?? null} />
-        </span>
-      ) : null}
-      {(a.extraDamage ?? []).map((x, i) => (
-        // A Flame Tongue's 2d6 fire is its own roll (MYDND-278): it was a word
-        // in `properties` that nothing drew.
-        <span key={`x-${i}`} className="flex items-center gap-1">
-          <span className={LABEL}>+</span>
-          <DamageValue damage={x.formula} damageType={x.type} label={`${a.name} extra`} character={character} swing={a.swing ?? null} />
-        </span>
-      ))}
-      {typeof a.attack === 'number' && a.damage ? (
-        // At a token on the Atlas map (MYDND-319): the chips' rolls, judged
-        // against its AC, taken off its hit points. The chips stay for a roll by hand.
-        <StrikeButton
-          name={a.name}
-          bonus={a.attack}
-          damage={[
-            { formula: a.damage, type: a.damageType ?? null },
-            ...(a.extraDamage ?? []).map(x => ({ formula: x.formula, type: x.type ?? null })),
-          ]}
-          critFrom={critRange}
-          range={a.range}
-          swing={a.swing ?? null}
-          rollTarget={target}
-          character={character}
-          pushFeet={a.push ?? null}
-          toppleDc={attackToppleDc}
-        />
-      ) : null}
-      {a.push ? <PushButton weapon={a.name} feet={a.push} character={character} /> : null}
-      {typeof a.attack === 'number' ? <EffectPicker kind="attack" name={a.name} /> : null}
-      {extra}
+        ) : null}
+        {a.push ? <PushButton weapon={a.name} feet={a.push} character={character} /> : null}
+        {typeof a.attack === 'number' ? <EffectPicker kind="attack" name={a.name} /> : null}
+        {extra}
+      </span>
     </div>
   )
 }
@@ -265,12 +276,14 @@ function FeatureDieRow({
 }) {
   return (
     <div className={ROW}>
-      <span className="min-w-0 flex-1 text-normal">
+      <span className={`${TEXT_CELL} text-normal`}>
         {f.name}
         {f.detail ? <span className="block text-smallest font-normal text-muted">{f.detail}</span> : null}
       </span>
-      {f.formula ? <Rollable value={f.formula} label={f.name} character={character} /> : null}
-      {extra}
+      <span className={CONTROLS}>
+        {f.formula ? <Rollable value={f.formula} label={f.name} character={character} /> : null}
+        {extra}
+      </span>
     </div>
   )
 }

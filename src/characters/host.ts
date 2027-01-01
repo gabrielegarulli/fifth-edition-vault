@@ -3,7 +3,7 @@
 // Rules: scripts/eslint-domain-order.mjs.
 
 export { registerAtlasCounterFold } from './obsidian/atlasCounterFold'
-export { installVaultSheetTemplate } from './obsidian/atlasTemplate'
+export { atlasHost, installVaultSheetTemplate } from './obsidian/atlasTemplate'
 export { renderCharsheetFence } from './obsidian/charsheetFence'
 export { characterNoteStores } from './obsidian/noteStores'
 export { pickVaultImage } from './obsidian/pickVaultImage'

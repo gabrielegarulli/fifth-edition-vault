@@ -218,7 +218,7 @@ export { rollEffects } from './model/rollEffects'
 export { risingDc, risingSaveOf, type RisingSave } from './model/risingSave'
 export { payFor, spendableRerolls } from './model/rollSpends'
 export { attunementLimitOf } from './model/attunement'
-export { type RestRecovery, restRecovery } from './model/restRecovery'
+export { type RestKind, takeRest } from './model/takeRest'
 export {
   afterDefences,
   characterDefences,

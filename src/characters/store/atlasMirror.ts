@@ -13,9 +13,20 @@ import {
   type Vitals,
 } from '../../characterModel'
 import type { Sheet } from '../../characterModel'
-import { fromYaml, parseNote, serialiseNote } from '../../platform'
+import { atlasIsAtLeast, fromYaml, parseNote, serialiseNote } from '../../platform'
 import type { StateVault } from '../../platform'
-import { atlasCounters, COUNTERS_STAMP_KEY, foldAtlasCounters, rowsOf, stampOf } from './atlasCounters'
+import { type CardUses, cardUsesOf } from '../model/atlasCardUses'
+import {
+  type AtlasCounter,
+  atlasCounters,
+  type AtlasUse,
+  COUNTERS_STAMP_KEY,
+  foldAtlasCounters,
+  freeCastUses,
+  rowsOf,
+  stampOf,
+  USES_FIELD,
+} from './atlasCounters'
 import {
   type AtlasLists,
   atlasListReader,
@@ -26,6 +37,7 @@ import {
   withOwnLists,
   withoutOwnLists,
 } from './atlasLists'
+import { placeUses, readEntryStamp } from './atlasUses'
 
 /**
  * A character note drawn by an Atlas VTT statblock template (MYDND-190).
@@ -116,9 +128,33 @@ const ABILITY_KEYS = ['strength', 'dexterity', 'constitution', 'intelligence', '
  * The compendium's `items` and `magicItems` fit as they are.
  *
  * `lists` is where the spell and feature lists are read from (MYDND-475). A
- * host without it leaves those lists as they are.
+ * host without it leaves those lists as they are. `atlas` is the Atlas they are
+ * written for.
  */
-export type MirrorCatalogs = WeighedCatalogs & { lists?: ListCatalogs }
+export type MirrorCatalogs = WeighedCatalogs & { lists?: ListCatalogs; atlas?: AtlasHost }
+
+/** What the mirror asks of the Atlas in this vault. */
+export interface AtlasHost {
+  template: ReadTemplate
+  /** The version running now, null with none. Asked at each write: Atlas updates without a reload of ours. */
+  version: () => string | null
+}
+
+/**
+ * The parsed file of the Atlas template with this id, null where the host has
+ * none to read (MYDND-514). Two versions of a template share their id, and only
+ * the file says whether its entries can show uses.
+ */
+export type ReadTemplate = (id: string) => Promise<unknown>
+
+/** What a write needs from other notes and files, read before it. */
+export interface MirrorReads {
+  lists: AtlasLists | null
+  /** Where the note's template shows uses, by the template it was read for. */
+  uses: { template: string; card: CardUses } | null
+  /** How long the properties may be. A function, so that a note without a mirror is not parsed for it. */
+  limit: () => number
+}
 
 /** The template's proficiency marks: none, half, proficient, expertise. */
 export const PROFICIENCY_MARKS = ['◇', '⬖', '◆', '❖'] as const
@@ -133,6 +169,7 @@ export const MIRRORED_KEYS: readonly string[] = [
   'initiative', 'speed', 'pb',
   'hit_dice', 'hit_dice_spent', 'hit_dice_pool', 'death_save_success', 'death_save_failure',
   'stats', 'saves',
+  ...ABILITIES.flatMap(a => [`${a.toLowerCase()}_save_prof`, `${a.toLowerCase()}_save_override`]),
   ...SKILLS.flatMap(([key]) => [`${key}_prof`, `${key}_override`]),
   'passive_perception', 'passive_investigation', 'passive_insight',
   'senses', 'languages',
@@ -254,8 +291,19 @@ export function atlasMirrorFields(
   }
   if (Object.keys(saves).length > 0) set('saves', saves)
 
-  // Skills: the mark, and an override only where the template would be wrong.
+  // The same saves as version 6 of the template reads them, which no longer
+  // draws `saves`: a mark, and an override only where it would be wrong.
   const pb = templatePb(sheet.level)
+  for (const s of sheet.saves ?? []) {
+    const ability = ABILITIES.find(a => a === String(s.label).toUpperCase().slice(0, 3))
+    if (!ability || typeof s.total !== 'number') continue
+    const abilityScore = score.get(ability)
+    const key = `${ability.toLowerCase()}_save`
+    set(`${key}_prof`, PROFICIENCY_MARKS[s.proficient ? 2 : 0])
+    if (typeof abilityScore !== 'number' || s.total !== modOf(abilityScore) + (s.proficient ? pb : 0)) set(`${key}_override`, s.total)
+  }
+
+  // Skills: the mark, and an override only where the template would be wrong.
   const skills = new Map((sheet.skills ?? []).map(s => [s.name.toLowerCase(), s]))
   for (const [key, name, ability] of SKILLS) {
     const skill = skills.get(name.toLowerCase())
@@ -396,15 +444,16 @@ function withoutMirror(frontmatter: Record<string, unknown>): Record<string, unk
  *
  * A note with no charsheet fence is left alone: there is nothing to mirror.
  *
- * `lists` is the spell and feature lists, read beforehand because the rules
- * notes cannot be read inside a transform. Without them, or with ones worked
- * out from a character that has changed since, the lists stay as they are.
+ * `reads` is the spell and feature lists, and where the template shows uses,
+ * read beforehand because a transform cannot wait for a file. Without the
+ * lists, or with ones worked out from a character that has changed since, they
+ * stay as they are; without the template, so does where the uses are shown.
  */
 export function withAtlasMirror(
   markdown: string,
   templateId?: string | null,
   catalogs?: MirrorCatalogs,
-  lists?: AtlasLists | null,
+  reads?: MirrorReads,
 ): string {
   // Cheap first: most writes in a vault are to notes that are not characters.
   if (templateId === undefined && !markdown.includes(MIRROR_MARK_KEY)) return markdown
@@ -426,26 +475,89 @@ export function withAtlasMirror(
   // would be read by nothing. `withoutMirror` below still clears the full set,
   // so a note switched from the community template is cleaned up.
   const ours = template.trim() === VAULT_SHEET_TEMPLATE_ID
-  const fields = ours
-    ? vaultSheetFields(sheet)
-    : atlasMirrorFields(sheet, extractVitalsFromNote(markdown), extractInventoryFromNote(markdown), catalogs)
+  const vitals = extractVitalsFromNote(markdown)
+  const fields = ours ? vaultSheetFields(sheet) : atlasMirrorFields(sheet, vitals, extractInventoryFromNote(markdown), catalogs)
 
   const bare = withoutMirror(frontmatter)
-  const whole = (rest: Record<string, unknown>) => ({ ...rest, [ATLAS_TEMPLATE_KEY]: template.trim(), [MIRROR_MARK_KEY]: true, ...fields })
+  const whole = (rest: Record<string, unknown>) => {
+    const fm = { ...rest, [ATLAS_TEMPLATE_KEY]: template.trim(), [MIRROR_MARK_KEY]: true, ...fields }
+    return ours ? fm : withUses(fm, sheet, vitals, reads?.uses?.template === template.trim() ? reads.uses.card : null, frontmatter)
+  }
   let next: Record<string, unknown>
   if (ours) next = whole(withoutOwnLists(bare))
-  else if (lists && lists.inputs === listInputs(markdown)) next = firstThatFits(withLists(bare, lists.fields, whole))
+  else if (reads?.lists && reads.lists.inputs === listInputs(markdown)) {
+    next = firstThatFits(withLists(bare, reads.lists.fields, whole), reads.limit())
+  }
   else next = whole(bare)
   if (JSON.stringify(next) === JSON.stringify(frontmatter)) return markdown
   return serialiseNote({ frontmatter: next, body })
 }
 
 /**
- * How long a note's properties may be. Atlas (0.24.0, `NOTE_YAML_LIMITS`)
+ * The card with each feature's uses on the feature or spell itself where its
+ * template draws them there, and the rest in the counters block (MYDND-514).
+ *
+ * The uses of a spell cast without a slot had no row before, and get one only
+ * on a card that shows uses on entries: any other looks as it did. A host that
+ * cannot read the template (`card` null) goes by the note's last stamp.
+ */
+function withUses(
+  fm: Record<string, unknown>,
+  sheet: Sheet,
+  vitals: Vitals,
+  card: CardUses | null,
+  before: Record<string, unknown>,
+): Record<string, unknown> {
+  const last = before[COUNTERS_STAMP_KEY]
+  const lines: unknown[] = Array.isArray(last) ? last : []
+  const counters = atlasCounters(sheet, vitals)
+  const casts = freeCastUses(sheet, vitals)
+  const isUse = (c: AtlasCounter): c is AtlasUse => c.use !== undefined
+  const shown = card
+    ? card.size > 0
+    : lines.some(line => readEntryStamp(line) || casts.some(c => String(line).replace(/ \d+ /, ' ') === `${c.field} ${c.row.name}`))
+  if (!shown) return fm
+
+  const placed = placeUses(fm, [...counters.filter(isUse), ...casts], card, lines)
+  const inBlocks = [...counters.filter(c => !isUse(c)), ...placed.left]
+  const next: Record<string, unknown> = { ...placed.frontmatter, [USES_FIELD]: rowsOf(placed.left, USES_FIELD) }
+  if (placed.left.length === 0) delete next[USES_FIELD]
+  return { ...next, [COUNTERS_STAMP_KEY]: [...stampOf(inBlocks), ...placed.stamps] }
+}
+
+/**
+ * How long a note's properties may be. Atlas before 0.25.0 (`NOTE_YAML_LIMITS`)
  * refuses to read more than 32,768 characters of them, and the whole card goes
  * blank; the rest is room for what Atlas writes there itself.
  */
 export const PROPERTIES_LIMIT = 30_000
+/** The same from Atlas 0.25.0, which reads 131,072 (MYDND-538). */
+export const LONG_PROPERTIES_LIMIT = 120_000
+const READS_LONG_PROPERTIES = '0.25.0'
+
+const propertiesLength = (frontmatter: Record<string, unknown>): number => serialiseNote({ frontmatter, body: '' }).length
+
+/**
+ * The limit for a note, by the Atlas that is running.
+ *
+ * With none to ask (the web build, Atlas turned off), the note as it is on disk
+ * answers: where the mirror's own part of it is past the short limit, it was
+ * written for an Atlas that reads it, and may stay long. Cutting it would lose
+ * the text on the card at each write from the web. Any other note is kept to
+ * what every Atlas reads, however much somebody typed in it.
+ */
+export function propertiesLimit(version: string | null, onDisk: string): number {
+  const long = version === null ? mirroredLength(onDisk) > PROPERTIES_LIMIT : atlasIsAtLeast(version, READS_LONG_PROPERTIES)
+  return long ? LONG_PROPERTIES_LIMIT : PROPERTIES_LIMIT
+}
+
+/** How long the properties the mirror wrote in this note are, without anybody else's. */
+function mirroredLength(markdown: string): number {
+  const { frontmatter } = parseNote(markdown)
+  const theirs = withoutOwnLists(withoutMirror(frontmatter))
+  return propertiesLength(Object.fromEntries(Object.entries(frontmatter).filter(([key]) => !(key in theirs))))
+}
+
 /** The lengths the descriptions are cut to, one after the other, until the note fits. */
 const CUTS = [4000, 2000, 1000, 500, 250, 100]
 
@@ -460,12 +572,12 @@ function* withLists(
   yield whole(withoutOwnLists(bare))
 }
 
-/** The first of these frontmatters Atlas can read, the last if none: each is worked out only when asked for. */
-function firstThatFits(candidates: Iterable<Record<string, unknown>>): Record<string, unknown> {
+/** The first of these frontmatters no longer than `limit`, the last if none: each is worked out only when asked for. */
+function firstThatFits(candidates: Iterable<Record<string, unknown>>, limit: number): Record<string, unknown> {
   let last: Record<string, unknown> = {}
   for (const frontmatter of candidates) {
     last = frontmatter
-    if (serialiseNote({ frontmatter, body: '' }).length <= PROPERTIES_LIMIT) break
+    if (propertiesLength(frontmatter) <= limit) break
   }
   return last
 }
@@ -502,35 +614,57 @@ export function keptLists(markdown: string): string[] {
  * they were made. A rules note that cannot be read costs the lists their
  * refresh and never the write.
  *
+ * **The template's file is read before it too** (MYDND-514), for whether its
+ * entries show uses. One that cannot be read leaves the uses where they are.
+ *
+ * **How long the lists may be is the running Atlas's answer** (MYDND-538,
+ * `propertiesLimit`), asked at each write.
+ *
  * **A counter pressed in Atlas is folded in before the transform** (MYDND-436),
  * so a slot spent on the card and one spent here a moment later are two spent.
  */
 export function mirroringVault(vault: StateVault, catalogs?: MirrorCatalogs): StateVault {
   const readLists = catalogs?.lists ? atlasListReader(catalogs.lists) : null
+  const readTemplate = catalogs?.atlas?.template ?? null
   const queue = new Map<string, Promise<void>>()
 
-  const listsAfter = async (path: string, transform: (markdown: string) => string): Promise<AtlasLists | null> => {
-    if (!readLists) return null
+  /** One read, or null and a line in the console: neither may cost the write. */
+  const orNull = async <T>(what: string, path: string, read: () => Promise<T | null>): Promise<T | null> => {
     try {
-      const after = transform((await vault.read(path)) ?? '')
-      return hasListTemplate(after) ? await readLists(path, after) : null
+      return await read()
     } catch (err) {
       // A transform that refuses does so again in the write, where the caller hears it.
-      console.error(`[my-dnd-vault] The Atlas spell and feature lists of ${path} were not refreshed`, err)
+      console.error(`[my-dnd-vault] The Atlas ${what} of ${path} were not refreshed`, err)
       return null
     }
+  }
+
+  const readsAfter = async (path: string, transform: (markdown: string) => string): Promise<Omit<MirrorReads, 'limit'>> => {
+    const none = { lists: null, uses: null }
+    if (!readLists && !readTemplate) return none
+    const after = await orNull('spell and feature lists', path, async () => transform((await vault.read(path)) ?? ''))
+    if (after === null || !hasListTemplate(after)) return none
+    const template = String(parseNote(after).frontmatter[ATLAS_TEMPLATE_KEY]).trim()
+    const [lists, file] = await Promise.all([
+      readLists ? orNull('spell and feature lists', path, () => readLists(path, after)) : null,
+      readTemplate ? orNull('uses on each ability', path, () => readTemplate(template)) : null,
+    ])
+    return { lists, uses: file === null || file === undefined ? null : { template, card: cardUsesOf(file) } }
   }
 
   const write = async (path: string, transform: (markdown: string) => string): Promise<void> => {
     // Once, outside the transform, which `Vault.process` may run again.
     const at = new Date().toISOString()
     const folded = (markdown: string): string => transform(foldAtlasCounters(markdown, md => readSheetFromNote(md, fromYaml), at, path))
-    const lists = await listsAfter(path, folded)
-    await vault.write(path, markdown => withAtlasMirror(folded(markdown), undefined, catalogs, lists))
+    const reads = await readsAfter(path, folded)
+    const version = catalogs?.atlas?.version() ?? null
+    await vault.write(path, markdown =>
+      withAtlasMirror(folded(markdown), undefined, catalogs, { ...reads, limit: () => propertiesLimit(version, markdown) }),
+    )
   }
 
   const queued = (path: string, transform: (markdown: string) => string): Promise<void> => {
-    if (!readLists) return write(path, transform)
+    if (!readLists && !readTemplate) return write(path, transform)
     const turn = (queue.get(path) ?? Promise.resolve()).catch(() => undefined).then(() => write(path, transform))
     queue.set(path, turn)
     const done = (): void => {

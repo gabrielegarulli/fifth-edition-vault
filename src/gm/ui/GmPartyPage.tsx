@@ -13,12 +13,9 @@ import {
   projectVitals,
   type ProjectedVitals,
   fmtMod,
-  restRecovery,
-  shortRestPlan,
   addXp,
-  longRest,
   setExhaustion,
-  shortRest,
+  takeRest,
   type Vitals,
 } from '../../characterModel'
 import {
@@ -188,7 +185,7 @@ export default function GmPartyPage() {
               type="button"
               className="bst-plain bst-btn-secondary"
               disabled={busy || owed !== null}
-              onClick={() => void give('Short rest', awake, (v, s) => shortRest(v, shortRestPlan(s)), `Short rest taken by the party.${leftOut}`)}
+              onClick={() => void give('Short rest', awake, (v, s) => takeRest(v, s, 'short'), `Short rest taken by the party.${leftOut}`)}
             >
               Short rest
             </button>
@@ -196,7 +193,7 @@ export default function GmPartyPage() {
               label="Long rest"
               confirm="Long rest everyone?"
               disabled={busy || owed !== null}
-              onConfirm={() => void give('Long rest', awake, (v, s) => longRest(v, restRecovery(s, 'long_rest')), `Long rest taken by the party.${leftOut}`)}
+              onConfirm={() => void give('Long rest', awake, (v, s) => takeRest(v, s, 'long'), `Long rest taken by the party.${leftOut}`)}
             />
             <XpAwardButton
               disabled={busy || owed !== null}

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ComponentType } from 're
 import { useLocation, useNavigate } from 'react-router-dom'
 
 import { destinationFor } from '../../platform'
-import { LookScope, SettingsOpenerContext, useElementWidth, useLook, useMenu, useOpenSettings } from '../../platform/host'
+import { LookScope, SettingsOpenerContext, useElementWidth, useHostPages, useLook, useMenu, useOpenSettings } from '../../platform/host'
 import { pageKey } from './pageKey'
 import { NOTE_PAGES, PAGES, SettingsModal } from './pages'
 import { AppBar, type AccountHost } from './AppBar'
@@ -81,7 +81,8 @@ export function App({ navInHeader = false, account }: { navInHeader?: boolean; a
   useEffect(() => setBand(band), [band, setBand])
   // The bar's search has its results open (MYDND-334): the page dims under them.
   const [searching, setSearching] = useState(false)
-  const Page = ALL_PAGES[pageKey(pathname, ALL_PAGES)]
+  const hostPages = useHostPages()
+  const Page = hostPages.find(p => p.destination.path === pathname)?.Page ?? ALL_PAGES[pageKey(pathname, ALL_PAGES)]
 
   return (
     <SettingsOpenerContext.Provider value={openSettings}>

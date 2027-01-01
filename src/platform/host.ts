@@ -2,6 +2,7 @@
 // ui/ and obsidian/ — React, and the Obsidian edges. The pure half is index.ts.
 // Rules: scripts/eslint-domain-order.mjs.
 
+export { atlasApi } from './obsidian/atlasApi'
 export { createFolderOnDisk } from './obsidian/folders'
 export { ObsidianProvider, openNote, resourceUrl, useObsidian } from './obsidian/ObsidianContext'
 export { obsidianParseYaml, ObsidianVaultSource } from './obsidian/source'
@@ -23,6 +24,7 @@ export { useElementWidth } from './ui/hooks/useElementWidth'
 export { type FacetSet, useFacetSet } from './ui/hooks/useFacetSet'
 export { useCatalogRows, useVaultGeneration } from './ui/hooks/useVaultGeneration'
 export { type DeviceStore, DeviceProvider, useDeviceStore } from './ui/device'
+export { type HostPage, HostPagesContext, useDestinations, useHostPages } from './ui/hostPages'
 export { Icon } from './ui/Icon'
 export {
   type LookHost,

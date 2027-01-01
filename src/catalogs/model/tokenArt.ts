@@ -83,6 +83,13 @@ export interface ArtTarget {
 }
 
 /**
+ * What "Import to Atlas" did (MYDND-513): `made` a token, `linked` when the
+ * monster already had one, `behind` when it has one and its art here is newer,
+ * which the page then asks about, or `failed`. All but `behind` said so in a notice.
+ */
+export type AtlasImport = 'made' | 'linked' | 'behind' | 'failed'
+
+/**
  * The catalogs' token-art slot (MYDND-290), which the plugin fills in both
  * editions and the web build never does: the bytes are written through
  * Obsidian's vault, and Atlas VTT is a plugin beside this one.
@@ -111,12 +118,15 @@ export interface TokenArtHost {
    */
   atlasOneClickAvailable(monster: ArtTarget): boolean
   /**
-   * One click: the type token first if the note has no art, its art named in
-   * the `statblock` block if it is not there (MYDND-442), then Atlas's own
-   * command run on the note, which imports its image as a library token linked
-   * to it and says so in its notice. `false` when the command could not run.
+   * One click. A monster that already has a token in Atlas's library is left
+   * as it is (MYDND-513). Otherwise the type token first if the note has no
+   * art, its art named in the `statblock` block if it is not there
+   * (MYDND-442), then Atlas's own command run on the note, which imports its
+   * image as a library token linked to it and says so in its notice.
    */
-  importToAtlas(monster: ArtTarget): Promise<boolean>
+  importToAtlas(monster: ArtTarget): Promise<AtlasImport>
+  /** Give the monster's token in Atlas's library the art its note has now. `false` when it could not. */
+  updateAtlasToken(monster: ArtTarget): Promise<boolean>
 }
 
 /** The colours a type's token is drawn in: a dark field, so the light glyph reads at 3:1 and better. */

@@ -2,6 +2,7 @@
 // outside ui/ and obsidian/. Nothing here reaches React or obsidian, so any test
 // loads it in plain Node. Rules: scripts/eslint-domain-order.mjs.
 
+export { atlasIsAtLeast, atlasVersion } from './model/atlasVersion'
 export {
   bool,
   type Catalog,
@@ -126,6 +127,7 @@ export {
 } from './model/routes'
 export { reasonOf, reported } from './model/reported'
 export { rulesSource } from './model/rulesFolder'
+export { sameValue } from './model/sameValue'
 export type { ParseYaml, VaultChanges, VaultSource } from './model/source'
 export { type Changes, memoOnChanges } from './model/changes'
 export { FenceUnreadableError, mappingForWrite, mappingListForWrite, readFenceForWrite } from './store/fenceForWrite'

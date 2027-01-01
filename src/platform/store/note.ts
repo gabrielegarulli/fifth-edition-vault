@@ -1,4 +1,4 @@
-import { parse, stringify, type ToStringOptions } from 'yaml'
+import { type CreateNodeOptions, parse, stringify, type ToStringOptions } from 'yaml'
 
 import { fenceRange, hasSwallowedFence, splitLines } from '../model/fence'
 import { FenceUnreadableError } from './fenceUnreadable'
@@ -52,6 +52,15 @@ const YAML: ToStringOptions = {
   // would make the frontmatter look generated in the one place a human reads it.
   defaultKeyType: 'PLAIN',
 }
+
+/**
+ * The same for a note's properties, with a value used twice written out twice.
+ *
+ * `yaml` writes the second one as an alias (`*a1`), and Atlas 0.25 refuses the
+ * properties of a note over 32,768 characters that hold a single one: the whole
+ * card goes blank (MYDND-538).
+ */
+const PROPERTIES_YAML: ToStringOptions & CreateNodeOptions = { ...YAML, aliasDuplicateObjects: false }
 
 /** YAML for a fence body — same rules, used by `setFence` and by the readers' mirror. */
 export const toYaml = (value: unknown): string => stringify(value, YAML)
@@ -108,7 +117,7 @@ export function parseNote(markdown: string): NoteDoc {
  */
 export function serialiseNote({ frontmatter, body }: NoteDoc): string {
   if (Object.keys(frontmatter).length === 0) return body
-  return `---\n${toYaml(frontmatter)}---\n${body}`
+  return `---\n${stringify(frontmatter, PROPERTIES_YAML)}---\n${body}`
 }
 
 /**

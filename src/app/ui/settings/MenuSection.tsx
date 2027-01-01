@@ -17,7 +17,7 @@ import {
   updateSection,
   type MenuSettings,
 } from '../../../platform'
-import { Icon, useLook } from '../../../platform/host'
+import { Icon, useDestinations, useLook } from '../../../platform/host'
 import { Section } from './primitives'
 
 /** What is being dragged: a page by its path, or a section by its id. */
@@ -38,7 +38,8 @@ type Dragged = { kind: 'page'; path: string } | { kind: 'section'; id: string }
  */
 export function MenuSection({ narrow }: { narrow: boolean }) {
   const { menu, host } = useLook()
-  const sections = useMemo(() => resolveMenu(menu, { keepEmpty: true }), [menu])
+  const destinations = useDestinations()
+  const sections = useMemo(() => resolveMenu(menu, { destinations, keepEmpty: true }), [menu, destinations])
   const working = useMemo(() => toMenuSettings(sections), [sections])
   const [said, setSaid] = useState('')
   const dragged = useRef<Dragged | null>(null)

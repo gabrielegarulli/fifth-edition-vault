@@ -1,4 +1,4 @@
-import { mirroringVault, type MirrorCatalogs } from './atlasMirror'
+import { type AtlasHost, mirroringVault, type MirrorCatalogs } from './atlasMirror'
 import { createCharacterStore } from './characters'
 import { createInventory } from './inventory'
 import { fromYaml, type StateVault } from '../../platform'
@@ -20,11 +20,18 @@ export type StoreCatalogs = MirrorCatalogs & Pick<InventoryCatalogs, 'source'>
 /**
  * All of it, off a compendium. Every host that builds the stores goes through
  * here: one that named its catalogs by hand left out whatever was added next,
- * with nothing to say so.
+ * with nothing to say so. `atlas` is required for the same reason: null says that
+ * the host has none, neither its template files nor a version.
  */
-export function storeCatalogsOf(compendium: Compendium) {
+export function storeCatalogsOf(compendium: Compendium, atlas: AtlasHost | null) {
   const { items, magicItems } = compendium
-  return { items, magicItems, source: itemDataSource({ items, magicItems }), lists: compendium } satisfies StoreCatalogs
+  return {
+    items,
+    magicItems,
+    source: itemDataSource({ items, magicItems }),
+    lists: compendium,
+    ...(atlas ? { atlas } : {}),
+  } satisfies StoreCatalogs
 }
 
 /**

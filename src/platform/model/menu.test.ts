@@ -59,6 +59,20 @@ describe('the menu (MYDND-337)', () => {
     expect(resolveMenu(menu, { destinations: srd, keepEmpty: true }).map(s => s.name)).toEqual(['Craft', 'All'])
   })
 
+  it('gives a page only the host has the last section, or More pages in a menu built without it', () => {
+    const page: Destination = { path: '/only-here', label: 'Only here', icon: 'map', phase: 5, group: 'world' }
+    const destinations = [...DESTINATIONS, page]
+    const sections = resolveMenu(undefined, { destinations })
+    expect(sections.map(s => s.name)).toEqual([...NAMES, 'World'])
+    expect(sectionOf(sections, '/only-here')?.id).toBe('world')
+    expect(ownerPath('/only-here', sections)).toBe('/only-here')
+    // Where the host has no such page, nothing claims its path.
+    expect(ownerPath('/only-here', resolveMenu(undefined))).toBeUndefined()
+
+    const built = toMenuSettings(resolveMenu(undefined))
+    expect(resolveMenu(built, { destinations }).at(-1)).toMatchObject({ id: UNPLACED_ID, pages: [page] })
+  })
+
   it('names a blank section Untitled', () => {
     expect(labels([{ id: 'a', name: '  ', icon: 'star', pages: ['/'] }])[0][0]).toBe('Untitled')
   })

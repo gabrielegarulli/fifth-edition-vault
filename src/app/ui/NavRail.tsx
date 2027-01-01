@@ -40,7 +40,7 @@ export function NavRail({
   onLeave?: () => void
 }) {
   const openSettings = useOpenSettings()
-  const current = ownerPath(pathname)
+  const current = ownerPath(pathname, sections)
   const settings = (section?: string) => () => {
     onLeave?.()
     openSettings?.(section)

@@ -50,10 +50,10 @@ export function TabBar({ pathname }: { pathname: string }) {
   const [lastOpen, setLastOpen] = useState<Record<string, string>>({})
 
   useEffect(() => {
-    const owner = ownerPath(pathname)
+    const owner = ownerPath(pathname, sections)
     if (!current || !owner || lastIn.current[current.id] === owner) return
     lastIn.current = { ...lastIn.current, [current.id]: owner }
-  }, [current, pathname])
+  }, [current, pathname, sections])
 
   useFocusReturn(sheet !== null && !closing, opener)
   useEffect(() => () => window.clearTimeout(closeTimer.current), [])
@@ -228,7 +228,7 @@ function SheetSection({
   onPick: () => void
 }) {
   const link = useRouteLink()
-  const owner = ownerPath(pathname)
+  const owner = ownerPath(pathname, [section])
   return (
     <section className="nav-sheet__section">
       <h2 className="nav-sheet__title">{section.name}</h2>

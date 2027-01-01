@@ -23,6 +23,7 @@ import {
   type PagesSettings,
 } from '../model/look'
 import { resolveMenu, type MenuSettings, type ResolvedSection } from '../model/menu'
+import { useDestinations } from './hostPages'
 
 /** The look and every page's settings, as the host holds them. */
 export interface LookState {
@@ -103,11 +104,12 @@ export function useLook(): LookState & { host: LookHost } {
 
 /**
  * The menu every nav draws (MYDND-337): the user's, or the default, resolved
- * against this edition's pages. A new array only when the stored menu changes.
+ * against the pages this host has. A new array only when the stored menu changes.
  */
 export function useMenu(): ResolvedSection[] {
   const { menu } = useLook()
-  return useMemo(() => resolveMenu(menu), [menu])
+  const destinations = useDestinations()
+  return useMemo(() => resolveMenu(menu, { destinations }), [menu, destinations])
 }
 
 /**

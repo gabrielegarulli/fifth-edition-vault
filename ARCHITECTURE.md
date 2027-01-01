@@ -31,6 +31,7 @@ or later is on, Atlas does that check instead (`src/app/obsidian/updateHub.ts`).
 | a rule or a number on the sheet | the rules library `src/derive/`, and `src/characterModel/model/` (`sheet/`, `vaultCharacter/project.ts`) |
 | the character sheet | `src/characters/ui/CharacterSheetPage.tsx` and `CharacterSheet.tsx` |
 | a character's HP, slots, rests | `src/characterModel/model/vitals.ts` (the rules) and `src/characters/store/vitals.ts` (the write) |
+| what other plugins can call (`plugin.api`) | `src/characters/store/sheetApi.ts`; [the contract](#the-api-for-other-plugins) |
 | a character's inventory | `src/characterModel/model/inventory.ts` and `src/characters/store/inventory.ts` |
 | a roll | `src/dice/ui/RollContext.tsx` and `useRoll.ts`; the Atlas VTT bridge is `src/dice/obsidian/` |
 | a fenced code block in a note (` ```charsheet `, ` ```vault-sheet `) | `src/characters/obsidian/charsheetFence.tsx`, `src/app/obsidian/sheetFence.tsx` |
@@ -102,8 +103,10 @@ file: `npm run graph:domains` lists which modules other domains import.
 the one atomic read-modify-write the stores take (`store/vault.ts`), and its
 one other method, `move`. Also the frontmatter coercions (`model/catalog.ts`),
 fences (`model/fence.ts`), routes, the note folders (`model/folders.ts`, the
-log's included), `ObsidianContext` (the one carrier of Obsidian's `App`), and
-the shared UI kit: `DetailPane`, `Icon`, `Markdown`,
+log's included), `ObsidianContext` (the one carrier of Obsidian's `App`),
+`atlasApi` (the one lookup of Atlas VTT's public API, never kept),
+`atlasVersion` with `atlasIsAtLeast` (which Atlas is running, for what no API
+call tells), and the shared UI kit: `DetailPane`, `Icon`, `Markdown`,
 the controls. `model/edition.ts` holds the values that differ between the two
 editions. The look (MYDND-357) is here too, because every page draws it: the
 model (`model/look.ts`: themes, the contrast gate, the art), `LookScope` and
@@ -221,7 +224,8 @@ species, backgrounds, conditions (diseases on a shelf of their own),
 optional features and languages, which share one frame (`ShelfCatalog`). Its provider has two slots:
 `useMonsterEncounter`, which `gm` fills so a monster's stat block can add it to
 the encounter, and `tokenArt`, a monster's token art and the handover to Atlas
-VTT's own token import, which the plugin fills (`obsidian/tokenArt.ts`) and
+VTT's own token import, which the plugin fills (`obsidian/tokenArt.ts`, and
+`obsidian/atlasTokens.ts` for the tokens Atlas already has) and
 the web build does not. A third has a provider of its own, `CraftableProvider`:
 Magic items' Craftable filter, drawn only where a domain above fills it.
 
@@ -335,6 +339,36 @@ of the writes fails.
 
 `data.json` holds the plugin's settings and nothing else. A campaign's rules
 live in the campaign's note.
+
+## The API for other plugins
+
+Another plugin can give a rest or Exhaustion to our characters (MYDND-556). It
+finds the API at `app.plugins.plugins[id].api`, where `id` is
+`fifth-edition-vault` or `my-dnd-vault`, and uses it only when `api.version` is
+one it knows. The version is 1.
+
+| Call | Does |
+| --- | --- |
+| `look(characters)` | says who could be written to and how exhausted each is; writes nothing |
+| `rest(characters, 'short' \| 'long')` | the sheet's own Short rest or Long rest |
+| `addExhaustion(characters, levels)` | 1 to 6 levels more; 6 in all is the most |
+| `undo(receipt)` | takes one change back |
+
+- **`characters` are note paths**: `['characters/Gibbs.md']`. One given twice
+  counts once.
+- **Every character gets an answer**: `{ character, name, status, reason?,
+  exhaustion? }`. `status` is `done`, `skipped` (not one of our characters, no
+  such note, or changed since) or `failed` (one of ours that could not be read or
+  written). `reason` is a sentence to show. `look` and `undo` answer the list;
+  the other two answer `{ answers, receipt }`.
+- **`undo` skips a sheet whose vitals changed since.** Undo the latest change
+  first. A receipt lasts until our plugin is reloaded, and is `null` when nothing
+  was written.
+- **A call rejects only when it makes no sense**, such as a third kind of rest or
+  an unknown receipt, and then nothing was written.
+- **Ask the GM first.** The API shows nothing and asks nothing.
+
+An addition keeps the version; a change to what is here raises it.
 
 ## The vault is the database: two tiers
 

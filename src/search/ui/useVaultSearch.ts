@@ -7,8 +7,7 @@ import { CATALOG_KEYS } from '../../compendium'
 import { useCompendium } from '../../compendium/host'
 import { useRoster } from '../../characters/host'
 import { useEncounterPresets, useSessions } from '../../gm/host'
-import { DESTINATIONS } from '../../platform'
-import { useVaultGeneration } from '../../platform/host'
+import { useDestinations, useVaultGeneration } from '../../platform/host'
 import {
   builderEntries,
   characterEntries,
@@ -77,6 +76,7 @@ export function useSearchEntries(enabled: boolean, builderKinds: readonly string
   const { sessions } = useSessions()
   const { presets } = useEncounterPresets(enabled)
   const extension = useSearchExtension()
+  const destinations = useDestinations()
   const generation = useVaultGeneration({ match: path => enabled && changesCatalogs(compendium, CATALOG_KEYS, path) })
 
   const rules = useMemo(
@@ -97,12 +97,12 @@ export function useSearchEntries(enabled: boolean, builderKinds: readonly string
     () =>
       enabled
         ? {
-            entries: [...rules.entries, ...(features ?? NO_ENTRIES), ...people, ...encounterEntries(presets), ...sessionEntries(sessions), ...pageEntries(DESTINATIONS), ...builderEntries(builderKinds)],
+            entries: [...rules.entries, ...(features ?? NO_ENTRIES), ...people, ...encounterEntries(presets), ...sessionEntries(sessions), ...pageEntries(destinations), ...builderEntries(builderKinds)],
             indexes: rules.indexes,
             featuresPending: features === null,
           }
         : NOTHING_FOUND,
-    [enabled, rules, features, people, presets, sessions, builderKinds],
+    [enabled, rules, features, people, presets, sessions, destinations, builderKinds],
   )
 }
 
