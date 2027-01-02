@@ -205,11 +205,13 @@ from this repository, as Atlas's own **Updates** settings say. This plugin's
 hourly request then stops. Switching off **Check for updates** here takes the
 plugin out of Atlas's window too.
 
-It writes only when you ask it to:
+It writes only when you, or another plugin you use, ask it to:
 
 - the rules notes and their Bases views, into the folders under **Note
   folders**, when you install or update them;
-- a character's note, when you create, edit, level up or import a character;
+- a character's note, when you create, edit, level up or import a character, or
+  when another plugin gives it a rest or Exhaustion through
+  [the plugin's API](ARCHITECTURE.md#the-api-for-other-plugins);
 - campaign and session notes, when you create them or play from them (the
   activity log, an encounter);
 - its own settings, in `.obsidian/plugins/fifth-edition-vault/data.json`;

@@ -64,11 +64,12 @@ const GROUP_ICONS: Record<NavGroup, string> = {
   heroes: 'users',
   table: 'swords',
   workshop: 'hammer',
+  world: 'map',
   vault: 'settings',
 }
 
 /** The groups the default menu is made of, in order. Vault is Settings, which is no section. */
-const DEFAULT_GROUPS: readonly NavGroup[] = ['home', 'library', 'heroes', 'table', 'workshop']
+const DEFAULT_GROUPS: readonly NavGroup[] = ['home', 'library', 'heroes', 'table', 'workshop', 'world']
 
 /** Where a page the menu does not place goes: a section of its own, last. */
 export const UNPLACED_ID = 'unplaced'
@@ -84,9 +85,9 @@ export const MENU_NAME_MAX = 40
 const MENU_SECTIONS_MAX = 24
 
 /**
- * Today's groups as a menu (MYDND-122): Home, Library, Heroes, Table, Workshop.
- * A group with no page in this edition is left out, so the SRD edition has no
- * Workshop.
+ * Today's groups as a menu (MYDND-122): Home, Library, Heroes, Table, Workshop,
+ * World. A group with no page is left out, so the SRD edition has no Workshop
+ * and only a host with a page for it has World.
  */
 export function defaultMenu(destinations: readonly Destination[] = DESTINATIONS): MenuSettings {
   return DEFAULT_GROUPS.map(group => ({
@@ -169,10 +170,11 @@ export const toMenuSettings = (sections: readonly ResolvedSection[]): MenuSettin
 /**
  * The page a route is filed under. A sheet, the builder and a conversion are
  * the roster's; a note builder is the Library's, filed with Spells (as
- * the groups filed it). `undefined` is a route nothing claims.
+ * the groups filed it). A page only the host has is in `sections` and in no
+ * list here. `undefined` is a route nothing claims.
  */
-export function ownerPath(pathname: string): string | undefined {
-  if (destinationFor(pathname)) return pathname
+export function ownerPath(pathname: string, sections: readonly ResolvedSection[] = []): string | undefined {
+  if (destinationFor(pathname) || sections.some(s => s.pages.some(d => d.path === pathname))) return pathname
   if (pathname.startsWith(CHARACTER_SHEET_PREFIX)) return '/characters'
   if (pathname.startsWith(NOTE_BUILDER_PREFIX) || pathname.startsWith(NOTE_EDIT_PREFIX)) return '/spells'
   return undefined
@@ -180,7 +182,7 @@ export function ownerPath(pathname: string): string | undefined {
 
 /** The section a route is in, or `undefined` when no section holds it (Settings, a path nothing claims). */
 export function sectionOf(sections: readonly ResolvedSection[], pathname: string): ResolvedSection | undefined {
-  const owner = ownerPath(pathname)
+  const owner = ownerPath(pathname, sections)
   return owner ? sections.find(s => s.pages.some(d => d.path === owner)) : undefined
 }
 

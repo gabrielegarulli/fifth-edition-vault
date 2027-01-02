@@ -176,7 +176,8 @@ export class MyDndVaultSettingTab extends PluginSettingTab {
           'spent there are kept. Any other template, such as the "5e (2024) Character Sheet" (its id ' +
           'is the "id" line of the .atlastemplate file), gets a copy of the sheet in its fields. Slots, ' +
           'uses, hit dice, death saves and Inspiration spent on that card reach the sheet; hit points ' +
-          'and anything else changed there do not. A spell or feature list you typed yourself is left ' +
+          'and anything else changed there do not. Uses are shown on the feature itself where the ' +
+          'template draws them there, and otherwise in its list of counters. A spell or feature list you typed yourself is left ' +
           'alone. Leave empty for the plain link.',
         aliases: ['character sheet', 'card'],
         render: s => {

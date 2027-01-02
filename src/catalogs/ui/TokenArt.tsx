@@ -2,10 +2,11 @@
 // the open monster's footer, and the bar over the shelves for every monster
 // shown without art. Both draw nothing without the slot (the web build).
 
-import { useState } from 'react'
+import { useId, useRef, useState } from 'react'
 
 import type { MonsterRow } from '../../compendium'
 import { useCompendium } from '../../compendium/host'
+import { focusFirstButton, useFocusReturn } from '../../platform/host'
 import type { TypeArtReport } from '../model/tokenArt'
 import { useCatalogs } from './context'
 
@@ -23,12 +24,19 @@ const ATLAS_DIALOG = 'Open Atlas’s token import…'
  * default token. Then Atlas: "Import to Atlas" gives it art if it has none and
  * makes its linked token in one click (MYDND-300), or, where that command is
  * missing, Atlas's dialog. A note with art does not offer the type token, so a
- * curated token is replaced only by a choice.
+ * curated token is replaced only by a choice. The same goes for a token already
+ * in Atlas whose art is older: updating it is asked first (MYDND-513).
  */
 export function MonsterTokenArt({ monster }: { monster: MonsterRow }) {
   const { tokenArt } = useCatalogs()
   const folders = useArtFolders()
   const [busy, setBusy] = useState(false)
+  const question = useId()
+  const [asking, setAsking] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const importButton = useRef<HTMLButtonElement>(null)
+  // The button is disabled, then replaced by the question: focus comes back to it after both.
+  useFocusReturn(asking || importing, importButton)
   if (!tokenArt) return null
 
   const run = (work: () => Promise<unknown>) => {
@@ -39,6 +47,40 @@ export function MonsterTokenArt({ monster }: { monster: MonsterRow }) {
   // dialog otherwise, which wants the note to have art already.
   const oneClick = tokenArt.atlasOneClickAvailable(monster)
   const atlas = !oneClick && monster.image !== null && tokenArt.atlasImportAvailable()
+  const withAtlas = (work: () => Promise<unknown>) => {
+    setImporting(true)
+    run(() => work().finally(() => setImporting(false)))
+  }
+  const importToAtlas = () =>
+    tokenArt.importToAtlas(monster).then(outcome => {
+      if (outcome === 'behind') setAsking(true)
+    })
+
+  if (asking) {
+    return (
+      <div role="group" aria-label="Token art" className="bst-foot-row bst-foot-row--wrap">
+        <p id={question} className="bst-art-bar-text">
+          {monster.name} already has a token in Atlas VTT, and its art here is newer. Update the token’s image? It changes wherever that image is used: on
+          maps, in encounters and in notes.
+        </p>
+        <div ref={focusFirstButton} role="group" aria-labelledby={question} className="bst-art-bar-actions">
+          <button type="button" className="bst-plain bst-btn-ghost" onClick={() => setAsking(false)}>
+            Keep it
+          </button>
+          <button
+            type="button"
+            className="bst-plain bst-btn-secondary"
+            onClick={() => {
+              setAsking(false)
+              withAtlas(() => tokenArt.updateAtlasToken(monster))
+            }}
+          >
+            Update the token
+          </button>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div role="group" aria-label="Token art" className="bst-foot-row bst-foot-row--wrap">
@@ -56,7 +98,7 @@ export function MonsterTokenArt({ monster }: { monster: MonsterRow }) {
         </button>
       )}
       {oneClick && (
-        <button type="button" className="bst-plain bst-btn-secondary" disabled={busy} onClick={() => run(() => tokenArt.importToAtlas(monster))}>
+        <button ref={importButton} type="button" className="bst-plain bst-btn-secondary" disabled={busy} onClick={() => withAtlas(importToAtlas)}>
           Import to Atlas
         </button>
       )}

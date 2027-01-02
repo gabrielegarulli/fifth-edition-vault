@@ -1,7 +1,7 @@
 import type { App } from 'obsidian'
 
-import { PLUGIN_TITLE } from '../../platform'
-import { VAULT_SHEET_TEMPLATE_ID } from '../store/atlasMirror'
+import { atlasVersion, PLUGIN_TITLE } from '../../platform'
+import { type AtlasHost, type ReadTemplate, VAULT_SHEET_TEMPLATE_ID } from '../store/atlasMirror'
 import { SHEET_FENCE } from './sheetFenceName'
 
 /**
@@ -45,6 +45,46 @@ export function vaultSheetTemplate(): string {
   }
   return JSON.stringify(template, null, 2) + '\n'
 }
+
+/** A file or a folder by its shape: the classes to test against exist only inside Obsidian. */
+interface Entry {
+  path: string
+  children?: readonly Entry[]
+}
+
+const filesUnder = (entry: Entry): string[] => (entry.children ? entry.children.flatMap(filesUnder) : [entry.path])
+
+/**
+ * Finds a template's file by its id under Atlas's own folder (MYDND-514).
+ *
+ * Atlas's library reads the whole vault; this reads one folder, since nothing
+ * here lists the vault (ADR 0013). **Where two files share an id the first by
+ * path is it**, compared by code unit, which is Atlas's own rule. A file that
+ * does not parse is passed over, as there.
+ */
+export function atlasTemplateReader(app: App): ReadTemplate {
+  return async id => {
+    const folder = app.vault.getFolderByPath(ATLAS_TEMPLATE_FOLDER)
+    if (!folder) return null
+    const paths = filesUnder(folder)
+      .filter(path => path.endsWith('.atlastemplate'))
+      .sort((a, b) => (a < b ? -1 : 1))
+    for (const path of paths) {
+      const file = app.vault.getFileByPath(path)
+      if (!file) continue
+      try {
+        const template = JSON.parse(await app.vault.cachedRead(file)) as { id?: unknown } | null
+        if (template?.id === id) return template
+      } catch {
+        // Not a template; the next one may be ours.
+      }
+    }
+    return null
+  }
+}
+
+/** The Atlas of this vault, as the mirror asks about it: its template files and the version running. */
+export const atlasHost = (app: App): AtlasHost => ({ template: atlasTemplateReader(app), version: () => atlasVersion(app) })
 
 /**
  * Writes the template into the vault, through the vault API so Atlas's

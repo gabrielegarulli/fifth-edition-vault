@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { DEFAULT_SETTINGS, mergeSettings, NO_CHANGES, sameValue, SettingsStore } from './settings'
+import { DEFAULT_SETTINGS, mergeSettings, NO_CHANGES, SettingsStore } from './settings'
+import { sameValue } from '../../platform'
 
 /**
  * A fake plugin host's `data.json` (MYDND-377): `loadData` and `saveData` over

@@ -1,5 +1,6 @@
 import type { App, EventRef, Plugin, PluginManifest } from 'obsidian'
 
+import { atlasApi } from '../../platform/host'
 import { releases } from '../model/releaseNotes'
 import { HUB_API, hubNotes, hubOf, type UpdateHubApi } from '../model/updateHub'
 import { PUBLIC_REPO } from '../model/updates'
@@ -13,7 +14,6 @@ import { PUBLIC_REPO } from '../model/updates'
  * So its API is looked up at once and again on each `atlas-vtt:api-ready`, and
  * forgotten on `atlas-vtt:api-unload`. An API is never kept past that.
  */
-const ATLAS_PLUGIN_ID = 'atlas-vtt'
 const API_READY = 'atlas-vtt:api-ready'
 const API_UNLOAD = 'atlas-vtt:api-unload'
 
@@ -80,8 +80,7 @@ export class UpdateHub {
   }
 
   private find(): UpdateHubApi | null {
-    const { plugins } = this.plugin.app as unknown as { plugins?: { plugins?: Record<string, { api?: unknown } | undefined> } }
-    return hubOf(plugins?.plugins?.[ATLAS_PLUGIN_ID]?.api)
+    return hubOf(atlasApi(this.plugin.app))
   }
 
   private signOut(): void {

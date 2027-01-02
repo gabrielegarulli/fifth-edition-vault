@@ -13,9 +13,11 @@ import {
   registerAtlasCounterFold,
   registerSheetRulesResync,
   saveVaultCharacter,
+  atlasHost,
+  characterNoteStores,
 } from './characters/host'
 import { renderSheetFence, SHEET_FENCE } from './app/obsidian/sheetFence'
-import { type AtlasApplied, VAULT_SHEET_TEMPLATE_ID, DDB_ID_KEY, createCharacterStores, storeCatalogsOf } from './characters'
+import { type AtlasApplied, VAULT_SHEET_TEMPLATE_ID, DDB_ID_KEY, createCharacterStores, type SheetApi, storeCatalogsOf } from './characters'
 import type { OnlineHost } from './app/obsidian/onlineHost'
 import { HomebrewTemplates, SrdNotes, SpellItemView } from './catalogs/host'
 import { SPELL_VIEW_TYPE, createVaultCompendium } from './compendium/host'
@@ -133,6 +135,16 @@ export default class MyDndVaultPlugin extends Plugin {
    * while **Check for updates** is on; see `app/obsidian/updates.ts`.
    */
   readonly updates: Updates | null = (new Updates(this))
+
+  /**
+   * What other plugins may ask of our character sheets (MYDND-556), at
+   * `app.plugins.plugins[id].api`: `characters/store/sheetApi.ts`, and ADR 0017.
+   * Built when first asked for, which is never in most vaults.
+   */
+  get api(): SheetApi {
+    return (this.sheetApi ??= characterNoteStores(this.app, this).sheetApi())
+  }
+  private sheetApi: SheetApi | null = null
 
   /** The settings tab, whose rows the settings modal draws too (MYDND-357). Set in `onload`. */
   settingTab: MyDndVaultSettingTab | null = null
@@ -337,7 +349,7 @@ export default class MyDndVaultPlugin extends Plugin {
   async applyAtlasSettings(): Promise<AtlasApplied> {
     const { exposeToAtlas, atlasTemplateId } = this.settings.ddb
     const compendium = createVaultCompendium(this.app, this.noteFolders)
-    const { characters } = createCharacterStores(new ObsidianStateVault(this.app), this.characterFolder, undefined, storeCatalogsOf(compendium))
+    const { characters } = createCharacterStores(new ObsidianStateVault(this.app), this.characterFolder, undefined, storeCatalogsOf(compendium, atlasHost(this.app)))
     return characters.applyAtlasSettings({ exposeToAtlas, atlasTemplateId })
   }
 

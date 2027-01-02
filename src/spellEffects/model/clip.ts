@@ -1,3 +1,4 @@
+import { atlasIsAtLeast } from '../../platform'
 import type { PlacedArea } from './area'
 import { tokenStrokeWidth, type Point, type SceneScale } from './beam'
 
@@ -126,11 +127,7 @@ export function searchClips(entries: readonly ClipEntry[], query: string, group 
  * 0.22 included. Anything unreadable is no.
  */
 export function atlasPlaysClips(version: unknown): boolean {
-  if (typeof version !== 'string') return false
-  const match = /^(\d+)\.(\d+)\.(\d+)/.exec(version.trim())
-  if (!match) return false
-  const [major, minor] = [Number(match[1]), Number(match[2])]
-  return major > 0 || minor >= 22
+  return atlasIsAtLeast(version, '0.22.0-beta.0')
 }
 
 /** How long a clip of unknown length is kept: JB2A's strikes and bursts run one to three seconds. */

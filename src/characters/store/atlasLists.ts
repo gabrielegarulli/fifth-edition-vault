@@ -57,10 +57,23 @@ function ordered(value: unknown): unknown {
   return Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, ordered(v)]))
 }
 
+/**
+ * The value without the count of uses spent on its entries (MYDND-514). A use
+ * pressed on the card is play, not an edit: counted here, one press would make
+ * the whole list somebody's own, and it would never follow the character again.
+ */
+function withoutSpent(list: unknown): unknown {
+  if (!Array.isArray(list)) return list
+  return (list as unknown[]).map(entry => {
+    const counter = entry && typeof entry === 'object' ? (entry as Frontmatter).counter : null
+    return counter && typeof counter === 'object' ? { ...(entry as Frontmatter), counter: { ...counter, used: undefined } } : entry
+  })
+}
+
 /** FNV-1a over a list's parsed value: how the YAML is folded or quoted is not in it. */
 function hashOf(value: unknown): string {
   let hash = 0x811c9dc5
-  for (const ch of JSON.stringify(ordered(value))) {
+  for (const ch of JSON.stringify(ordered(withoutSpent(value)))) {
     hash ^= ch.codePointAt(0) ?? 0
     hash = Math.imul(hash, 0x01000193) >>> 0
   }
@@ -111,6 +124,14 @@ export function withOwnLists(frontmatter: Frontmatter, fields: AtlasLists['field
   }
   if (stamps.length > 0) fm[LISTS_STAMP_KEY] = stamps
   return fm
+}
+
+/** The frontmatter with the lines of these lists, the mirror's own, matching what they hold now. */
+export function restampedLists(frontmatter: Frontmatter, keys: readonly string[]): Frontmatter {
+  if (keys.length === 0) return frontmatter
+  const stamps = stampsOf(frontmatter)
+  for (const key of keys) stamps.set(key, hashOf(frontmatter[key]))
+  return { ...frontmatter, [LISTS_STAMP_KEY]: [...stamps].map(([key, hash]) => `${key} ${hash}`) }
 }
 
 /** The paragraph a text cut to fit ends with, so nobody takes the half for the whole. */

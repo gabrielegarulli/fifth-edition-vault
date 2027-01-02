@@ -11,7 +11,6 @@ import { resolveFeatEffects, type FeatEffects } from '../../../compendium'
 import {
   projectVitals,
   type ProjectedVitals,
-  shortRestPlan,
   addXp,
   castSpell,
   castWithoutConcentration,
@@ -21,10 +20,8 @@ import {
   featNamesOf,
   heal as healVitals,
   hurtFamiliar,
-  longRest as longRestVitals,
   payFor,
   recordDeathSave,
-  restRecovery,
   resolveDeathSave,
   refundSlot,
   refundUse,
@@ -37,7 +34,7 @@ import {
   setTemp as setTempVitals,
   setXp,
   shapeInto,
-  shortRest as shortRestVitals,
+  takeRest,
   spendableRerolls,
   spendHitDie as spendHitDieVitals,
   spendPoints,
@@ -257,8 +254,8 @@ export function useVitals(notePath: string | null, sheet: Sheet | null, generati
       // The sheet decides what comes back — a pact-only caster's slots, a
       // short-rest free cast — so the plan is worked out inside the write,
       // against the sheet in the same file.
-      shortRest: () => mutate((v, s) => shortRestVitals(v, shortRestPlan(s))),
-      longRest: () => mutate((v, s) => longRestVitals(v, restRecovery(s, 'long_rest'))),
+      shortRest: () => mutate((v, s) => takeRest(v, s, 'short')),
+      longRest: () => mutate((v, s) => takeRest(v, s, 'long')),
       spendHitDie: (label: string, rolled: number) => mutate((v, s) => spendHitDieVitals(v, s, label, rolled)),
       deathSave: (kind: 'success' | 'failure') => mutate(v => recordDeathSave(v, kind)),
       // Resolved inside the write, against the maximum in the same file (MYDND-396).

@@ -5,6 +5,8 @@ import { createVaultCompendium } from '../../compendium/host'
 import { type NoteFoldersSettings, reasonOf, reported } from '../../platform'
 import { ObsidianStateVault } from '../../platform/host'
 import { createCharacterStores, storeCatalogsOf } from '../store/characterStores'
+import { createSheetApi, type SheetApi } from '../store/sheetApi'
+import { atlasHost } from './atlasTemplate'
 
 /**
  * What a host says about the vault before a character note is written.
@@ -26,8 +28,9 @@ export function characterNoteStores(app: App, host: NoteStoresHost) {
   const compendium = createVaultCompendium(app, host.noteFolders)
   // `source` reads each worn item's fence, where an armour's AC and a weapon's
   // damage are (MYDND-57).
-  const content = storeCatalogsOf(compendium)
-  const stores = createCharacterStores(new ObsidianStateVault(app), host.characterFolder, host.campaignRules, content)
+  const content = storeCatalogsOf(compendium, atlasHost(app))
+  const vault = new ObsidianStateVault(app)
+  const stores = createCharacterStores(vault, host.characterFolder, host.campaignRules, content)
 
   /** Lay what is worn over the numbers Atlas reads: `ac`, `hp` and a Vault character's attacks. */
   const syncSheet = (path: string): Promise<void> => stores.inventory.syncSheet(path, content)
@@ -53,5 +56,8 @@ export function characterNoteStores(app: App, host: NoteStoresHost) {
     }
   }
 
-  return { compendium, characters: stores.characters, foldAtlasCounters: stores.foldAtlasCounters, syncSheet, syncAfterSave }
+  /** What other plugins may ask of these sheets, as `plugin.api` (MYDND-556). */
+  const sheetApi = (): SheetApi => createSheetApi(stores.vitals, path => vault.read(path))
+
+  return { compendium, sheetApi, characters: stores.characters, foldAtlasCounters: stores.foldAtlasCounters, syncSheet, syncAfterSave }
 }

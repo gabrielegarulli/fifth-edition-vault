@@ -2,6 +2,7 @@ import type { App } from 'obsidian'
 
 import type { SheetRules } from '../../characterModel'
 import { storeCatalogsOf } from '../../characters'
+import { atlasHost } from '../../characters/host'
 import { createContent, type Content } from '../model/content'
 import { DEFAULT_NOTE_FOLDERS, type NoteFoldersSettings, rulesSource } from '../../platform'
 import { ObsidianVaultSource, obsidianParseYaml, ObsidianStateVault } from '../../platform/host'
@@ -46,6 +47,6 @@ export function createVaultState(
   // So the Atlas mirror names a bag's catalog picks (MYDND-388) and fills its
   // spell and feature lists (MYDND-475), and a vitals write knows what is worn
   // (MYDND-449).
-  const catalogs = storeCatalogsOf(createVaultCompendium(app, folders))
+  const catalogs = storeCatalogsOf(createVaultCompendium(app, folders), atlasHost(app))
   return createState(new ObsidianStateVault(app), folders, characterFolder, campaignRules, catalogs)
 }

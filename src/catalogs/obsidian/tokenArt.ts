@@ -8,7 +8,7 @@ import { createFolderOnDisk, ObsidianStateVault } from '../../platform/host'
 import {
   artPath,
   type ArtTarget,
-  TOKEN_SIZE,
+  type AtlasImport,
   type TokenArtHost,
   type TypeArtReport,
   type TypeTokenImages,
@@ -18,6 +18,9 @@ import {
 } from '../model/tokenArt'
 import { completeMonsterImage, setMonsterImage } from '../store/monsterArt'
 import { reported } from '../../platform'
+import { linkedToken } from '../model/atlasTokens'
+import { atlasLibrary, tokenAppears, tokenIsBehind, updateTokenArt } from './atlasTokens'
+import { mimeOf, toWebp } from './webp'
 
 /**
  * A monster's token art, in the vault (MYDND-290): the catalogs' `tokenArt`
@@ -29,6 +32,8 @@ import { reported } from '../../platform'
  * this gives a monster art, and hands over to that command through Obsidian's
  * command registry. Nothing here writes Atlas's files or reaches its code
  * (AGPL), and an Atlas release that changes its formats changes nothing here.
+ * Atlas's public API says which monsters have a token already, and gives one
+ * its new art (`atlasTokens.ts`, MYDND-513).
  *
  * Every image is written as `<note's folder>/images/<slug>.webp`, where the
  * exporter finds it on a re-export (`../model/tokenArt.ts`), then the note's
@@ -56,6 +61,68 @@ export function obsidianTokenArt(app: App, typeImages: () => TypeTokenImages): T
     const hidden = statblockArt(await app.vault.cachedRead(file)) === 'missing'
     read.set(path, { mtime, hidden })
     return hidden
+  }
+  /**
+   * The imports running now, by note. Kept here and not by the button: writing
+   * a note's art takes the monster off the list until Obsidian has indexed it
+   * again, and its panel comes back with a button that knows of no import. A
+   * second press joins the first.
+   */
+  const importing = new Map<string, Promise<AtlasImport>>()
+  const makeToken = async (monster: ArtTarget): Promise<AtlasImport> => {
+    const file = app.vault.getFileByPath(monster.path)
+    if (!file) {
+      new Notice(`${monster.path} is no longer in the vault.`)
+      return 'failed'
+    }
+    // Before anything is written: Atlas's command looks in its default
+    // collection alone, and would give this one a second token.
+    const library = atlasLibrary(app)
+    if (library) {
+      try {
+        if (library.collections.defaultId() === null) {
+          new Notice('Atlas VTT is still loading its library. Try again in a moment.')
+          return 'failed'
+        }
+        const found = await linkedToken(library, monster.path)
+        if (found && tokenIsBehind(app, monster.path, found.token)) return 'behind'
+        if (found) {
+          new Notice(`${monster.name} already has a token in Atlas VTT, in the collection ${found.collection}.`)
+          return 'linked'
+        }
+      } catch (error) {
+        new Notice(reported('NM7EEQ', `Could not look for ${monster.name}’s token in Atlas VTT: ${messageOf(error)}`, error), 10_000)
+        return 'failed'
+      }
+    }
+    try {
+      // Its type token when it has no art; the line Atlas reads when it has
+      // art given before MYDND-442, which is in the properties alone.
+      await writeAndIndex(app, file, () =>
+        hasImage(app, monster.path)
+          ? completeMonsterImage(vault, monster.path)
+          : giveTypeArt(app, vault, monster, { drawn: new Map(), chosen: typeImages() }, false),
+      )
+    } catch (error) {
+      new Notice(reported('WSCRS4', `Could not write ${monster.name}'s token art: ${messageOf(error)}`, error), 10_000)
+      return 'failed'
+    }
+    if (!(await runOnNote(app, file, ATLAS_ONE_TOKEN))) {
+      new Notice(
+        reported('U2TA7K', `Atlas VTT could not make ${monster.name}’s token: it is not enabled, or the note is not a stat block it knows.`),
+        10_000,
+      )
+      return 'failed'
+    }
+    // An Atlas without the library API cannot be asked: its notice is all there is.
+    if (!library) return 'made'
+    try {
+      if (await tokenAppears(app, monster.path)) return 'made'
+      new Notice(reported('J62ZQP', `No token for ${monster.name} appeared in Atlas VTT. Atlas’s own notice says why`), 10_000)
+    } catch (error) {
+      new Notice(reported('S8FC2P', `Could not check ${monster.name}’s token in Atlas VTT: ${messageOf(error)}`, error), 10_000)
+    }
+    return 'failed'
   }
   return {
     async pickArt(monster, folders) {
@@ -134,32 +201,22 @@ export function obsidianTokenArt(app: App, typeImages: () => TypeTokenImages): T
 
     atlasOneClickAvailable: monster => atlasCommands(app)?.findCommand?.(ATLAS_ONE_TOKEN) != null && isStatblockNote(app, monster.path),
 
-    async importToAtlas(monster) {
-      const file = app.vault.getFileByPath(monster.path)
-      if (!file) {
-        new Notice(`${monster.path} is no longer in the vault.`)
-        return false
-      }
+    importToAtlas(monster) {
+      const { path } = monster
+      const started = importing.get(path) ?? makeToken(monster).finally(() => importing.delete(path))
+      importing.set(path, started)
+      return started
+    },
+
+    async updateAtlasToken(monster) {
       try {
-        // Its type token when it has no art; the line Atlas reads when it has
-        // art given before MYDND-442, which is in the properties alone.
-        await writeAndIndex(app, file, () =>
-          hasImage(app, monster.path)
-            ? completeMonsterImage(vault, monster.path)
-            : giveTypeArt(app, vault, monster, { drawn: new Map(), chosen: typeImages() }, false),
-        )
+        await updateTokenArt(app, monster.path)
+        new Notice(`${monster.name}’s token in Atlas VTT has its new art.`)
+        return true
       } catch (error) {
-        new Notice(reported('WSCRS4', `Could not write ${monster.name}'s token art: ${messageOf(error)}`, error), 10_000)
+        new Notice(reported('XYTJD2', `Could not update ${monster.name}’s token in Atlas VTT: ${messageOf(error)}`, error), 10_000)
         return false
       }
-      if (!(await runOnNote(app, file, ATLAS_ONE_TOKEN))) {
-        new Notice(
-          reported('U2TA7K', `Atlas VTT could not make ${monster.name}’s token: it is not enabled, or the note is not a stat block it knows.`),
-          10_000,
-        )
-        return false
-      }
-      return true
     },
   }
 }
@@ -284,39 +341,6 @@ function hasImage(app: App, path: string): boolean {
   return typeof image === 'string' && image.trim() !== ''
 }
 
-/** Larger art is scaled down to this on its longest side; a token is drawn at 256. */
-const MAX_SIDE = 1024
-
-/**
- * An image as webp, through a canvas. The source goes in as a blob URL, which
- * is same-origin, so the canvas is never tainted the way a vault resource URL
- * could leave it.
- */
-async function toWebp(blob: Blob): Promise<ArrayBuffer> {
-  const url = URL.createObjectURL(blob)
-  try {
-    const image = new Image()
-    image.src = url
-    await image.decode()
-    const natural = Math.max(image.naturalWidth, image.naturalHeight) || TOKEN_SIZE
-    const scale = Math.min(1, MAX_SIDE / natural)
-    const canvas = activeDocument.createElement('canvas')
-    canvas.width = Math.round((image.naturalWidth || TOKEN_SIZE) * scale)
-    canvas.height = Math.round((image.naturalHeight || TOKEN_SIZE) * scale)
-    const context = canvas.getContext('2d')
-    if (!context) throw new Error('This device cannot draw images.')
-    context.drawImage(image, 0, 0, canvas.width, canvas.height)
-    const webp = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/webp', 0.92))
-    if (!webp) throw new Error('The image could not be converted to webp.')
-    // Safari answers a PNG when it cannot encode webp; saved under `.webp` it
-    // would be a file that says one thing and holds another.
-    if (webp.type !== 'image/webp') throw new Error('This device cannot save webp images. Do this on desktop.')
-    return await webp.arrayBuffer()
-  } finally {
-    URL.revokeObjectURL(url)
-  }
-}
-
 /** Write bytes to `path`, its missing folders made first, one level at a time; over the file that is there, if one is. */
 async function writeBinary(app: App, path: string, data: ArrayBuffer): Promise<void> {
   const target = normalizePath(path)
@@ -330,18 +354,6 @@ async function writeBinary(app: App, path: string, data: ArrayBuffer): Promise<v
   for (let i = 1; i <= folders.length; i += 1) await createFolderOnDisk(app, folders.slice(0, i).join('/'))
   await app.vault.createBinary(target, data)
 }
-
-const MIME: Record<string, string> = {
-  png: 'image/png',
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  gif: 'image/gif',
-  webp: 'image/webp',
-  avif: 'image/avif',
-  bmp: 'image/bmp',
-  svg: 'image/svg+xml',
-}
-const mimeOf = (extension: string): string => MIME[extension.toLowerCase()] ?? 'application/octet-stream'
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 

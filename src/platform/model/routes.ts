@@ -21,7 +21,9 @@ import { OMITTED_PAGES, PLUGIN_TITLE } from './edition'
  * host for a scene and already where the dice land. It was listed here at phase 5
  * and rendered a stub; a tile that permanently promises a phase that has shipped
  * is worse than no tile. `hexGrid.js` and `perilousShores.js` are still in
- * `@vault/derive` if anyone ever wants a single-seat version.
+ * `@vault/derive` if anyone ever wants a single-seat version. The website's
+ * `/world-map` is not this route come back: it is the 3D hexcrawl, a program of
+ * its own that the site only frames (`web/WorldMap.tsx`).
  *
  * **`/inventory` is absent too** (MYDND-159). A bag lives on the character sheet's
  * Inventory tab, and items change hands there with Give.
@@ -41,9 +43,10 @@ export interface Destination {
 /**
  * The groups the pages came in (MYDND-122), which the default menu is made of
  * (MYDND-337, `menu.ts`): the user's own menu replaces them in every nav. Vault
- * is Settings alone, which is in no section of a menu.
+ * is Settings alone, which is in no section of a menu. World has no page here:
+ * it is for a page only the host has (`ui/hostPages`), the website's World map.
  */
-export type NavGroup = 'home' | 'library' | 'heroes' | 'table' | 'workshop' | 'vault'
+export type NavGroup = 'home' | 'library' | 'heroes' | 'table' | 'workshop' | 'world' | 'vault'
 
 export const NAV_GROUP_LABELS: Record<NavGroup, string> = {
   home: 'Home',
@@ -51,6 +54,7 @@ export const NAV_GROUP_LABELS: Record<NavGroup, string> = {
   heroes: 'Heroes',
   table: 'Table',
   workshop: 'Workshop',
+  world: 'World',
   vault: 'Vault',
 }
 
